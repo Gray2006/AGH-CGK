@@ -14,6 +14,7 @@ from typing import Any
 from ..adapters.agh_adapter import BudgetExceeded, BudgetVector, Lease, Ledger
 from ..events.clock import Clock, SystemClock
 from ..events.models import PURPOSES
+from ..events.store import IdempotencyConflict
 
 DEFAULT_CAPS: dict[str, float] = {
     "exploration": 0.15,
@@ -132,9 +133,19 @@ class LedgerAdapter:
             raise ValueError("ttl_ms must be positive")
         self.reclaim_expired()
         key = f"{session_id}:{idempotency_key}:reserve"
+        owner = f"purpose:{purpose}:{principal}:{operation}"
         existing_id = self._by_key.get(key)
         if existing_id is not None:
-            return self._reservations[existing_id]
+            existing = self._reservations[existing_id]
+            same = (
+                existing.purpose == purpose
+                and existing.lease.owner == owner
+                and existing.lease.max_tokens == max_tokens
+                and existing.lease.reserved == estimate
+            )
+            if not same:
+                raise IdempotencyConflict(f"reservation key reused with different parameters: {key}")
+            return existing
         available = self.purpose_available(purpose)
         if not estimate.le(available):
             self._notify(
@@ -148,7 +159,6 @@ class LedgerAdapter:
                 }
             )
             raise PurposeCapExceeded(purpose, estimate, available)
-        owner = f"purpose:{purpose}:{principal}:{operation}"
         try:
             lease = self.ledger.reserve(
                 owner=owner,
@@ -190,6 +200,8 @@ class LedgerAdapter:
         key = f"{session_id}:{idempotency_key}:settle"
         if key in self._settled_keys:
             return self._settled_keys[key]
+        if reservation.lease.settled:
+            raise ValueError(f"lease already settled or expired: {reservation.lease_id}")
         before_violations = len(self.ledger.violations)
         settled = self.ledger.settle(reservation.lease_id, actual, key=key)
         purpose = reservation.purpose

@@ -156,6 +156,27 @@ class UpdateLeaseManager:
         self._leases[lease_id] = lease
         return lease
 
+    def grant(
+        self,
+        lease_id: str,
+        *,
+        approver: str | None = None,
+        proof_hash: str | None = None,
+        approved: bool = True,
+    ) -> UpdateLease:
+        """Explicitly grant a requested lease after separate approval."""
+        lease = self.get(lease_id)
+        if lease.status not in ("requested", "granted"):
+            raise LeaseDenied(f"lease cannot be granted from status {lease.status}", "invalid_status")
+        approver = approver or lease.approver
+        proof_hash = proof_hash if proof_hash is not None else lease.proof_hash
+        validate_approver(lease.tier, approver, lease.agent_id, proof_hash)
+        lease.approver = approver
+        lease.proof_hash = proof_hash
+        lease.approved = bool(approved)
+        lease.status = "granted" if approved else "rejected"
+        return lease
+
     def get(self, lease_id: str) -> UpdateLease:
         lease = self._leases.get(lease_id)
         if lease is None:

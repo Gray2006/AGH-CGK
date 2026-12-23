@@ -42,9 +42,10 @@ class StepRecord:
     output_hash: str
     checkpoint_hash: str
     key: str
+    meta: dict[str, Any] = field(default_factory=dict)
 
     def to_event_payload(self) -> dict[str, Any]:
-        return {
+        payload = {
             "step_index": self.step_index,
             "primitive": self.primitive,
             "inputs": self.inputs,
@@ -53,6 +54,9 @@ class StepRecord:
             "output_hash": self.output_hash,
             "checkpoint_hash": self.checkpoint_hash,
         }
+        if self.meta:
+            payload["meta"] = dict(self.meta)
+        return payload
 
 
 @dataclass
@@ -127,6 +131,7 @@ class ReasoningProgram:
         high_risk: bool = False,
         high_uncertainty: bool = False,
         step_index: int | None = None,
+        meta: dict[str, Any] | None = None,
     ) -> StepRecord:
         primitive = self.primitives.get(primitive_name)
         if primitive is None:
@@ -166,6 +171,7 @@ class ReasoningProgram:
             output_hash=output_hash,
             checkpoint_hash=checkpoint,
             key=f"{run.run_id}:step:{index}",
+            meta=dict(meta or {}),
         )
         run.steps.append(record)
         return record

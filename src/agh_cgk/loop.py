@@ -198,13 +198,14 @@ class LearningLoop:
                 session_id=self.ctx.session_id,
             )
         except Exception as exc:
+            available = getattr(exc, "available", None)
             self._emit(
                 "budget.exceeded",
                 {
                     "purpose": "exploration",
                     "lease_id": "",
                     "requested": estimate.model_dump(),
-                    "available": {},
+                    "available": available.model_dump() if available is not None else {},
                     "violation": "cap",
                     "action": "halted",
                 },
