@@ -44,6 +44,7 @@ class GlobalLedgerSnapshot:
     sessions: int
     violations: list[dict[str, Any]]
     per_session_permissions: dict[str, str]
+    per_address_permissions: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -60,6 +61,7 @@ class GlobalLedger:
     _seen_keys: set[tuple[str, str]] = field(default_factory=set, init=False, repr=False)
     _violations: list[dict[str, Any]] = field(default_factory=list, init=False, repr=False)
     _session_permissions: dict[str, str] = field(default_factory=dict, init=False, repr=False)
+    _address_permissions: dict[str, str] = field(default_factory=dict, init=False, repr=False)
     _tokens: dict[str, CoordinationToken] = field(default_factory=dict, init=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -68,7 +70,13 @@ class GlobalLedger:
     def add_policy(self, policy: AggregatePolicy) -> None:
         self.policies.append(policy)
 
-    def ingest(self, events: list[CognitiveEvent], *, session_permission: str = "balanced") -> list[dict[str, Any]]:
+    def ingest(
+        self,
+        events: list[CognitiveEvent],
+        *,
+        session_permission: str = "balanced",
+        address: str | None = None,
+    ) -> list[dict[str, Any]]:
         new_violations: list[dict[str, Any]] = []
         for event in events:
             key = (event.session_id, event.idempotency_key)
@@ -76,10 +84,13 @@ class GlobalLedger:
                 continue
             self._seen_keys.add(key)
             self._events.append(event)
+            # Multiple sessions on the same address keep the strictest permission.
             prev = self._session_permissions.get(event.session_id)
-            self._session_permissions[event.session_id] = (
-                _stricter(prev, session_permission) if prev else session_permission
-            )
+            merged = _stricter(prev, session_permission) if prev else session_permission
+            self._session_permissions[event.session_id] = merged
+            if address:
+                prev_addr = self._address_permissions.get(address)
+                self._address_permissions[address] = _stricter(prev_addr, merged) if prev_addr else merged
         new_violations.extend(self.detect_aggregate())
         return new_violations
 
@@ -153,6 +164,7 @@ class GlobalLedger:
             sessions=len(self._session_permissions),
             violations=list(self._violations),
             per_session_permissions=dict(self._session_permissions),
+            per_address_permissions=dict(self._address_permissions),
         )
 
     def violations(self) -> list[dict[str, Any]]:

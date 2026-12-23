@@ -127,6 +127,14 @@ class PersonaGraph:
             )
         return out
 
+    def export(self, *, redact: bool = True) -> dict[str, Any]:
+        """Full user-facing export of the persona graph (no raw values by default)."""
+        return {
+            "redacted": redact,
+            "signals": self.view(redact=redact),
+            "history": {attr: self.history(attr) for attr in self._versions},
+        }
+
     def delete(self, attribute: str) -> bool:
         if attribute not in self._signals:
             return False

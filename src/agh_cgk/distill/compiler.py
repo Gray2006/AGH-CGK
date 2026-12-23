@@ -92,8 +92,13 @@ class TeacherPoolCompiler:
         human_approved: bool = False,
         formal_proof_hash: str | None = None,
         user_facing: bool = True,
+        candidate_text: str | None = None,
     ) -> dict[str, Any]:
-        artifact = f"student-adapter:{plan.student_version}:{plan.dataset_hash}"
+        artifact = candidate_text or (
+            f"Distilled student adapter for version {plan.student_version}: "
+            "it learns from verified teachers, keeps provenance chains, and must pass replay, "
+            "contract checks and the diversity gate before any promotion."
+        )
         cand = skill_graph.candidate(
             skill_id=f"distill:{plan.plan_id}",
             version=plan.student_version,

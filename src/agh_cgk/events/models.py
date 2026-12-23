@@ -21,7 +21,7 @@ PURPOSES = (
 class ProvenanceStamp(BaseModel):
     """Signer / signature / source hash for an immutable event or artifact."""
 
-    model_config = ConfigDict(extra="allow")
+    model_config = ConfigDict(extra="allow", frozen=True)
 
     signer: str = Field(min_length=1)
     signature: str = Field(min_length=1)
@@ -31,7 +31,7 @@ class ProvenanceStamp(BaseModel):
 class CognitiveEvent(BaseModel):
     """Immutable event envelope. Unknown extra top-level fields are kept for forward compatibility."""
 
-    model_config = ConfigDict(extra="allow", populate_by_name=True)
+    model_config = ConfigDict(extra="allow", populate_by_name=True, frozen=True)
 
     event_id: str = Field(min_length=1)
     event_type: str = Field(min_length=1)

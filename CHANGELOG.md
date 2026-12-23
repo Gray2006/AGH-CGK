@@ -12,4 +12,5 @@
 - User relation layer: Persona evidence graph, proactive outreach governance, emotion renderer,
   anti-sycophancy / performative-depth audits, privacy modes, QQ mock adapter.
 - Optional governed distillation compiler (teacher pool -> student adapter).
+- Audit bridge mirroring cognitive events into AGH AuditSession (verify/replay/redacted export).
 - Tests: unit, contract, replay, tamper, budget, governance, e2e_mock; zero real token usage.

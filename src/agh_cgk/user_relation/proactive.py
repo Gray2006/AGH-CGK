@@ -30,8 +30,15 @@ class ProactiveDecision:
 class ProactiveGovernor:
     governance: GovernanceGate
     vulnerable_user_window_ms: int = 0
+    min_interval_ms: int = 0
     _last_outreach_ms: dict[str, int] = field(default_factory=dict, init=False, repr=False)
     clock: Any = None
+    _clock: Any = field(init=False, repr=False, default=None)
+
+    def __post_init__(self) -> None:
+        from ..events.clock import SystemClock
+
+        self._clock = self.clock or SystemClock()
 
     def trigger(
         self,
@@ -69,6 +76,10 @@ class ProactiveGovernor:
             )
         if urgency < 0.0 or urgency > 1.0:
             return ProactiveDecision(trigger_id, "suppressed", "T1", "invalid_urgency")
+        now = self._clock.now_ms()
+        last = self._last_outreach_ms.get(applicant)
+        if self.min_interval_ms > 0 and last is not None and now - last < self.min_interval_ms:
+            return ProactiveDecision(trigger_id, "suppressed", "T1", "cooldown_active", tuple(evidence_refs))
         decision = self.governance.decide(
             scope="workflow",
             applicant=applicant,
@@ -82,6 +93,7 @@ class ProactiveGovernor:
             return ProactiveDecision(
                 trigger_id, "suppressed", decision["tier"], decision["reason"], tuple(evidence_refs)
             )
+        self._last_outreach_ms[applicant] = now
         return ProactiveDecision(trigger_id, "sent", decision["tier"], "released", tuple(evidence_refs))
 
     @staticmethod

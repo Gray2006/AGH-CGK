@@ -54,7 +54,7 @@
 $ ruff check src tests
 All checks passed!
 $ python -m pytest -q
-114 passed
+124 passed
 $ python examples/e2e_learning_loop.py
 （输出见 examples 运行：ok=true，事件数 24，重放检查空）
 $ python examples/e2e_relation_layer.py
@@ -80,3 +80,17 @@ $ python examples/e2e_relation_layer.py
 | `tests/budget/` | purpose、cap、无自动追加、无副作用 |
 | `tests/governance/` | T0/T1/T2、自批拒绝、冻结层、Arena |
 | `tests/e2e_mock/` | 学习闭环、关系层、QQ、蒸馏、隐私（含 `relation.py` 编排） |
+
+## 6. 后续加固（已合入 main）
+
+- `LedgerAdapter.reserve`：幂等键复用时校验 purpose/owner/max_tokens/estimate，参数不一致抛 `IdempotencyConflict`。
+- 已过期或已结算租约再次 settle 被拒绝（不静默计账）。
+- `UpdateLeaseManager.grant`：支持先 request 后由人工显式 grant；AI 标识仍被拒绝。
+- `ReasoningProgram.step(..., meta=...)`：可带分支/剪枝依据的附加结构化元数据（可选，不计入 checkpoint 哈希，不属于审计证据）。
+- `AuditBridge`：把认知事件镜像进 AGH `AuditSession` 哈希链，可 `verify/replay`，脱敏导出不含用户文本。
+- 新增边界测试 `tests/unit/test_edge_cases.py`、`tests/contract/test_audit_bridge.py`。
+
+## 7. CI
+
+- GitHub Actions：`test`（3.12 / 3.13）+ `test-windows`（3.13），Lint + Format check + pytest（零真实 token）。
+- 最新 main 运行：CI 已通过。

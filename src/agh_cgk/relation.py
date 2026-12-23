@@ -42,15 +42,12 @@ class RelationLayer:
         self._counter += 1
         return f"{prefix}-{self._counter:03d}"
 
-    def _emit(self, event_type: str, payload: dict[str, Any], *, purpose: str) -> Any:
+    def _emit(self, event_type: str, payload: dict[str, Any], *, purpose: str, subject_id: str | None = None) -> Any:
         return self.ctx.emit(
             event_type,
             payload,
             purpose=purpose,
-            idempotency_key=(
-                f"{event_type}:{self._counter}:"
-                f"{payload.get('signal_id') or payload.get('trigger_id') or payload.get('response_id') or ''}"
-            ),
+            idempotency_key=f"{event_type}:{subject_id or self._counter}",
         )
 
     # ------------------------------------------------------------ persona
@@ -88,6 +85,7 @@ class RelationLayer:
                 "version": signal.version,
             },
             purpose="execution",
+            subject_id=signal.signal_id,
         )
         return {
             "signal_id": signal.signal_id,
@@ -156,6 +154,7 @@ class RelationLayer:
                     "response_mode": "intervention",
                 },
                 purpose="proactive",
+                subject_id=trigger_id,
             )
             self._emit(
                 "crisis.escalated",
@@ -166,6 +165,7 @@ class RelationLayer:
                     "content_redacted": True,
                 },
                 purpose="proactive",
+                subject_id=trigger_id,
             )
         self._emit(
             "proactive.triggered",
@@ -177,6 +177,7 @@ class RelationLayer:
                 content_hash=content_hash,
             ),
             purpose=purpose,
+            subject_id=trigger_id,
         )
         return {
             "trigger_id": trigger_id,
@@ -227,8 +228,14 @@ class RelationLayer:
                     "action": "rejected",
                 },
                 purpose="rendering",
+                subject_id=rid,
             )
-        self._emit("response.rendered", rendered.to_event_payload(), purpose="rendering")
+        self._emit(
+            "response.rendered",
+            rendered.to_event_payload(),
+            purpose="rendering",
+            subject_id=rid,
+        )
         return {
             "response_id": rid,
             "text": rendered.text,
@@ -241,7 +248,7 @@ class RelationLayer:
         out: list[dict[str, Any]] = []
         for flag in flags:
             event_type = "sycophancy.flagged" if flag.flag_type == "sycophancy" else "performative_depth.flagged"
-            self._emit(event_type, flag.to_event_payload(), purpose="execution")
+            self._emit(event_type, flag.to_event_payload(), purpose="execution", subject_id=response_id)
             out.append({"flag_type": flag.flag_type, "score": flag.score})
         return out
 

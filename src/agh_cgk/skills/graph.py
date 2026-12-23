@@ -31,6 +31,7 @@ class SkillCandidate:
     source_question_id: str
     statement: str = ""
     status: str = "candidate"
+    verified_checks: dict[str, bool] = field(default_factory=dict)
 
     def to_event_payload(self) -> dict[str, Any]:
         return {
@@ -111,19 +112,19 @@ class SkillGraph:
         contract = (
             contract_ok if contract_ok is not None else (self.contract_checker(cand) if self.contract_checker else True)
         )
-        report: DiversityReport | None = None
-        diversity_ok = True
-        if diversity_required:
-            report = self.diversity.check(candidate_text if candidate_text is not None else cand.artifact)
-            diversity_ok = report.passed
-        passed = bool(replay and contract and diversity_ok)
-        metrics = report.to_dict() if report is not None else {}
+        # Diversity is always measured so a later user-facing promotion cannot
+        # rely on a stale `checks.diversity=True` from a non-user-facing verify.
+        report: DiversityReport = self.diversity.check(candidate_text if candidate_text is not None else cand.artifact)
+        diversity_ok = report.passed
+        passed = bool(replay and contract and (diversity_ok or not diversity_required))
+        metrics = report.to_dict()
         cand.status = "verified" if passed else "rejected"
+        cand.verified_checks = {"replay": bool(replay), "contract": bool(contract), "diversity": bool(diversity_ok)}
         return {
             "passed": passed,
             "checks": {"replay": bool(replay), "contract": bool(contract), "diversity": bool(diversity_ok)},
             "metrics": metrics,
-            "reasons": list(report.reasons) if report is not None else [],
+            "reasons": list(report.reasons),
         }
 
     def promote(
@@ -149,7 +150,7 @@ class SkillGraph:
             raise SkillRejected(skill_id, version, "candidate not verified")
         if not checks.get("replay") or not checks.get("contract"):
             raise SkillRejected(skill_id, version, "replay and contract checks must pass before promotion")
-        if user_facing and not checks.get("diversity"):
+        if user_facing and not (checks.get("diversity") and cand.verified_checks.get("diversity")):
             raise SkillRejected(skill_id, version, "diversity gate required for user-facing skill")
         try:
             lease = self.leases.validate_for_use(
