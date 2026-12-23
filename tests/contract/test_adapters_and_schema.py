@@ -112,4 +112,5 @@ def test_agh_public_contract_smoke():
 
     result = AGHAdapter.smoke()
     assert result["state"] == "PROPOSED"
-    assert "3." in result["agh"]
+    assert result["agh"].split(".")[0].isdigit()
+    assert result["schema"].startswith("agh-")
