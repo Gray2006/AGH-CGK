@@ -54,7 +54,7 @@
 $ ruff check src tests
 All checks passed!
 $ python -m pytest -q
-124 passed
+129 passed
 $ python examples/e2e_learning_loop.py
 （输出见 examples 运行：ok=true，事件数 24，重放检查空）
 $ python examples/e2e_relation_layer.py
@@ -88,7 +88,10 @@ $ python examples/e2e_relation_layer.py
 - `UpdateLeaseManager.grant`：支持先 request 后由人工显式 grant；AI 标识仍被拒绝。
 - `ReasoningProgram.step(..., meta=...)`：可带分支/剪枝依据的附加结构化元数据（可选，不计入 checkpoint 哈希，不属于审计证据）。
 - `AuditBridge`：把认知事件镜像进 AGH `AuditSession` 哈希链，可 `verify/replay`，脱敏导出不含用户文本。
-- 新增边界测试 `tests/unit/test_edge_cases.py`、`tests/contract/test_audit_bridge.py`。
+- 新增边界测试 `tests/unit/test_edge_cases.py`、`tests/contract/test_audit_bridge.py`、`tests/unit/test_hardening.py`。
+- `CognitiveEvent` frozen（不可变）；`ProactiveGovernor` 支持冷却间隔 `min_interval_ms`；
+- Persona 图导出视图含历史且默认只出哈希；GlobalLedger 同地址多会话权限取最严格；
+- 非用户可见验证也会诚实记录 diversity 检查，用户可见提升必须验证时通过。
 
 ## 7. CI
 
