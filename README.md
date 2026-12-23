@@ -9,6 +9,7 @@ AGH-CGK 是构建在 [Gray2006/AGH](https://github.com/Gray2006/AGH) 治理契�
 - AGH 主库：[Gray2006/AGH](https://github.com/Gray2006/AGH)
 - 契约文档：[GOVERNANCE_CONTRACT.md](https://github.com/Gray2006/AGH/blob/main/GOVERNANCE_CONTRACT.md)
 - 消费方契约说明：[GOVERNANCE_CONTRACT_CONSUMER.md](GOVERNANCE_CONTRACT_CONSUMER.md)
+- 使用说明：[docs/usage.md](docs/usage.md)
 - 验收报告：[docs/acceptance.md](docs/acceptance.md)
 
 **定位明确**：AGH-CGK 不是训练框架、不是推理引擎替代品、不是 AGH 的 fork 衍生版；
@@ -26,6 +27,8 @@ python -m pytest -q
 python examples/e2e_learning_loop.py
 python examples/e2e_relation_layer.py
 ```
+
+详细接口、逐模块步骤与错误处理见 [docs/usage.md](docs/usage.md)。
 
 依赖锁定：`agh-gestalt` 指向 `Gray2006/AGH` 的固定 tag/commit，不依赖 PyPI 版本（见 `pyproject.toml`）。
 
