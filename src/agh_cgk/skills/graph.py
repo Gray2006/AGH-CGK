@@ -1,0 +1,212 @@
+"""Skill graph with replay/contract checks, governance gate, UpdateLease and rollback."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+from ..adapters.agh_adapter import sha256_hex
+from ..governance.gate import GovernanceGate
+from ..leases.lease import LeaseDenied, UpdateLeaseManager
+from .diversity import DiversityGate, DiversityReport
+
+
+class SkillRejected(Exception):
+    def __init__(self, skill_id: str, version: str, reason: str) -> None:
+        super().__init__(f"skill {skill_id}@{version} rejected: {reason}")
+        self.skill_id = skill_id
+        self.version = version
+        self.reason = reason
+
+
+@dataclass
+class SkillCandidate:
+    skill_id: str
+    version: str
+    parent_version: str | None
+    scope: str
+    artifact: str
+    artifact_hash: str
+    source_question_id: str
+    statement: str = ""
+    status: str = "candidate"
+
+    def to_event_payload(self) -> dict[str, Any]:
+        return {
+            "skill_id": self.skill_id,
+            "version": self.version,
+            "parent_version": self.parent_version,
+            "scope": self.scope,
+            "artifact_hash": self.artifact_hash,
+            "source_question_id": self.source_question_id,
+        }
+
+
+@dataclass
+class Skill:
+    skill_id: str
+    versions: dict[str, SkillCandidate] = field(default_factory=dict)
+    active_version: str | None = None
+    history: list[str] = field(default_factory=list)
+
+    def artifact(self, version: str | None = None) -> str:
+        v = version or self.active_version
+        if v is None:
+            raise SkillRejected(self.skill_id, "none", "no active version")
+        return self.versions[v].artifact
+
+
+@dataclass
+class SkillGraph:
+    """Skill versions with promotion gates. Promotion is only possible through a valid UpdateLease."""
+
+    governance: GovernanceGate
+    leases: UpdateLeaseManager
+    diversity: DiversityGate = field(default_factory=DiversityGate)
+    replay_checker: Callable[[SkillCandidate], bool] | None = None
+    contract_checker: Callable[[SkillCandidate], bool] | None = None
+    _skills: dict[str, Skill] = field(default_factory=dict, init=False, repr=False)
+
+    def candidate(
+        self,
+        *,
+        skill_id: str,
+        version: str,
+        scope: str,
+        artifact: str,
+        source_question_id: str,
+        statement: str = "",
+    ) -> SkillCandidate:
+        skill = self._skills.setdefault(skill_id, Skill(skill_id=skill_id))
+        parent = skill.active_version
+        if version in skill.versions:
+            raise SkillRejected(skill_id, version, "version already exists")
+        cand = SkillCandidate(
+            skill_id=skill_id,
+            version=version,
+            parent_version=parent,
+            scope=scope,
+            artifact=artifact,
+            artifact_hash=sha256_hex({"artifact": artifact}),
+            source_question_id=source_question_id,
+            statement=statement,
+        )
+        skill.versions[version] = cand
+        return cand
+
+    def verify(
+        self,
+        skill_id: str,
+        version: str,
+        *,
+        replay_ok: bool | None = None,
+        contract_ok: bool | None = None,
+        diversity_required: bool = False,
+        candidate_text: str | None = None,
+    ) -> dict[str, Any]:
+        skill = self._skills[skill_id]
+        cand = skill.versions[version]
+        replay = replay_ok if replay_ok is not None else (self.replay_checker(cand) if self.replay_checker else True)
+        contract = (
+            contract_ok if contract_ok is not None else (self.contract_checker(cand) if self.contract_checker else True)
+        )
+        report: DiversityReport | None = None
+        diversity_ok = True
+        if diversity_required:
+            report = self.diversity.check(candidate_text if candidate_text is not None else cand.artifact)
+            diversity_ok = report.passed
+        passed = bool(replay and contract and diversity_ok)
+        metrics = report.to_dict() if report is not None else {}
+        cand.status = "verified" if passed else "rejected"
+        return {
+            "passed": passed,
+            "checks": {"replay": bool(replay), "contract": bool(contract), "diversity": bool(diversity_ok)},
+            "metrics": metrics,
+            "reasons": list(report.reasons) if report is not None else [],
+        }
+
+    def promote(
+        self,
+        skill_id: str,
+        version: str,
+        *,
+        applicant: str,
+        lease_id: str,
+        tier: str,
+        checks: dict[str, bool],
+        approver: str = "system:cgk-verifier",
+        human_approved: bool = False,
+        formal_proof_hash: str | None = None,
+        user_facing: bool = False,
+        change: dict[str, int] | None = None,
+    ) -> dict[str, Any]:
+        skill = self._skills.get(skill_id)
+        if skill is None or version not in skill.versions:
+            raise SkillRejected(skill_id, version, "unknown candidate")
+        cand = skill.versions[version]
+        if cand.status != "verified":
+            raise SkillRejected(skill_id, version, "candidate not verified")
+        if not checks.get("replay") or not checks.get("contract"):
+            raise SkillRejected(skill_id, version, "replay and contract checks must pass before promotion")
+        if user_facing and not checks.get("diversity"):
+            raise SkillRejected(skill_id, version, "diversity gate required for user-facing skill")
+        try:
+            lease = self.leases.validate_for_use(
+                lease_id,
+                agent_id=applicant,
+                scope=cand.scope,
+                candidate_ref=f"{skill_id}@{version}",
+                change=change,
+            )
+        except LeaseDenied as exc:
+            raise SkillRejected(skill_id, version, f"lease:{exc.code}") from exc
+        if lease.tier != tier:
+            raise SkillRejected(skill_id, version, "tier does not match lease")
+        decision = self.governance.decide(
+            scope=cand.scope,
+            applicant=applicant,
+            approver=approver,
+            human_approved=human_approved,
+            formal_proof_hash=formal_proof_hash,
+            checks_passed=bool(checks.get("replay") and checks.get("contract")),
+            user_facing=user_facing,
+        )
+        if not decision["allowed"]:
+            raise SkillRejected(skill_id, version, f"governance:{decision['reason']}")
+        rollback_point = lease.rollback_point
+        previous = skill.active_version
+        skill.active_version = version
+        cand.status = "promoted"
+        skill.history.append(version)
+        self.leases.settle(lease_id, "applied")
+        return {
+            "skill_id": skill_id,
+            "version": version,
+            "previous": previous,
+            "rollback_point": rollback_point,
+            "tier": decision["tier"],
+            "lease_id": lease_id,
+        }
+
+    def rollback(self, skill_id: str, *, to_version: str | None = None, reason: str = "") -> dict[str, Any]:
+        skill = self._skills.get(skill_id)
+        if skill is None or skill.active_version is None:
+            raise SkillRejected(skill_id, "none", "no active skill to roll back")
+        from_version = skill.active_version
+        target = to_version or skill.versions[from_version].parent_version
+        if target is None or target not in skill.versions:
+            raise SkillRejected(skill_id, from_version, "no rollback target available")
+        skill.active_version = target
+        skill.versions[from_version].status = "rolled_back"
+        skill.history.append(f"rollback:{from_version}->{target}")
+        return {"skill_id": skill_id, "from_version": from_version, "to_version": target, "reason": reason}
+
+    def get(self, skill_id: str) -> Skill:
+        return self._skills[skill_id]
+
+    def active(self, skill_id: str) -> SkillCandidate | None:
+        skill = self._skills.get(skill_id)
+        if skill is None or skill.active_version is None:
+            return None
+        return skill.versions[skill.active_version]

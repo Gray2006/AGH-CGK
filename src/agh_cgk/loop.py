@@ -1,0 +1,699 @@
+"""The autonomous self-directed learning loop, wired as deterministic mock steps.
+
+Observation -> question -> exploration budget -> search -> evidence -> memory ->
+hypothesis -> reasoning -> arena -> skill candidate -> replay/contract/diversity ->
+T0/T1/T2 gate -> UpdateLease -> promote -> monitor/flag -> new question.
+
+Every external action is preceded by a purpose-tagged reservation and produces an
+signed event. Nothing here calls a real model or network.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from .adapters.agh_adapter import BudgetVector
+from .adapters.agh_adapter import KeyRing as AGHKeyRing
+from .adapters.retrieval import MockRetriever
+from .events.clock import Clock, SystemClock
+from .events.models import CognitiveEvent
+from .events.signing import EventKeyRing
+from .events.store import EventStore, make_event
+from .governance.arena_adapter import ArenaArbiter
+from .governance.gate import GovernanceGate
+from .leases.lease import UpdateLeaseManager
+from .ledger_adapter import LedgerAdapter
+from .memory import PersonaGraph, VerifiedMemory
+from .questions import QuestionLedger
+from .reasoning import Hypothesis, ReasoningDeferred, ReasoningProgram, ReasoningRun, builtin_primitives
+from .retrieval import EvidenceLedger, EvidenceSigner, RetrievalPlanner
+from .skills import SkillGraph
+from .user_relation.privacy import AuditMode, PrivacyPolicy
+
+
+@dataclass
+class CGKContext:
+    """Shared wiring for the loop and relation layer."""
+
+    session_id: str = "sess-1"
+    task_id: str = "task-1"
+    agent_id: str = "cgk-agent"
+    clock: Clock = field(default_factory=SystemClock)
+    ring: EventKeyRing = field(default_factory=lambda: EventKeyRing({"cgk": b"cgk-event-secret"}))
+    kid: str = "cgk"
+    budget: BudgetVector = field(default_factory=lambda: BudgetVector(compute_units=1000, wall_ms=60000, usd=10.0))
+    store: EventStore = field(init=False)
+    adapter: LedgerAdapter = field(init=False)
+    questions: QuestionLedger = field(init=False)
+    evidence_signer: EvidenceSigner = field(init=False)
+    evidence: EvidenceLedger = field(init=False)
+    memory: VerifiedMemory = field(init=False)
+    persona: PersonaGraph = field(init=False)
+    governance: GovernanceGate = field(init=False)
+    leases: UpdateLeaseManager = field(init=False)
+    skills: SkillGraph = field(init=False)
+    planner: RetrievalPlanner = field(init=False)
+    reasoning: ReasoningProgram = field(init=False)
+    arena: ArenaArbiter = field(init=False)
+    privacy: PrivacyPolicy = field(default_factory=lambda: PrivacyPolicy(AuditMode.BALANCED))
+    policy: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        from .adapters.agh_adapter import Ledger
+
+        self.store = EventStore(None, self.ring, self.kid, clock=self.clock)
+        self.adapter = LedgerAdapter(Ledger(self.budget, clock=self.clock.now_ms), clock=self.clock)
+        self.questions = QuestionLedger(clock=self.clock)
+        agh_ring = AGHKeyRing.with_secret("retrieval", b"retrieval-secret")
+        self.evidence_signer = EvidenceSigner(agh_ring, "retrieval")
+        self.evidence = EvidenceLedger(self.evidence_signer)
+        self.memory = VerifiedMemory(self.ring)
+        self.persona = PersonaGraph(self.ring)
+        self.governance = GovernanceGate()
+        self.leases = UpdateLeaseManager(self.clock)
+        self.skills = SkillGraph(self.governance, self.leases)
+        self.planner = RetrievalPlanner()
+        self.reasoning = ReasoningProgram(builtin_primitives())
+        self.arena = ArenaArbiter()
+
+    def emit(
+        self,
+        event_type: str,
+        payload: dict[str, Any],
+        *,
+        purpose: str = "execution",
+        idempotency_key: str | None = None,
+        parent_event_id: str | None = None,
+    ) -> CognitiveEvent:
+        event = make_event(
+            event_type=event_type,
+            session_id=self.session_id,
+            task_id=self.task_id,
+            agent_id=self.agent_id,
+            purpose=purpose,
+            payload=payload,
+            idempotency_key=idempotency_key or f"{event_type}:{payload.get('question_id', '')}",
+            parent_event_id=parent_event_id,
+            created_at=self.clock.now_iso(),
+        )
+        return self.store.append(event)
+
+
+@dataclass
+class LearningLoop:
+    ctx: CGKContext
+    retriever: MockRetriever = field(default_factory=MockRetriever)
+    _counter: int = field(default=0, init=False, repr=False)
+    _last_event: CognitiveEvent | None = field(default=None, init=False, repr=False)
+
+    def _next(self, prefix: str) -> str:
+        self._counter += 1
+        return f"{prefix}-{self._counter:03d}"
+
+    def _emit(self, event_type: str, payload: dict[str, Any], **kwargs: Any) -> CognitiveEvent:
+        key = kwargs.pop("idempotency_key", None) or f"{event_type}:{payload.get('question_id', '')}:{self._counter}"
+        if self._last_event is not None and kwargs.get("parent_event_id") is None:
+            kwargs["parent_event_id"] = self._last_event.event_id
+        event = self.ctx.emit(event_type, payload, idempotency_key=key, **kwargs)
+        if event.event_type != "degraded.unknown":
+            self._last_event = event
+        return event
+
+    # -------------------------------------------------------------- step 1
+    def create_question(
+        self,
+        *,
+        trigger: str,
+        question: str,
+        expected_info_gain: float,
+        exploration_budget: BudgetVector,
+    ) -> str:
+        qid = self._next("q")
+        self.ctx.questions.create(
+            question_id=qid,
+            trigger=trigger,
+            question=question,
+            expected_info_gain=expected_info_gain,
+            exploration_budget=exploration_budget,
+        )
+        self._emit(
+            "question.created",
+            {
+                "question_id": qid,
+                "trigger": trigger,
+                "question": question,
+                "expected_info_gain": expected_info_gain,
+                "exploration_budget": exploration_budget.model_dump(),
+            },
+            purpose="exploration",
+        )
+        return qid
+
+    # -------------------------------------------------------------- step 2
+    def search_and_ingest(
+        self,
+        *,
+        question_id: str,
+        query: str,
+        max_tokens: int = 64,
+        max_usd: float = 0.02,
+        expected_gain: float = 0.5,
+        sources: list[str] | None = None,
+    ) -> dict[str, Any]:
+        q = self.ctx.questions.get(question_id)
+        search_id = self._next("s")
+        plan = self.ctx.planner.plan(
+            search_id=search_id,
+            question_id=question_id,
+            query=query,
+            max_tokens=max_tokens,
+            max_usd=max_usd,
+            expected_gain=expected_gain,
+            sources=sources,
+        )
+        estimate = plan.estimate
+        if not estimate.le(q.remaining_exploration()):
+            self._emit(
+                "budget.exceeded",
+                {
+                    "purpose": "exploration",
+                    "lease_id": "",
+                    "requested": estimate.model_dump(),
+                    "available": q.remaining_exploration().model_dump(),
+                    "violation": "cap",
+                    "action": "halted",
+                },
+                purpose="exploration",
+            )
+            return {"ok": False, "reason": "question_exploration_budget_exceeded", "search_id": search_id}
+        try:
+            reservation = self.ctx.adapter.reserve(
+                purpose="exploration",
+                principal="cgk/agent",
+                operation="search",
+                estimate=estimate,
+                max_tokens=max_tokens,
+                idempotency_key=f"{search_id}:reserve",
+                session_id=self.ctx.session_id,
+            )
+        except Exception as exc:
+            self._emit(
+                "budget.exceeded",
+                {
+                    "purpose": "exploration",
+                    "lease_id": "",
+                    "requested": estimate.model_dump(),
+                    "available": {},
+                    "violation": "cap",
+                    "action": "halted",
+                },
+                purpose="exploration",
+            )
+            return {"ok": False, "reason": f"reservation_denied:{exc}", "search_id": search_id}
+        self.ctx.questions.start_search(question_id, search_id)
+        self._emit(
+            "search.reserved",
+            {
+                "search_id": search_id,
+                "question_id": question_id,
+                "plan_hash": plan.plan_hash(),
+                "lease_id": reservation.public_id,
+                "estimate": estimate.model_dump(),
+                "max_tokens": max_tokens,
+                "queries": list(plan.queries),
+                "sources": list(plan.sources),
+            },
+            purpose="exploration",
+        )
+        results = self.retriever.search(query, sources=plan.sources, max_tokens=max_tokens)
+        admitted: list[str] = []
+        rejected = 0
+        for i, item in enumerate(results):
+            eid = f"{search_id}:ev-{i}"
+            try:
+                if item.polluted or item.license == "unknown":
+                    raise ValueError("polluted_or_unlicensed")
+                ev = self.ctx.evidence.admit(
+                    evidence_id=eid,
+                    question_id=question_id,
+                    source_uri=item.source_uri,
+                    source_type=item.source_type,
+                    content=item.content,
+                    claim=item.claim,
+                    counter_evidence=bool(item.claim.startswith("counter:")),
+                    license=item.license,
+                )
+            except Exception:
+                rejected += 1
+                continue
+            self.ctx.questions.add_evidence(question_id, eid)
+            admitted.append(eid)
+            self._emit(
+                "evidence.signed",
+                ev.to_event_payload(),
+                purpose="exploration",
+            )
+        actual = BudgetVector(compute_units=float(max(1, len(results))), wall_ms=10, usd=min(max_usd, 0.001))
+        self.ctx.adapter.settle(
+            reservation, actual, idempotency_key=f"{search_id}:settle", session_id=self.ctx.session_id
+        )
+        self.ctx.questions.charge_exploration(question_id, actual)
+        self._emit(
+            "search.completed",
+            {
+                "search_id": search_id,
+                "question_id": question_id,
+                "lease_id": reservation.public_id,
+                "actual": actual.model_dump(),
+                "results_count": len(results),
+                "evidence_refs": admitted,
+                "rejected_count": rejected,
+            },
+            purpose="exploration",
+        )
+        return {"ok": True, "search_id": search_id, "evidence": admitted, "rejected": rejected}
+
+    # -------------------------------------------------------------- step 3
+    def commit_memory(self, *, question_id: str, memory_id: str, content: str, evidence_refs: list[str]) -> str:
+        reservation = self.ctx.adapter.reserve(
+            purpose="execution",
+            principal="cgk/agent",
+            operation="memory_write",
+            estimate=BudgetVector(compute_units=1, wall_ms=5, usd=0.0005),
+            max_tokens=16,
+            idempotency_key=f"{memory_id}:memory_write:reserve",
+            session_id=self.ctx.session_id,
+        )
+        entry = self.ctx.memory.write(
+            memory_id=memory_id,
+            question_id=question_id,
+            content=content,
+            evidence_refs=evidence_refs,
+            kid=self.ctx.kid,
+            evidence_verifier=self.ctx.evidence,
+        )
+        self._emit(
+            "memory.written",
+            {
+                "memory_id": memory_id,
+                "question_id": question_id,
+                "content_hash": entry.content_hash,
+                "evidence_refs": list(evidence_refs),
+                "provenance": {
+                    "signer": entry.provenance["signer"],
+                    "signature": entry.provenance["signature"],
+                    "evidence_refs": list(evidence_refs),
+                },
+            },
+            purpose="execution",
+        )
+        self.ctx.adapter.settle(
+            reservation,
+            BudgetVector(compute_units=1, wall_ms=5, usd=0.0005),
+            idempotency_key=f"{memory_id}:memory_write:settle",
+            session_id=self.ctx.session_id,
+        )
+        return memory_id
+
+    def retrieve_memory(self, *, memory_id: str, query: str = "") -> bool:
+        import hashlib
+
+        query_hash = hashlib.sha256(query.encode("utf-8")).hexdigest()
+        try:
+            entry = self.ctx.memory.retrieve_verified(memory_id, query=query)
+        except Exception:
+            self._emit(
+                "memory.retrieved",
+                {"memory_id": memory_id, "query_hash": query_hash, "verified": False, "evidence_refs": []},
+                purpose="execution",
+            )
+            return False
+        self._emit(
+            "memory.retrieved",
+            {
+                "memory_id": memory_id,
+                "query_hash": query_hash,
+                "verified": True,
+                "evidence_refs": list(entry.evidence_refs),
+            },
+            purpose="execution",
+        )
+        return True
+
+    # -------------------------------------------------------------- step 4
+    def propose_and_verify(
+        self,
+        *,
+        question_id: str,
+        statement: str,
+        evidence_refs: list[str],
+        features: list[str],
+        claim: str,
+    ) -> dict[str, Any]:
+        hypothesis_id = self._next("h")
+        h = Hypothesis(
+            hypothesis_id=hypothesis_id,
+            question_id=question_id,
+            statement=statement,
+            evidence_refs=list(evidence_refs),
+            features=list(features),
+            claim={"claim": claim},
+        )
+        self.ctx.questions.propose_hypothesis(question_id, hypothesis_id)
+        self._emit("hypothesis.proposed", h.to_event_payload(), purpose="execution")
+        # Pre-authorised reasoning run (one reservation covers the run).
+        reservation = self.ctx.adapter.reserve(
+            purpose="execution",
+            principal="cgk/agent",
+            operation="reason",
+            estimate=BudgetVector(compute_units=5, wall_ms=20, usd=0.002),
+            max_tokens=32,
+            idempotency_key=f"{hypothesis_id}:reason:reserve",
+            session_id=self.ctx.session_id,
+        )
+        run = ReasoningRun(run_id=self._next("run"), hypothesis_id=hypothesis_id)
+        evidence_claims = [self.ctx.evidence.get(ref).claim_hash for ref in evidence_refs]
+        verified_any = False
+        try:
+            record = self.ctx.reasoning.step(
+                run,
+                "check_claim",
+                {"claim": claim, "evidence_claims": evidence_claims},
+            )
+            verified_any = bool(record.output.get("supported"))
+        except ReasoningDeferred as deferred:
+            self._emit(
+                "reasoning.deferred",
+                {
+                    "run_id": run.run_id,
+                    "hypothesis_id": hypothesis_id,
+                    "step_index": deferred.step_index,
+                    "reason": deferred.reason,
+                    "target_tier": deferred.target_tier,
+                },
+                purpose="execution",
+            )
+        for record in run.steps:
+            self._emit(
+                "reasoning.step",
+                {"run_id": run.run_id, "hypothesis_id": hypothesis_id, **record.to_event_payload()},
+                purpose="execution",
+            )
+        actual = BudgetVector(compute_units=1 + len(run.steps), wall_ms=5, usd=0.0005)
+        self.ctx.adapter.settle(
+            reservation, actual, idempotency_key=f"{hypothesis_id}:reason:settle", session_id=self.ctx.session_id
+        )
+        return {"hypothesis_id": hypothesis_id, "supported": verified_any, "run": run, "features": list(features)}
+
+    # -------------------------------------------------------------- step 5
+    def arbitrate(self, *, question_id: str, hypotheses: list[dict[str, Any]]) -> dict[str, Any]:
+        result = self.ctx.arena.arbitrate_scored(hypotheses)
+        self._emit(
+            "hypothesis.arbitrated",
+            {
+                "question_id": question_id,
+                "winner": result["winner"],
+                "ranking": list(result["ranking"]),
+                "contested": result["contested"],
+                "dissents": list(result["dissents"]),
+                "seed": result["seed"],
+                "scores": {h["hypothesis_id"]: h["score"] for h in hypotheses},
+            },
+            purpose="execution",
+        )
+        return result
+
+    # -------------------------------------------------------------- step 6
+    def learn_skill(
+        self,
+        *,
+        question_id: str,
+        skill_id: str,
+        version: str,
+        artifact: str,
+        scope: str = "skill",
+        tier: str = "T1",
+        approver: str = "system:cgk-verifier",
+        human_approved: bool = False,
+        user_facing: bool = False,
+        replay_ok: bool = True,
+        contract_ok: bool = True,
+        diversity_required: bool = True,
+    ) -> dict[str, Any]:
+        update_reservation = self.ctx.adapter.reserve(
+            purpose="update",
+            principal="cgk/agent",
+            operation="skill_update",
+            estimate=BudgetVector(compute_units=2, wall_ms=10, usd=0.001),
+            max_tokens=16,
+            idempotency_key=f"{skill_id}:{version}:update:reserve",
+            session_id=self.ctx.session_id,
+        )
+        candidate = self.ctx.skills.candidate(
+            skill_id=skill_id,
+            version=version,
+            scope=scope,
+            artifact=artifact,
+            source_question_id=question_id,
+            statement=artifact,
+        )
+        self._emit("skill.candidate", candidate.to_event_payload(), purpose="update")
+        verification = self.ctx.skills.verify(
+            skill_id,
+            version,
+            replay_ok=replay_ok,
+            contract_ok=contract_ok,
+            diversity_required=diversity_required,
+            candidate_text=artifact,
+        )
+        self._emit(
+            "skill.verified",
+            {"skill_id": skill_id, "version": version, **verification},
+            purpose="update",
+        )
+        if not verification["passed"]:
+            self.ctx.adapter.settle(
+                update_reservation,
+                BudgetVector(compute_units=1, wall_ms=5, usd=0.0005),
+                idempotency_key=f"{skill_id}:{version}:update:settle",
+                session_id=self.ctx.session_id,
+            )
+            return {
+                "promoted": False,
+                "reason": "verification_failed",
+                "checks": verification["checks"],
+                "metrics": verification["metrics"],
+            }
+        lease_id = self._next("ul")
+        previous = self.ctx.skills.get(skill_id).active_version or "none"
+        try:
+            lease = self.ctx.leases.request(
+                lease_id=lease_id,
+                agent_id=self.ctx.agent_id,
+                scope=scope,
+                candidate_ref=f"{skill_id}@{version}",
+                max_change={"max_artifacts": 1, "max_diff_lines": 100},
+                rollback_point=previous,
+                approver=approver,
+                tier=tier,
+                ttl_ms=60_000,
+                approved=True,
+                proof_hash=None,
+            )
+        except Exception as exc:
+            self._emit(
+                "boundary.violated",
+                {"rule_id": "update_lease", "severity": "high", "detail_redacted": str(exc), "action": "rejected"},
+                purpose="update",
+            )
+            self.ctx.adapter.settle(
+                update_reservation,
+                BudgetVector(compute_units=1, wall_ms=5, usd=0.0005),
+                idempotency_key=f"{skill_id}:{version}:update:settle",
+                session_id=self.ctx.session_id,
+            )
+            return {"promoted": False, "reason": f"lease_denied:{exc}"}
+        self._emit("update_lease.granted", lease.to_granted_payload(self.ctx.clock), purpose="update")
+        try:
+            promoted = self.ctx.skills.promote(
+                skill_id,
+                version,
+                applicant=self.ctx.agent_id,
+                lease_id=lease_id,
+                tier=tier,
+                checks=verification["checks"],
+                approver=approver,
+                human_approved=human_approved,
+                user_facing=user_facing,
+            )
+        except Exception as exc:
+            self.ctx.leases.settle(lease_id, "rejected")
+            self._emit(
+                "update_lease.settled",
+                {"lease_id": lease_id, "outcome": "rejected", "change_hash": candidate.artifact_hash},
+                purpose="update",
+            )
+            self._emit(
+                "boundary.violated",
+                {"rule_id": "skill_promotion", "severity": "high", "detail_redacted": str(exc), "action": "rejected"},
+                purpose="update",
+            )
+            self.ctx.adapter.settle(
+                update_reservation,
+                BudgetVector(compute_units=1, wall_ms=5, usd=0.0005),
+                idempotency_key=f"{skill_id}:{version}:update:settle",
+                session_id=self.ctx.session_id,
+            )
+            return {"promoted": False, "reason": str(exc)}
+        self._emit(
+            "skill.promoted",
+            {
+                "skill_id": skill_id,
+                "version": version,
+                "lease_id": lease_id,
+                "replay_head": self.ctx.store.head(),
+                "rollback_point": promoted["rollback_point"],
+                "tier": promoted["tier"],
+            },
+            purpose="update",
+        )
+        self._emit(
+            "update_lease.settled",
+            {"lease_id": lease_id, "outcome": "applied", "change_hash": candidate.artifact_hash},
+            purpose="update",
+        )
+        self.ctx.adapter.settle(
+            update_reservation,
+            BudgetVector(compute_units=2, wall_ms=10, usd=0.001),
+            idempotency_key=f"{skill_id}:{version}:update:settle",
+            session_id=self.ctx.session_id,
+        )
+        return {
+            "promoted": True,
+            "version": version,
+            "lease_id": lease_id,
+            "rollback_point": promoted["rollback_point"],
+        }
+
+    def rollback_skill(self, skill_id: str, *, reason: str, to_version: str | None = None) -> dict[str, Any]:
+        result = self.ctx.skills.rollback(skill_id, to_version=to_version, reason=reason)
+        self._emit("skill.rolled_back", result, purpose="update")
+        return result
+
+    def flag_sample(self, *, question_id: str, reason: str, memory_id: str | None = None) -> str:
+        """A failed sample opens a new question (curiosity loop closes)."""
+        return self.create_question(
+            trigger="flag",
+            question=f"why did the sample fail: {reason}",
+            expected_info_gain=0.6,
+            exploration_budget=BudgetVector(compute_units=20, wall_ms=2000, usd=0.05),
+        )
+
+    def close_question(
+        self, question_id: str, *, resolution: str, summary: str, evidence_refs: list[str] | None = None
+    ) -> None:
+        q = self.ctx.questions.get(question_id)
+        refs = list(evidence_refs if evidence_refs is not None else q.evidence_refs)
+        self.ctx.questions.close(question_id, resolution=resolution, summary=summary, evidence_refs=refs)
+        self._emit(
+            "question.closed",
+            {"question_id": question_id, "resolution": resolution, "summary": summary, "evidence_refs": refs},
+            purpose="exploration",
+        )
+
+    def run_mock_learning_cycle(self) -> dict[str, Any]:
+        """Full local demo: question -> ... -> skill promotion -> rollback -> flag -> new question."""
+        self.retriever.add(
+            __import__("agh_cgk.adapters.retrieval", fromlist=["RetrievalResult"]).RetrievalResult(
+                source_uri="mock://kb/1",
+                source_type="mock-web",
+                content="The sky is blue because of Rayleigh scattering in the atmosphere.",
+                claim="The sky is blue due to Rayleigh scattering",
+            )
+        )
+        qid = self.create_question(
+            trigger="coverage_gap",
+            question="Why is the sky blue?",
+            expected_info_gain=0.8,
+            exploration_budget=BudgetVector(compute_units=100, wall_ms=10000, usd=0.2),
+        )
+        search = self.search_and_ingest(question_id=qid, query="sky blue", max_tokens=32, max_usd=0.02)
+        if not search["ok"]:
+            return {"ok": False, "stage": "search", "detail": search}
+        memory_id = self.commit_memory(
+            question_id=qid,
+            memory_id="m-001",
+            content="The sky is blue due to Rayleigh scattering.",
+            evidence_refs=search["evidence"],
+        )
+        retrieved = self.retrieve_memory(memory_id=memory_id, query="sky blue")
+        h1 = self.propose_and_verify(
+            question_id=qid,
+            statement="Rayleigh scattering makes the sky blue.",
+            evidence_refs=search["evidence"],
+            features=["rayleigh", "blue", "scattering"],
+            claim="The sky is blue due to Rayleigh scattering",
+        )
+        h2 = self.propose_and_verify(
+            question_id=qid,
+            statement="Water reflection makes the sky blue.",
+            evidence_refs=search["evidence"],
+            features=["water", "reflection", "blue"],
+            claim="Water reflection makes the sky blue",
+        )
+        arbitration = self.arbitrate(
+            question_id=qid,
+            hypotheses=[
+                {
+                    "hypothesis_id": h1["hypothesis_id"],
+                    "statement": "Rayleigh",
+                    "features": h1["features"],
+                    "score": 0.8,
+                },
+                {"hypothesis_id": h2["hypothesis_id"], "statement": "Water", "features": h2["features"], "score": 0.3},
+            ],
+        )
+        skill = self.learn_skill(
+            question_id=qid,
+            skill_id="skill:explain-sky",
+            version="1.0.0",
+            artifact=(
+                "Explain sky color via Rayleigh scattering with evidence-backed steps "
+                "and varied phrasing across answers."
+            ),
+            tier="T1",
+            approver="system:cgk-verifier",
+            diversity_required=True,
+        )
+        skill_v2 = self.learn_skill(
+            question_id=qid,
+            skill_id="skill:explain-sky",
+            version="1.1.0",
+            artifact=(
+                "Describe Rayleigh scattering: shorter wavelengths scatter more, "
+                "making the daytime sky look blue on clear days."
+            ),
+            tier="T1",
+            approver="system:cgk-verifier",
+            diversity_required=True,
+        )
+        rollback_point = skill.get("rollback_point", "none")
+        rolled_back = None
+        if skill.get("promoted") and skill_v2.get("promoted"):
+            rolled_back = self.rollback_skill("skill:explain-sky", reason="demo rollback check", to_version="1.0.0")
+        flagged = self.flag_sample(question_id=qid, reason="low confidence sample")
+        self.close_question(qid, resolution="answered", summary="Rayleigh scattering confirmed by evidence.")
+        return {
+            "ok": True,
+            "question_id": qid,
+            "search": search,
+            "memory_retrieved": retrieved,
+            "hypotheses": [h1["hypothesis_id"], h2["hypothesis_id"]],
+            "winner": arbitration["winner"],
+            "promoted": skill,
+            "rollback_point": rollback_point,
+            "rolled_back": rolled_back,
+            "new_question_id": flagged,
+            "events": len(self.ctx.store.events),
+        }

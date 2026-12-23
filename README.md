@@ -1,0 +1,85 @@
+# AGH-CGK
+
+> AGH-CGK is built on the governance contract of Gray2006/AGH. It is not a fork and does not modify AGH core.
+
+AGH-CGK 是构建在 [Gray2006/AGH](https://github.com/Gray2006/AGH) 治理契约之上的 **AGI 受治理认知与学习底座**。
+它保留 AGH 的预授权预算账本、出处签名、哈希链重放、Arena 仲裁、T0/T1/T2 治理门，
+把「提问、检索、推理、记忆、技能提升、用户画像、主动触达、情感渲染」全部变成**可预授权、可验签、可重放、可回滚**的治理事件。
+
+- AGH 主库：[Gray2006/AGH](https://github.com/Gray2006/AGH)
+- 契约文档：[GOVERNANCE_CONTRACT.md](https://github.com/Gray2006/AGH/blob/main/GOVERNANCE_CONTRACT.md)
+- 消费方契约说明：[GOVERNANCE_CONTRACT_CONSUMER.md](GOVERNANCE_CONTRACT_CONSUMER.md)
+- 验收报告：[docs/acceptance.md](docs/acceptance.md)
+
+**定位明确**：AGH-CGK 不是训练框架、不是推理引擎替代品、不是 AGH 的 fork 衍生版；
+QQ 只是渠道，不决定自主性；自主性来自问题账本、检索治理、推理程序、技能图谱和 UpdateLease。
+所有测试零真实 Token 调用，外部模型/检索/QQ 全部可 mock。
+
+## 快速开始（离线 mock）
+
+```bash
+python -m venv .venv
+. .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+ruff check src tests
+python -m pytest -q
+python examples/e2e_learning_loop.py
+python examples/e2e_relation_layer.py
+```
+
+依赖锁定：`agh-gestalt` 指向 `Gray2006/AGH` 的固定 tag/commit，不依赖 PyPI 版本（见 `pyproject.toml`）。
+
+## 目录结构
+
+```
+AGH-CGK/
+  README.md
+  GOVERNANCE_CONTRACT_CONSUMER.md
+  pyproject.toml
+  src/agh_cgk/
+    events/          # 事件信封、schema、版本、幂等键、签名、重放
+    ledger_adapter/  # 包装 AGH Ledger，purpose 预算标签与分用途上限
+    questions/       # 问题账本、好奇心策略、状态机
+    retrieval/       # 检索计划、预算预授权、证据签名
+    memory/          # 带出处记忆、验签检索、Persona 子图
+    reasoning/       # 神经符号推理程序、步级检查点、defer 路由
+    skills/          # 技能图谱、候选、验证、提升、回滚、多样性门
+    leases/          # UpdateLease 申请/结算/回滚点/TTL
+    governance/      # T0/T1/T2 路由、Arena 假设仲裁适配
+    global_ledger/   # 全局因果账本、聚合越界检测、协调令牌
+    user_relation/   # Persona 接口、主动触达、情感渲染、反谄媚、隐私
+    distill/         # 可选 EvoDRL 式教师池→学生适配器
+    adapters/        # 唯一的 AGH 依赖隔离层 + mock LLM/检索器/QQ
+    loop.py          # 自主自发学习闭环编排
+  tests/ unit/ contract/ replay/ tamper/ budget/ governance/ e2e_mock/
+  examples/
+  docs/ architecture.md event_schema.md threat_model.md acceptance.md privacy_audit.md
+```
+
+## 不可违反的边界
+
+1. 只依赖 AGH 公开契约；所有 `agh.*` import 隔离在 `adapters/agh_adapter.py`，契约测试兜底。
+2. 所有外部动作先预授权：检索、记忆写入、推理原语、技能提升、适配器更新、主动触达、情感渲染、蒸馏提升，
+   全部走 `Ledger.reserve/settle` 并以 `purpose:<purpose>:<principal>:<operation>` 标注用途。
+3. 学习只允许更新：提示、工作流、阈值、技能、适配器；禁止权重、代码、安全边界、预算上限。
+4. T0 低风险自动（且需复验）；T1 需验证或人工；T2 拒绝或正式验证/人工；AI 不能自批 T1/T2，不能自批预算追加。
+5. 事件不可变、重复幂等键幂等、未知事件拒绝或降级记录、全部可 L1 重放（逐位一致）。
+6. 审计对象是 **AI 行为与治理合规**，不是用户情感内容。用户情感释放无限制、无评判；
+   危机升级、边界违规、自批更新、预算越界是不可关闭的硬审计。
+
+## 里程碑
+
+| 阶段 | 状态 | 交付 |
+|---|---|---|
+| M0 契约冻结 | 已上线 | AGH 主库 `GOVERNANCE_CONTRACT.md`（PR #1 已合并）；本仓库事件 schema 文档 |
+| M1 好奇心与检索 MVP | 完成 | 事件信封、Ledger 适配、问题账本、检索预算、证据签名、记忆出处、mock 检索器 |
+| M2 推理程序化 | 完成 | ReasoningProgram、步级检查点、defer 路由、Arena 假设仲裁适配 |
+| M3 技能学习与回滚 | 完成 | SkillGraph、UpdateLease、replay/契约检查、多样性门、版本链与回滚 |
+| M4 全局账本与端到端 | 完成 | 全局因果账本、聚合越界检测、端到端 mock 示例、验收报告 |
+| M5 用户关系与增强 | 完成 | Persona 证据图、主动触达治理、情感渲染、反谄媚/表演深度审计、QQ 适配、蒸馏、隐私分级 |
+
+详见 [docs/acceptance.md](docs/acceptance.md)。
+
+## License
+
+MIT

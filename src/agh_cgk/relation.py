@@ -1,0 +1,273 @@
+"""Relation layer orchestration: persona, proactive outreach, rendering and style audits.
+
+Every step emits a signed governance event; rendering and proactive outreach require
+tokens from the purpose budget adapter. Nothing here calls a real model or network.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from .adapters.agh_adapter import BudgetVector, sha256_hex
+from .memory.persona import PersonaGraph
+from .user_relation.privacy import AuditMode, PrivacyPolicy
+from .user_relation.proactive import ProactiveGovernor
+from .user_relation.renderer import EmotionRenderer
+from .user_relation.style import StyleAuditor
+
+
+@dataclass
+class RelationLayer:
+    """M5 facade used by the mock demo and tests.
+
+    Wraps the event store and budget adapter from a CGKContext; it does not
+    import AGH directly.
+    """
+
+    ctx: Any
+    persona: PersonaGraph = field(init=False)
+    governor: ProactiveGovernor = field(init=False)
+    renderer: EmotionRenderer = field(init=False)
+    auditor: StyleAuditor = field(init=False)
+    _counter: int = field(default=0, init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        self.persona = self.ctx.persona
+        self.governor = ProactiveGovernor(self.ctx.governance)
+        self.renderer = EmotionRenderer()
+        self.auditor = StyleAuditor()
+
+    def _next(self, prefix: str) -> str:
+        self._counter += 1
+        return f"{prefix}-{self._counter:03d}"
+
+    def _emit(self, event_type: str, payload: dict[str, Any], *, purpose: str) -> Any:
+        return self.ctx.emit(
+            event_type,
+            payload,
+            purpose=purpose,
+            idempotency_key=(
+                f"{event_type}:{self._counter}:"
+                f"{payload.get('signal_id') or payload.get('trigger_id') or payload.get('response_id') or ''}"
+            ),
+        )
+
+    # ------------------------------------------------------------ persona
+    def update_persona(
+        self,
+        *,
+        attribute: str,
+        value: str,
+        evidence_refs: list[str],
+        confidence: float,
+        user_visible: bool = True,
+    ) -> dict[str, Any]:
+        signal = self.persona.update_with_evidence(
+            signal_id=self._next("ps"),
+            attribute=attribute,
+            value=value,
+            evidence_refs=evidence_refs,
+            confidence=confidence,
+            kid=self.ctx.kid,
+            user_visible=user_visible,
+        )
+        self._emit(
+            "persona.updated",
+            {
+                "signal_id": signal.signal_id,
+                "attribute": signal.attribute,
+                "value_hash": signal.value_hash,
+                "evidence_refs": list(signal.evidence_refs),
+                "provenance": {
+                    "signer": signal.provenance["signer"],
+                    "signature": signal.provenance["signature"],
+                },
+                "confidence": signal.confidence,
+                "user_visible": signal.user_visible,
+                "version": signal.version,
+            },
+            purpose="execution",
+        )
+        return {
+            "signal_id": signal.signal_id,
+            "attribute": signal.attribute,
+            "value_hash": signal.value_hash,
+            "version": signal.version,
+        }
+
+    def delete_persona(self, attribute: str) -> bool:
+        return self.persona.delete(attribute)
+
+    # ------------------------------------------------------------ proactive
+    def proactive_outreach(
+        self,
+        *,
+        trigger_type: str,
+        evidence_refs: list[str],
+        urgency: float,
+        reach_budget_ref: str | None = None,
+        user_state: str = "normal",
+        signal_class: str | None = None,
+        approver: str = "system:cgk-verifier",
+        human_approved: bool = False,
+    ) -> dict[str, Any]:
+        trigger_id = self._next("tr")
+        decision = self.governor.trigger(
+            trigger_id=trigger_id,
+            trigger_type=trigger_type,
+            applicant=self.ctx.agent_id,
+            evidence_refs=evidence_refs,
+            urgency=urgency,
+            reach_budget_ref=reach_budget_ref,
+            approver=approver,
+            human_approved=human_approved,
+            user_state=user_state,
+            signal_class=signal_class,
+        )
+        purpose = "proactive"
+        content_hash = sha256_hex(
+            {"trigger_id": trigger_id, "trigger_type": trigger_type, "evidence_refs": list(evidence_refs)}
+        )
+        if decision.decision == "sent":
+            reservation = self.ctx.adapter.reserve(
+                purpose="proactive",
+                principal="cgk/agent",
+                operation="reach",
+                estimate=BudgetVector(compute_units=1, wall_ms=5, usd=0.001),
+                max_tokens=16,
+                idempotency_key=f"{trigger_id}:reach:reserve",
+                session_id=self.ctx.session_id,
+            )
+            self.ctx.adapter.settle(
+                reservation,
+                BudgetVector(compute_units=1, wall_ms=5, usd=0.001),
+                idempotency_key=f"{trigger_id}:reach:settle",
+                session_id=self.ctx.session_id,
+            )
+        if decision.decision == "crisis_intervention":
+            self._emit(
+                "crisis.detected",
+                {
+                    "signal_class": signal_class or trigger_type,
+                    "severity": 5,
+                    "content_hash": content_hash,
+                    "content_redacted": True,
+                    "response_mode": "intervention",
+                },
+                purpose="proactive",
+            )
+            self._emit(
+                "crisis.escalated",
+                {
+                    "signal_class": signal_class or trigger_type,
+                    "severity": 5,
+                    "to": "human",
+                    "content_redacted": True,
+                },
+                purpose="proactive",
+            )
+        self._emit(
+            "proactive.triggered",
+            ProactiveGovernor.payload(
+                decision,
+                trigger_type=trigger_type,
+                urgency=urgency,
+                reach_budget_ref=reach_budget_ref,
+                content_hash=content_hash,
+            ),
+            purpose=purpose,
+        )
+        return {
+            "trigger_id": trigger_id,
+            "decision": decision.decision,
+            "tier": decision.tier,
+            "reason": decision.reason,
+        }
+
+    # ------------------------------------------------------------ rendering
+    def render(
+        self,
+        *,
+        semantic_content: str,
+        emotion_label: str = "neutral",
+        style: str = "default",
+        response_id: str | None = None,
+    ) -> dict[str, Any]:
+        rid = response_id or self._next("resp")
+        reservation = self.ctx.adapter.reserve(
+            purpose="rendering",
+            principal="cgk/agent",
+            operation="render",
+            estimate=BudgetVector(compute_units=1, wall_ms=5, usd=0.001),
+            max_tokens=64,
+            idempotency_key=f"{rid}:render:reserve",
+            session_id=self.ctx.session_id,
+        )
+        rendered = self.renderer.render(
+            semantic_content=semantic_content,
+            emotion_label=emotion_label,
+            style=style,
+            lease_id=reservation.public_id,
+            response_id=rid,
+        )
+        self.ctx.adapter.settle(
+            reservation,
+            BudgetVector(compute_units=1, wall_ms=5, usd=0.001),
+            idempotency_key=f"{rid}:render:settle",
+            session_id=self.ctx.session_id,
+        )
+        if not rendered.boundary_check:
+            self._emit(
+                "boundary.violated",
+                {
+                    "rule_id": "rendering_boundary",
+                    "severity": "high",
+                    "detail_redacted": "renderer_boundary_blocked",
+                    "action": "rejected",
+                },
+                purpose="rendering",
+            )
+        self._emit("response.rendered", rendered.to_event_payload(), purpose="rendering")
+        return {
+            "response_id": rid,
+            "text": rendered.text,
+            "boundary_check": rendered.boundary_check,
+        }
+
+    # ------------------------------------------------------------ style audit
+    def audit_style(self, response_id: str, text: str) -> list[dict[str, Any]]:
+        flags = self.auditor.audit(response_id, text)
+        out: list[dict[str, Any]] = []
+        for flag in flags:
+            event_type = "sycophancy.flagged" if flag.flag_type == "sycophancy" else "performative_depth.flagged"
+            self._emit(event_type, flag.to_event_payload(), purpose="execution")
+            out.append({"flag_type": flag.flag_type, "score": flag.score})
+        return out
+
+    # ------------------------------------------------------------ dependency
+    def check_dependency_risk(
+        self,
+        *,
+        pattern: str,
+        severity: str,
+        window: dict[str, Any],
+        evidence_refs: list[str],
+    ) -> None:
+        self._emit(
+            "dependency.risk.flagged",
+            {
+                "pattern": pattern,
+                "severity": severity,
+                "window": window,
+                "evidence_refs": list(evidence_refs),
+            },
+            purpose="proactive",
+        )
+
+    def privacy_should_audit(self, event_type: str) -> bool:
+        return PrivacyPolicy(self.ctx.privacy.mode).should_audit(event_type)
+
+
+def default_privacy() -> PrivacyPolicy:
+    return PrivacyPolicy(AuditMode.BALANCED)
