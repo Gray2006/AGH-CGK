@@ -51,7 +51,7 @@ loop = LearningLoop(ctx)
 | `clock` | 可注入时钟（测试用 `FakeClock`） | `SystemClock` |
 | `ring` / `kid` | 事件签名环与当前 key id | 内置 demo 密钥 / `cgk` |
 | `budget` | AGH `BudgetVector` | 1000 / 60000 / 10.0 |
-| `store` | `EventStore`（哈希链 + 签名事件） | 内存日志，设 `path` 才落盘 |
+| `store` | `EventStore`（哈希链 + 签名事件） | 内存日志（`EventStore(None, ...)`）；要落盘请自行用 `EventStore(path, ring, kid)` 构造并注入 |
 
 > 生产不要把 demo 密钥用于真实环境；用 `EventKeyRing({"cgk": <真实密钥>})` 注入。
 
