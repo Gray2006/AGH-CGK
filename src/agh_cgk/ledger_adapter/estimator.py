@@ -198,3 +198,38 @@ class BudgetEstimator:
             "calibrations": len(self._calibrations),
             "median_abs_deviation": round(self.median_abs_deviation(), 6),
         }
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "conservative_quantile": self.conservative_quantile,
+            "buckets": {"|".join(key): {"in": list(self._in[key]), "out": list(self._out[key])} for key in self._in},
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> BudgetEstimator:
+        estimator = cls(conservative_quantile=float(data.get("conservative_quantile", 0.9)))
+        for raw_key, values in (data.get("buckets") or {}).items():
+            parts = raw_key.split("|")
+            if len(parts) != 3:
+                continue
+            key = (parts[0], parts[1], parts[2])
+            estimator._in[key] = [int(x) for x in values.get("in", [])]
+            estimator._out[key] = [int(x) for x in values.get("out", [])]
+        return estimator
+
+    def save(self, path: str) -> None:
+        import json
+        from pathlib import Path
+
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        Path(path).write_text(json.dumps(self.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+
+    @classmethod
+    def load(cls, path: str) -> BudgetEstimator:
+        import json
+        from pathlib import Path
+
+        target = Path(path)
+        if not target.exists():
+            return cls()
+        return cls.from_dict(json.loads(target.read_text(encoding="utf-8")))
