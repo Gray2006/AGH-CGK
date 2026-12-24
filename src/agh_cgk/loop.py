@@ -102,7 +102,7 @@ class CGKContext:
             raise RuntimeError("no llm configured on CGKContext")
         model = getattr(getattr(self.llm, "config", None), "model", type(self.llm).__name__)
         estimate = self.estimator.estimate(purpose=self.llm_purpose, model=model, task_type=task_type)
-        estimate_tokens = max(estimate.total_tokens, max_tokens + 50)
+        estimate_tokens = max(1, estimate.total_tokens)
         reservation = self.adapter.reserve(
             purpose=self.llm_purpose,
             principal="cgk/agent",

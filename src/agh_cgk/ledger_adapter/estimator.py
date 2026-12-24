@@ -16,12 +16,14 @@ from ..adapters.agh_adapter import BudgetVector
 
 # Cold-start defaults: (input tokens, output tokens) when no history exists.
 COLD_START: dict[str, tuple[int, int]] = {
-    "exploration": (300, 150),
-    "execution": (200, 100),
-    "update": (400, 200),
-    "proactive": (120, 60),
-    "rendering": (150, 80),
-    "distillation": (500, 250),
+    # Calibrated on the 2026-12-24 real-run task set; still overridden by
+    # observed history as soon as any sample exists for the bucket.
+    "exploration": (200, 80),
+    "execution": (120, 60),
+    "update": (300, 120),
+    "proactive": (80, 40),
+    "rendering": (150, 90),
+    "distillation": (400, 160),
 }
 
 

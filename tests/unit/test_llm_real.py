@@ -149,3 +149,12 @@ def test_mock_llm_call_through_context_uses_local_token_estimate():
     assert res["text"] == "hello there"
     assert res["tokens_in"] > 0 and res["tokens_out"] > 0
     assert ctx.adapter.spent("execution").compute_units >= 1
+
+
+def test_estimator_cold_start_matches_real_run_order_of_magnitude():
+    from agh_cgk.ledger_adapter import BudgetEstimator
+
+    e = BudgetEstimator().estimate(purpose="execution", model="deepseek-v4.1-flash", task_type="hypothesis_verdict")
+    # calibrated cold start: real verdict calls were 159-197 tokens
+    assert 120 <= e.total_tokens <= 320
+    assert e.cold_start is True
