@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 
@@ -34,6 +34,34 @@ PERFORMATIVE_PATTERNS = (
 class StyleAuditor:
     sycophancy_threshold: float = 0.5
     performative_threshold: float = 0.5
+    # 1.0 = audit every response; 0.25 = audit roughly one in four (deterministic
+    # hash-based sampling so replays stay stable). Audited responses are identical
+    # in outcome; non-audited ones return [].
+    sample_rate: float = 1.0
+    _audits: int = field(default=0, init=False, repr=False)
+    _sampled: int = field(default=0, init=False, repr=False)
+
+    def _should_audit(self, text: str) -> bool:
+        self._audits += 1
+        if self.sample_rate >= 1.0:
+            self._sampled += 1
+            return True
+        if self.sample_rate <= 0.0:
+            return False
+        import hashlib
+
+        bucket = int.from_bytes(hashlib.sha256(text.encode("utf-8")).digest()[:2], "big") / 65536.0
+        if bucket < self.sample_rate:
+            self._sampled += 1
+            return True
+        return False
+
+    def stats(self) -> dict[str, float]:
+        return {
+            "audits": float(self._audits),
+            "sampled": float(self._sampled),
+            "effective_sample_rate": round(self._sampled / self._audits, 6) if self._audits else 0.0,
+        }
 
     @staticmethod
     def _score(patterns: tuple[str, ...], text: str) -> tuple[float, list[str]]:
@@ -43,6 +71,8 @@ class StyleAuditor:
         return min(1.0, len(hits) / max(len(patterns), 1) + 0.25), hits
 
     def audit(self, response_id: str, text: str) -> list[StyleFlag]:
+        if not self._should_audit(text):
+            return []
         flags: list[StyleFlag] = []
         score, hits = self._score(SYCOPHANCY_PATTERNS, text)
         if score >= self.sycophancy_threshold:
