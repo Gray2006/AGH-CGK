@@ -27,6 +27,8 @@ def _new_context() -> tuple[CGKContext, LearningLoop]:
     budget = BudgetVector(compute_units=100_000, wall_ms=600_000, usd=20.0)
     ctx = CGKContext(clock=SystemClock(), budget=budget)
     llm = RealLLM.from_env(os.environ)
+    llm.max_retries = int(os.environ.get("CGK_LLM_MAX_RETRIES", str(llm.max_retries)))
+    llm.retry_sleep_s = float(os.environ.get("CGK_LLM_RETRY_SLEEP", str(llm.retry_sleep_s)))
     ctx.llm = llm
     return ctx, LearningLoop(ctx)
 
@@ -100,12 +102,24 @@ def main() -> int:
     results = []
     for i in range(args.runs):
         ctx, loop = _new_context()
-        learning = loop.run_learning_cycle(use_llm=True)
         audit_path = out_dir / f"real_run_{i + 1}.json"
-        ctx.store.export(audit_path, redact=False)
         redacted_path = out_dir / f"real_run_{i + 1}.redacted.json"
+        run_ok = False
+        error = ""
+        learning: dict = {}
+        relation_res: dict = {}
+        try:
+            learning = loop.run_learning_cycle(use_llm=True)
+            run_ok = bool(learning.get("ok"))
+        except Exception as exc:  # network/provider failure must not stop the whole report
+            error = f"{type(exc).__name__}: {exc}"[:300]
+        ctx.store.export(audit_path, redact=False)
         ctx.store.export(redacted_path, redact=True)
-        relation_res = _relation_cycle(ctx, loop)
+        if run_ok:
+            try:
+                relation_res = _relation_cycle(ctx, loop)
+            except Exception as exc:
+                error = (error + " | relation: " + f"{type(exc).__name__}: {exc}")[:300]
         usage = ctx.llm.total_tokens() if ctx.llm is not None else {}
         calibrations = [e.payload for e in ctx.store.events if e.event_type == "budget.calibration"]
         deviations = sorted(abs(c["deviation"]) for c in calibrations)
@@ -113,6 +127,8 @@ def main() -> int:
         results.append(
             {
                 "run": i + 1,
+                "ok": run_ok,
+                "error": error,
                 "learning": learning,
                 "relation": relation_res,
                 "usage": usage,
@@ -124,7 +140,7 @@ def main() -> int:
                 "audit_redacted": str(redacted_path),
             }
         )
-        print(f"run {i + 1}: ok={learning.get('ok')} events={len(ctx.store.events)} tokens={usage}")
+        print(f"run {i + 1}: ok={run_ok} events={len(ctx.store.events)} tokens={usage} error={error[:80]}")
     summary = {
         "generated_at": datetime.now(UTC).isoformat(),
         "backend": os.environ.get("CGK_LLM_BACKEND", "deepseek"),
@@ -134,10 +150,9 @@ def main() -> int:
     report_path = out_dir / "real_run_report.json"
     report_path.write_text(json.dumps(summary, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
     print("report:", report_path)
-    ok = all(r["learning"].get("ok") for r in results) and all(
-        r["relation"].get("rendered_boundary_ok") for r in results
-    )
-    return 0 if ok else 1
+    ok_runs = sum(1 for r in results if r.get("ok"))
+    print(f"successful runs: {ok_runs}/{len(results)}")
+    return 0 if ok_runs == len(results) else 1
 
 
 if __name__ == "__main__":

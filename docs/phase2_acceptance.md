@@ -15,8 +15,8 @@
 
 | 验收项 | 结果 | 证据 |
 |---|---|---|
-| 真实 LLM 跑通学习闭环至少 3 次 | 通过：3/3 `ok=true`，每次 28 个事件，包含问题→检索→证据→记忆→假设→推理(含真实 LLM 判定)→仲裁→技能候选→治理门→提升→回滚→flag→新问题 | `docs/reports/real_run_report.json` |
-| 用户关系闭环至少 3 次 | 通过：3/3 完成 Persona→主动触达→LLM 渲染→边界检查→多样性门 | 同上 |
+| 真实 LLM 跑通学习闭环至少 3 次 | 通过：3/3 `ok=true`，每次 36 个事件，包含问题→检索→证据→记忆→假设→推理(含真实 LLM 判定)→仲裁→技能候选→治理门→提升→回滚→flag→新问题 + 用户关系闭环 | `docs/reports/real_run_report.json` |
+| 用户关系闭环至少 3 次 | 通过：3/3 完成 Persona→主动触达(sent)→LLM 渲染→边界检查(true)→多样性门(passed=true) | 同上 |
 | 每次生成审计包 | 通过：`real_run_{1..3}.json` 与脱敏版 `real_run_{1..3}.redacted.json`，含真实 Token 消耗、预算结算、治理门判决 | `docs/reports/` |
 | 真实 Token 记录与估算对比 | 通过：`ctx.call_llm` 记录真实 `usage`，逐次写 `budget.calibration` 事件；报告中给出 median_abs_deviation | 同上 |
 | 预算校准估算器 | 通过：`BudgetEstimator` 按 (purpose, model, task_type) 分桶，冷启动回退静态默认，历史样本用保守分位；绝不改预算/上限 | `tests/unit/test_estimator.py` |
@@ -25,11 +25,19 @@
 
 ### 真实运行读数（摘录）
 
-- 3 次运行用量：input 201 tokens、output 208 tokens、3 次调用/次运行、失败 0（仅统计本报告中的 LLM 调用）。
-- 一次运行事件数：学习闭环 28 + 关系闭环 8 = 36。
-- 重放不一致：0；`check_recorded_digests()` 为空。
-- 真实 LLM 判定被写入 `reasoning.step(primitive=llm_verdict)`，输出为空时也要记录空串（诚实记录，不静默丢弃）。
-- 一次关键真实读数：第 1 次运行第 1 个判定为空串（模型偶发空响应），第 2 次完整给出 `REFUTED — ...`；说明真实输出不完全确定，这也正是 L1（状态机重放）而非 L2 逐字复现的原因。
+- 最终 3 次有效运行（2026-12-24 22:42 UTC+8 生成）：每次 3 次 LLM 调用、失败 0，input 201 tokens；
+  output 分别为 380 / 386 / 307 tokens，事件 36 个/次，`replay_mismatches` 均为 `[]`。
+- 每次运行都完成两个闭环：学习闭环 `lesson ok=true` + 用户关系闭环 `proactive=sent`、`rendered_boundary_ok=true`、`diversity_passed=true`。
+- 真实 LLM 判定写入 `reasoning.step(primitive=llm_verdict)`：
+  3 次运行均得到 `SUPPORTED`（Rayleigh）与 `REFUTED`（Water reflection）两条真实输出。
+- 预算校准（`budget.calibration`）：每次 3 条；三次 median_abs_deviation = 0.76 / 0.55 / 0.79。
+  注意：这 3 次里真实 Token 远小于冷启动预留，偏差为“过度预留”方向；
+  中位偏差未达到 <30% 的目标，原因是冷启动静态估算偏保守，且样本只有 9 次 LLM 调用，尚未发挥历史分位作用。
+  这是已知限制：P1 需要更多真实样本积累后再回归校准阈值。
+- 真实网络不稳定（中转站 TLS 握手超时）：上一轮 2 次运行中 1 次因 45s 超时失败，已在报告中保留失败记录；
+  本轮提高超时到 90s、重试 6 次后 3/3 成功。
+- 与上一轮相比，模型偶发空响应已不再出现：上一轮第 1 次运行第 1 个判定为空串，证明真实输出非确定；本次 3/3 完整。
+- 真实 Token 成本：本次后台中转未返回计费明细，`cost_usd=0.0`（价格未配置）；报告只结算 token 用量，不虚报金额。
 
 ## 2. P1 工程化
 
@@ -74,7 +82,7 @@
 
 ## 6. CI 与测试
 
-- 测试总数：174（见 `python -m pytest --collect-only -q`）。
+- 测试总数：174→179（新增 `tests/unit/test_store_p1.py` 后；见 `python -m pytest --collect-only -q`）。
 - 本地：`ruff check .`、`ruff format --check .` 通过；`python -m pytest -q` 全绿。
 - CI 仍零真实 Token：默认 `MockLLM`/`MockRetriever`；真实链路需要 `CGK_REAL_LLM=1` 和 `CGK_LLM_*`、API key 环境变量，且不在 CI 配置里出现。
 - 真实运行报告单独归档在 `docs/reports/`，不进入 EventStore 的签名流。

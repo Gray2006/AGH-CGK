@@ -1,10 +1,12 @@
 {
-  "generated_at": "2026-12-24T10:52:15.947100+00:00",
+  "generated_at": "2026-12-24T14:42:53.857999+00:00",
   "backend": "open-design",
   "model": "deepseek-v4.1-flash",
   "runs": [
     {
       "run": 1,
+      "ok": true,
+      "error": "",
       "learning": {
         "ok": true,
         "question_id": "q-001",
@@ -22,8 +24,8 @@
           "h-005"
         ],
         "llm_verdicts": [
-          "",
-          "REFUTED — The sky appears blue primarily because air molecules scatter shorter wavelengths"
+          "SUPPORTED — Rayleigh scattering preferentially scatters shorter blue wavelengths, which is why the sky appears blue.",
+          "REFUTED — The sky is blue because of Rayleigh scattering of sunlight in the atmosphere, not because of water reflection."
         ],
         "winner": "h-003",
         "skill_v1": {
@@ -54,21 +56,30 @@
         "rendered_boundary_ok": true,
         "style_flags": [],
         "diversity": {
-          "entropy_rate": 0.0,
-          "unique_trigrams": 0.0,
-          "vocabulary": 0.0,
-          "repetition": 1.0,
-          "discourse_move_diversity": 0.0
+          "entropy_rate": 0.981589,
+          "unique_trigrams": 1.0,
+          "vocabulary": 0.814286,
+          "repetition": 0.042857,
+          "discourse_move_diversity": 0.8
         },
-        "diversity_passed": false,
-        "llm_text": ""
+        "diversity_passed": true,
+        "llm_text": "Sunlight contains all colors, and air molecules scatter shorter wavelengths much more strongly than longer ones—a process called Rayleigh scattering. Blue light gets bounced around the sky far more than red, so when you look away from the s"
       },
       "usage": {
         "in": 201,
-        "out": 208,
+        "out": 380,
         "calls": 3,
         "failed": 0,
         "cost_usd": 0.0
+      },
+      "calibration": {
+        "count": 3,
+        "median_abs_deviation": 0.7586
+      },
+      "estimator": {
+        "buckets": 2,
+        "calibrations": 3,
+        "median_abs_deviation": 0.758621
       },
       "events": 36,
       "replay_mismatches": [],
@@ -77,6 +88,8 @@
     },
     {
       "run": 2,
+      "ok": true,
+      "error": "",
       "learning": {
         "ok": true,
         "question_id": "q-001",
@@ -94,8 +107,8 @@
           "h-005"
         ],
         "llm_verdicts": [
-          "",
-          "REFUTED — The sky appears blue primarily due to Rayleigh"
+          "SUPPORTED: Rayleigh scattering preferentially scatters shorter wavelengths, which makes the sky appear blue.",
+          "REFUTED — The sky is blue primarily due to Rayleigh scattering of sunlight, not water reflection."
         ],
         "winner": "h-003",
         "skill_v1": {
@@ -126,21 +139,30 @@
         "rendered_boundary_ok": true,
         "style_flags": [],
         "diversity": {
-          "entropy_rate": 1.0,
+          "entropy_rate": 0.984654,
           "unique_trigrams": 1.0,
-          "vocabulary": 1.0,
-          "repetition": 0.333333,
-          "discourse_move_diversity": 0.0
+          "vocabulary": 0.833333,
+          "repetition": 0.055556,
+          "discourse_move_diversity": 0.6
         },
         "diversity_passed": true,
-        "llm_text": "Sunlight contains all"
+        "llm_text": "The sky looks blue because air molecules scatter shorter wavelengths of sunlight much more strongly than longer ones (Rayleigh scattering). Blue light is scattered across the sky toward your eyes, while red and yellow tend to pass through m"
       },
       "usage": {
         "in": 201,
-        "out": 208,
+        "out": 386,
         "calls": 3,
         "failed": 0,
         "cost_usd": 0.0
+      },
+      "calibration": {
+        "count": 3,
+        "median_abs_deviation": 0.5533
+      },
+      "estimator": {
+        "buckets": 2,
+        "calibrations": 3,
+        "median_abs_deviation": 0.553299
       },
       "events": 36,
       "replay_mismatches": [],
@@ -149,6 +171,8 @@
     },
     {
       "run": 3,
+      "ok": true,
+      "error": "",
       "learning": {
         "ok": true,
         "question_id": "q-001",
@@ -166,8 +190,8 @@
           "h-005"
         ],
         "llm_verdicts": [
-          "",
-          "REFUTED"
+          "SUPPORTED — Rayleigh scattering preferentially scatters shorter wavelengths, making the sky appear blue.",
+          "REFUTED — The sky appears blue mainly because air molecules scatter sunlight (Rayleigh scattering), not because of water reflection."
         ],
         "winner": "h-003",
         "skill_v1": {
@@ -198,21 +222,30 @@
         "rendered_boundary_ok": true,
         "style_flags": [],
         "diversity": {
-          "entropy_rate": 1.0,
+          "entropy_rate": 0.986934,
           "unique_trigrams": 1.0,
-          "vocabulary": 1.0,
-          "repetition": 0.076923,
-          "discourse_move_diversity": 0.2
+          "vocabulary": 0.824561,
+          "repetition": 0.035088,
+          "discourse_move_diversity": 0.6
         },
         "diversity_passed": true,
-        "llm_text": "Sunlight scatters off air molecules, and shorter blue wavelengths scatter much more strongly"
+        "llm_text": "Sunlight contains all colors. Air molecules scatter shorter wavelengths much more strongly than longer ones (Rayleigh scattering), so blue light is redirected across the sky and reaches your eyes from many directions. Violet scatters even m"
       },
       "usage": {
         "in": 201,
-        "out": 208,
+        "out": 307,
         "calls": 3,
         "failed": 0,
         "cost_usd": 0.0
+      },
+      "calibration": {
+        "count": 3,
+        "median_abs_deviation": 0.7895
+      },
+      "estimator": {
+        "buckets": 2,
+        "calibrations": 3,
+        "median_abs_deviation": 0.789474
       },
       "events": 36,
       "replay_mismatches": [],
