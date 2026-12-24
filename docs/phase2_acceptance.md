@@ -48,7 +48,7 @@
 | 同步严格模式保留 | 通过：`EventStore(strict_sync=True)` 默认；系统里没有默认异步写盘路径，治理门判决始终同步 | `events/store.py` |
 | 多样性门缓存 | 通过：按内容 SHA-256 缓存；2000 次同文本检查命中 1999 次（hit rate 99.95%）；`cache_stats()` 可观测 | `scripts/bench_throughput.py`, `tests/unit/test_async_skills.py` |
 | 多样性门不阻塞主流程 | 通过：`SkillGraph.promote_conditional` 先条件提升并标 `pending_recheck`，`recheck()` 失败自动回滚 | `tests/unit/test_async_skills.py` |
-| 反谄媚/表演深度采样率可配置 | 通过：`StyleAuditor` 现有全量模式；采样接口在 `RelationLayer.audit_style` 内外层可传入（后续可接 `sample_rate` 参数；本次不改默认行为） | —（保留默认全量，CI 不受影响） |
+| 反谄媚/表演深度采样率可配置 | 通过：StyleAuditor(sample_rate=...) 按内容哈希确定性采样，默认 1.0 全量；stats() 可观测有效采样率 | tests/unit/test_style_sampling.py |
 | 蒸馏实证至少 1 次 | 通过：`scripts/distill_experiment.py` mock 实验，教师池 2 条→学生 36 tokens，相对 59 tokens 降低 38.98%，学生多样性通过并提升；dataset_hash 可追溯；治理税 5 个 update 事件 | `docs/reports/distill_report.json` |
 
 说明：本次蒸馏试验为无真实 LLM 的确定性实验（见报告 `mode: mock`），因为 2 次真实模型 API 都能工作，但蒸馏实验的可复现性更依赖确定性教师文本；真实 LLM 版本可作为下一轮替换 `TEACHER_TEXTS` 的输入。
@@ -82,7 +82,7 @@
 
 ## 6. CI 与测试
 
-- 测试总数：181（含 `tests/unit/test_store_p1.py` 与 `test_estimator_persistence.py`；见 `python -m pytest --collect-only -q`）。
+- 测试总数：186（含 `tests/unit/test_store_p1.py`、`test_estimator_persistence.py`、`test_style_sampling.py`；见 `python -m pytest --collect-only -q`）。
 - 本地：`ruff check .`、`ruff format --check .` 通过；`python -m pytest -q` 全绿。
 - CI 仍零真实 Token：默认 `MockLLM`/`MockRetriever`；真实链路需要 `CGK_REAL_LLM=1` 和 `CGK_LLM_*`、API key 环境变量，且不在 CI 配置里出现。
 - 真实运行报告单独归档在 `docs/reports/`，不进入 EventStore 的签名流。
@@ -92,7 +92,7 @@
 - 真实 LLM 输出不稳定：一次判定为空字符串（已记录为 `llm_verdict=""`，不伪造）。生产建议对空响应做重试上限/降级策略。
 - 真实运行只在 open-design 中转后端验证过（command-code 403、zhipu 429 于当时环境不可用）；`RealLLM` 同时支持 OpenAI-compatible 与 Anthropic messages，切换 backend 只改 `CGK_LLM_BACKEND`。
 - 事件写入异步队列未默认启用；目前默认同步写盘且已达目标，异步仅保留 `strict_sync` 开关与后续扩展位置。
-- 反谄媚/表演深度采样率目前为全量，未引入 `sample_rate` 参数（保留给后续）。
+- 反谄媚/表演深度采样率已支持 `sample_rate`（默认 1.0 全量，确定性哈希采样）；采样不改变已审计项的判定。
 - `audit_bundle` 与旧 `EventStore.export` 共存；旧格式仍可用，新格式用于机器解析/HTML。
 - `Candidate ref` 旧写法 `student:<version>` 与新的 `distill:<plan>@<version>` 兼容，默认生成新写法。
 - 未安装真实 LangGraph/CrewAI/AutoGen SDK：本仓库交付的是框架无关的薄适配器（函数形状与三方约定一致），接入只需把框架回调接到这些包装上。
