@@ -82,7 +82,7 @@
 
 ## 6. CI 与测试
 
-- 测试总数：174→179（新增 `tests/unit/test_store_p1.py` 后；见 `python -m pytest --collect-only -q`）。
+- 测试总数：181（含 `tests/unit/test_store_p1.py` 与 `test_estimator_persistence.py`；见 `python -m pytest --collect-only -q`）。
 - 本地：`ruff check .`、`ruff format --check .` 通过；`python -m pytest -q` 全绿。
 - CI 仍零真实 Token：默认 `MockLLM`/`MockRetriever`；真实链路需要 `CGK_REAL_LLM=1` 和 `CGK_LLM_*`、API key 环境变量，且不在 CI 配置里出现。
 - 真实运行报告单独归档在 `docs/reports/`，不进入 EventStore 的签名流。
