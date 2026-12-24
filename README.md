@@ -83,6 +83,20 @@ AGH-CGK/
 
 详见 [docs/acceptance.md](docs/acceptance.md)。
 
+## 下一阶段（P0–P4 优化与实战化）
+
+| 阶段 | 目标 | 交付 | 验收 |
+|---|---|---|---|
+| P0 实跑基线 | 真实模型跑通端到端 | `adapters/llm_real/`（OpenAI-compatible 与 Anthropic messages，环境变量开关）、`ledger_adapter/estimator.py`、`retrieval/real_sources/`、真实实跑报告 | 3 次学习闭环 + 3 次用户关系闭环，真实 token 记录并校准；污染源拦截 100% |
+| P1 预算与性能 | 治理层不成为瓶颈 | 吞吐基准、事件缓存/批量、多样性门缓存、异步复检回滚、蒸馏实证 | p50 吞吐 ≥ 目标、p99 < 目标；缓存命中可观测；蒸馏收益报告 |
+| P2 生态适配 | 降低接入门槛 | `adapters/frameworks/`（LangGraph/CrewAI/AutoGen 形状）、`audit_bundle` 2.0 schema、解析器、锚定原型 | 至少 2 个框架形状可用；审计包可被外部解析 |
+| P3 洞察与可视化 | 审计产物可操作 | `insights/`：成本归因、表达质量趋势、HTML 报告、CLI | 运营者可回答钱花在哪、表达是否在变好 |
+| P4 长期探索 | 补齐治理深水区 | 形式化验证网关、Merkle 联邦审计、QQ 桥接原型 | 原型可演示，不阻塞主线 |
+
+真实 LLM 默认关闭：CI 与本地测试使用 mock，不产生 token；真实运行命令与边界见 [docs/phase2_acceptance.md](docs/phase2_acceptance.md) 和 [docs/usage.md](docs/usage.md)。
+
+`docs/reports/` 保留真实实跑报告、吞吐基准、蒸馏实验输出。
+
 ## License
 
 MIT

@@ -33,12 +33,14 @@ class EventStore:
         *,
         clock: Clock | None = None,
         allow_unknown: bool = False,
+        strict_sync: bool = True,
     ) -> None:
         self.path = Path(path) if path else None
         self.ring = ring
         self.kid = kid
         self.clock = clock or SystemClock()
         self.allow_unknown = allow_unknown
+        self.strict_sync = strict_sync
         self._log = EventLog(self.path, clock=self.clock.now_ms)
         self._events: list[CognitiveEvent] = []
         self._idempotency: dict[tuple[str, str], CognitiveEvent] = {}
@@ -135,6 +137,10 @@ class EventStore:
         self._idempotency[key] = signed
         return signed
 
+    def append_many(self, events: list[CognitiveEvent], *, allow_duplicate: bool = False) -> list[CognitiveEvent]:
+        """Append a batch of events in order, identical semantics to repeated `append`."""
+        return [self.append(event, allow_duplicate=allow_duplicate) for event in events]
+
     def replay(self) -> ReplayResult:
         self.verify()
         state = reduce_events(self._events)
@@ -197,13 +203,14 @@ def make_event(
     parent_event_id: str | None = None,
     created_at: str = "1970-01-01T00:00:00+00:00",
     event_id: str | None = None,
+    schema_version: str = "1.0",
 ) -> CognitiveEvent:
     import uuid
 
     return CognitiveEvent(
         event_id=event_id or f"evt-{uuid.uuid4().hex}",
         event_type=event_type,
-        schema_version="1.0",
+        schema_version=schema_version,
         session_id=session_id,
         task_id=task_id,
         agent_id=agent_id,

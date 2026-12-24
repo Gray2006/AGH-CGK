@@ -39,6 +39,14 @@ class TeacherPoolCompiler:
     leases: UpdateLeaseManager
     skills: SkillGraph | None = None
 
+    @staticmethod
+    def student_skill_id(plan_id: str) -> str:
+        return f"distill:{plan_id}"
+
+    @classmethod
+    def student_candidate_ref(cls, plan_id: str, student_version: str) -> str:
+        return f"{cls.student_skill_id(plan_id)}@{student_version}"
+
     def compile_teacher_pool(
         self,
         *,
@@ -67,9 +75,18 @@ class TeacherPoolCompiler:
                     "provenance": teacher.get("provenance"),
                 }
             )
-        lease = self.leases.validate_for_use(
-            lease_id, agent_id=applicant, scope="adapter", candidate_ref=f"student:{student_version}"
-        )
+        canonical_ref = self.student_candidate_ref(plan_id, student_version)
+        try:
+            lease = self.leases.validate_for_use(
+                lease_id, agent_id=applicant, scope="adapter", candidate_ref=canonical_ref
+            )
+        except Exception as exc:
+            if getattr(exc, "code", "") != "candidate_mismatch":
+                raise
+            # Backward compatible with the legacy student:<version> candidate ref.
+            lease = self.leases.validate_for_use(
+                lease_id, agent_id=applicant, scope="adapter", candidate_ref=f"student:{student_version}"
+            )
         if lease.scope != "adapter":
             raise ValueError("distillation requires an adapter-scope lease")
         dataset_hash = sha256_hex({"dataset": dataset, "teachers": normalised})
@@ -100,7 +117,7 @@ class TeacherPoolCompiler:
             "contract checks and the diversity gate before any promotion."
         )
         cand = skill_graph.candidate(
-            skill_id=f"distill:{plan.plan_id}",
+            skill_id=self.student_skill_id(plan.plan_id),
             version=plan.student_version,
             scope="adapter",
             artifact=artifact,

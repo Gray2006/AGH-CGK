@@ -1,0 +1,847 @@
+{
+  "version": 1,
+  "redacted": false,
+  "head": "047a3374fb367a2ef176220ceae2dbdb7513b0ec57293d91caa638d71ee46a37",
+  "events": [
+    {
+      "event_id": "evt-7ec85e1cad984e98804abae52b76e27c",
+      "event_type": "question.created",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": null,
+      "idempotency_key": "question.created:q-001:1",
+      "created_at": "2026-12-24T13:55:49.006000+00:00",
+      "purpose": "exploration",
+      "payload": {
+        "question_id": "q-001",
+        "trigger": "coverage_gap",
+        "question": "Why is the sky blue?",
+        "expected_info_gain": 0.8,
+        "exploration_budget": {
+          "compute_units": 200.0,
+          "wall_ms": 20000,
+          "usd": 0.5
+        }
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "a483ae8117a815a6f4e7e9014c98aa9b658658e29558a13f2092552aec83bbc1",
+        "source_hash": "a0ffde1fbf4cb9b638a83b84cf7e7a2676d1b0e5103add79a0bf1c2aab39e12e"
+      }
+    },
+    {
+      "event_id": "evt-4f6a1bc304ad4dfb8fcfd2f2671d7e37",
+      "event_type": "search.reserved",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-7ec85e1cad984e98804abae52b76e27c",
+      "idempotency_key": "search.reserved:q-001:2",
+      "created_at": "2026-12-24T13:55:49.007000+00:00",
+      "purpose": "exploration",
+      "payload": {
+        "search_id": "s-002",
+        "question_id": "q-001",
+        "plan_hash": "b12cf42c530d1fa2d6527f5f550098093085a8d2844151b2ae9bcf579a963085",
+        "lease_id": "lease-75592ff06297b93f",
+        "estimate": {
+          "compute_units": 16.0,
+          "wall_ms": 40,
+          "usd": 0.02
+        },
+        "max_tokens": 16,
+        "queries": [
+          "sky blue Rayleigh scattering"
+        ],
+        "sources": [
+          "mock-web",
+          "mock-local"
+        ]
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "aca3157d89ee6100be7c5742ac8327aa81cbe6aa0e291756e0276a0b19388b5f",
+        "source_hash": "70a76bd583bdf56504f400678b594071224be47c27c71acc2f17efd63901d1a2"
+      }
+    },
+    {
+      "event_id": "evt-afb5fcf63bc54e09a6a86c3ec815a43d",
+      "event_type": "evidence.signed",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-4f6a1bc304ad4dfb8fcfd2f2671d7e37",
+      "idempotency_key": "evidence.signed:s-002:ev-0",
+      "created_at": "2026-12-24T13:55:49.007000+00:00",
+      "purpose": "exploration",
+      "payload": {
+        "evidence_id": "s-002:ev-0",
+        "question_id": "q-001",
+        "source_uri": "mock://kb/1",
+        "source_type": "mock-web",
+        "content_hash": "5b0f40e13d8dd26ee2ec0c0b1f3e5e5a278fb043863469ad4c358c3c7efb67f1",
+        "claim_hash": "7fc2676f467e31460eaf11880a01f4ee1547c3c8f220375664e96ec8e49218c4",
+        "trust": 1,
+        "counter_evidence": false,
+        "envelope": {
+          "schema_version": "agh-3.1",
+          "provenance": {
+            "event_id": "s-002:ev-0",
+            "producer_id": "cgk/retrieval",
+            "producer_kind": "gateway",
+            "parent_contract_id": null,
+            "trust": 1,
+            "issued_at_ms": 1798120549007,
+            "seq": 0,
+            "nonce": "5a08bbe0bb171665",
+            "kid": "retrieval",
+            "payload_sha256": "36c47111d1f1653b0ace5b2a2e9d5e979dc11cb1ee3f1d46ec5c75574407273e",
+            "sig": "63975f87922edc266c82fc10e05d53bbc94a01ec3b6fcd813aa6222a07da207a"
+          },
+          "payload": {
+            "evidence_id": "s-002:ev-0",
+            "source_uri": "mock://kb/1",
+            "source_type": "mock-web",
+            "content_hash": "5b0f40e13d8dd26ee2ec0c0b1f3e5e5a278fb043863469ad4c358c3c7efb67f1",
+            "claim_hash": "7fc2676f467e31460eaf11880a01f4ee1547c3c8f220375664e96ec8e49218c4"
+          }
+        }
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "cb6ed95ca541d158c79457552daa552a5f006a9675bf84a496cb65956235e0b8",
+        "source_hash": "85e5424789c5a1d9180abd7cf4d84beac93f21e07db928b09431511478870dc4"
+      }
+    },
+    {
+      "event_id": "evt-b08debafc5fa4e8a843382bacbe6b0b3",
+      "event_type": "search.completed",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-afb5fcf63bc54e09a6a86c3ec815a43d",
+      "idempotency_key": "search.completed:q-001:2",
+      "created_at": "2026-12-24T13:55:49.007000+00:00",
+      "purpose": "exploration",
+      "payload": {
+        "search_id": "s-002",
+        "question_id": "q-001",
+        "lease_id": "lease-75592ff06297b93f",
+        "actual": {
+          "compute_units": 1.0,
+          "wall_ms": 10,
+          "usd": 0.001
+        },
+        "results_count": 1,
+        "evidence_refs": [
+          "s-002:ev-0"
+        ],
+        "rejected_count": 0
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "cab7f6b9dee634bcf7b044a4e0a6e3a31b57d56abf322f27bd981fe0cabaaf85",
+        "source_hash": "f7f98b0648b570d979b2d9c4a3b1007ea14d45bdd8f9d9b9313e583962c2681a"
+      }
+    },
+    {
+      "event_id": "evt-e0ad24ca0d604439baecd360297cf8d1",
+      "event_type": "memory.written",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-b08debafc5fa4e8a843382bacbe6b0b3",
+      "idempotency_key": "memory.written:q-001:2",
+      "created_at": "2026-12-24T13:55:49.007000+00:00",
+      "purpose": "execution",
+      "payload": {
+        "memory_id": "m-001",
+        "question_id": "q-001",
+        "content_hash": "d8ed74e82afb27a886828973f77587643bdae9386956427cddccfbb6c3bfd12c",
+        "evidence_refs": [
+          "s-002:ev-0"
+        ],
+        "provenance": {
+          "signer": "hmac-sha256:cgk",
+          "signature": "0a11c2bf6ea812432019f32e36de86faff7af979c3d0a19df695cad260fc2cf2",
+          "evidence_refs": [
+            "s-002:ev-0"
+          ]
+        }
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "daca9f5afc81d85d10161f5d261bbe08235492bb67aa56866a7ec34465973871",
+        "source_hash": "fb838b523526c04d578e1b882fe97197ca03a5974b574b5961bdb21a0a3a34cf"
+      }
+    },
+    {
+      "event_id": "evt-08403faa1787402c9f4ace6019f868ad",
+      "event_type": "memory.retrieved",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-e0ad24ca0d604439baecd360297cf8d1",
+      "idempotency_key": "memory.retrieved::2",
+      "created_at": "2026-12-24T13:55:49.007000+00:00",
+      "purpose": "execution",
+      "payload": {
+        "memory_id": "m-001",
+        "query_hash": "1ed787b32b4e8d337f9393fba5a2008f504a30512115647014ac0942cdb6cd7b",
+        "verified": true,
+        "evidence_refs": [
+          "s-002:ev-0"
+        ]
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "775c3b81925097b5a66a463ba28eddfabd903434a8fdaa8aa71ac06fdccff089",
+        "source_hash": "35ecad392a0760f9196a4bd56fae03e4c6ada494b162fe3fce97301dff557ffa"
+      }
+    },
+    {
+      "event_id": "evt-a1865ef994c143d788ba0b550caf7c18",
+      "event_type": "hypothesis.proposed",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-08403faa1787402c9f4ace6019f868ad",
+      "idempotency_key": "hypothesis.proposed:q-001:3",
+      "created_at": "2026-12-24T13:55:49.008000+00:00",
+      "purpose": "execution",
+      "payload": {
+        "hypothesis_id": "h-003",
+        "question_id": "q-001",
+        "statement": "Rayleigh scattering makes the sky blue.",
+        "evidence_refs": [
+          "s-002:ev-0"
+        ],
+        "features": [
+          "rayleigh",
+          "blue",
+          "scattering"
+        ]
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "a4dd3495e8bd5c2f4ee5c1417fc4cb08839884d75cd2f5eea89de35317d507f4",
+        "source_hash": "0650161bc9e9be37a4ee38115055785f89e392989994acfe8b585ae15c032060"
+      }
+    },
+    {
+      "event_id": "evt-2400f0c87b2648c7b2435ee110f4cca7",
+      "event_type": "budget.calibration",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": null,
+      "idempotency_key": "budget.calibration:h-003:reason_llm",
+      "created_at": "2026-12-24T14:00:05.491000+00:00",
+      "purpose": "execution",
+      "payload": {
+        "purpose": "execution",
+        "model": "deepseek-v4.1-flash",
+        "task_type": "hypothesis_verdict",
+        "lease_id": "lease-27bce7b0faec3cee",
+        "estimated_tokens": 306,
+        "actual_tokens": 158,
+        "deviation": -0.936709,
+        "samples": 1
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "0f8c50adea79334739c44fc811727aa23ab280c6971b1b006db790230ee3ad9a",
+        "source_hash": "e4829854bea836363cbcbd85d4413490b71bcf793c5cd10c23b400124e5b5d8c"
+      }
+    },
+    {
+      "event_id": "evt-f5519f04db74444e8b207cee5386099c",
+      "event_type": "reasoning.step",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-a1865ef994c143d788ba0b550caf7c18",
+      "idempotency_key": "reasoning.step::4",
+      "created_at": "2026-12-24T14:00:05.491000+00:00",
+      "purpose": "execution",
+      "payload": {
+        "run_id": "run-004",
+        "hypothesis_id": "h-003",
+        "step_index": 0,
+        "primitive": "check_claim",
+        "inputs": {
+          "claim": "The sky is blue due to Rayleigh scattering",
+          "evidence_claims": [
+            "7fc2676f467e31460eaf11880a01f4ee1547c3c8f220375664e96ec8e49218c4"
+          ]
+        },
+        "output": {
+          "supported": false,
+          "claim_hash": "7fc2676f467e31460eaf11880a01f4ee1547c3c8f220375664e96ec8e49218c4"
+        },
+        "inputs_hash": "9475b3d2afcf5ab563a1713976c28725f0277c4be3178d90b578b6d455fb13c5",
+        "output_hash": "de3286c76d560817b9f5d3025691255c8555bfee193f21f203bcaa3a01827e30",
+        "checkpoint_hash": "4c0452bea304335184186591e80566e31e4e1b4fb8ed99a61f0db9155e88234b"
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "0910cc293046b5771797e2ef0497c8b8d3893eb4e1a98e7981f49b9187dde9a0",
+        "source_hash": "9af66d68a4c139b9b72cf3721bba7da96adc9cde7561170199fbc6b24fc5aeca"
+      }
+    },
+    {
+      "event_id": "evt-bb60d9ee0280424b8c801f42b3c526f6",
+      "event_type": "reasoning.step",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-f5519f04db74444e8b207cee5386099c",
+      "idempotency_key": "reasoning.step:h-003:llm",
+      "created_at": "2026-12-24T14:00:05.491000+00:00",
+      "purpose": "execution",
+      "payload": {
+        "run_id": "run-004",
+        "hypothesis_id": "h-003",
+        "step_index": 1,
+        "primitive": "llm_verdict",
+        "inputs": {
+          "claim": "The sky is blue due to Rayleigh scattering"
+        },
+        "output": {
+          "verdict": "SUPPORTED — Rayleigh scattering preferentially scatters shorter wavelengths, making the sky appear blue."
+        },
+        "inputs_hash": "7fc2676f467e31460eaf11880a01f4ee1547c3c8f220375664e96ec8e49218c4",
+        "output_hash": "7f70666ebc45ceddef02617ddaa3a0bdaaa62d228ad94516ab6f3f4772ddeb32",
+        "checkpoint_hash": "3deb62e8a150e51bec688c302d18b370c5c57cd356cbc90fb12783b6fbc8064e"
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "381a62b2550344aad77cf3c47b451240b1277dc5c513035a614c5194fc67bd21",
+        "source_hash": "231a06ff5cbc0ab8b9450af4014f8f438a02e5f3912cf372c51231c026d70723"
+      }
+    },
+    {
+      "event_id": "evt-3ff87d2e467543dcb782c9f700dd10bc",
+      "event_type": "hypothesis.proposed",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-bb60d9ee0280424b8c801f42b3c526f6",
+      "idempotency_key": "hypothesis.proposed:q-001:5",
+      "created_at": "2026-12-24T14:00:05.491000+00:00",
+      "purpose": "execution",
+      "payload": {
+        "hypothesis_id": "h-005",
+        "question_id": "q-001",
+        "statement": "Water reflection makes the sky blue.",
+        "evidence_refs": [
+          "s-002:ev-0"
+        ],
+        "features": [
+          "water",
+          "reflection",
+          "blue"
+        ]
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "b86f368edbaae988ce5fa00807a1afc6dbeacdfe3daeb2a423fbf4c26edde3f5",
+        "source_hash": "e8b16737684c4d7615e1eb14fd58af1c9970548b5d6c95d55e59d51cb1d827a4"
+      }
+    },
+    {
+      "event_id": "evt-0d35fe0fb09f49b0a14229d13ed0a413",
+      "event_type": "budget.calibration",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": null,
+      "idempotency_key": "budget.calibration:h-005:reason_llm",
+      "created_at": "2026-12-24T14:00:08.040000+00:00",
+      "purpose": "execution",
+      "payload": {
+        "purpose": "execution",
+        "model": "deepseek-v4.1-flash",
+        "task_type": "hypothesis_verdict",
+        "lease_id": "lease-104d4704844cbb64",
+        "estimated_tokens": 306,
+        "actual_tokens": 208,
+        "deviation": -0.471154,
+        "samples": 2
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "fb7904f792929bd15a74d3a7c75645b5daefebccf680f1224e734ad7299d9afe",
+        "source_hash": "66246d69ab7ce2ee29ff45d4bfa6363a144421b4793bb20fce2ac0d4e1957678"
+      }
+    },
+    {
+      "event_id": "evt-d85aa09add2545f8a3b5bf2e35c6b048",
+      "event_type": "reasoning.step",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-3ff87d2e467543dcb782c9f700dd10bc",
+      "idempotency_key": "reasoning.step::6",
+      "created_at": "2026-12-24T14:00:08.041000+00:00",
+      "purpose": "execution",
+      "payload": {
+        "run_id": "run-006",
+        "hypothesis_id": "h-005",
+        "step_index": 0,
+        "primitive": "check_claim",
+        "inputs": {
+          "claim": "Water reflection makes the sky blue",
+          "evidence_claims": [
+            "7fc2676f467e31460eaf11880a01f4ee1547c3c8f220375664e96ec8e49218c4"
+          ]
+        },
+        "output": {
+          "supported": false,
+          "claim_hash": "aa74ec3ad39c5b833a935bdd3adca9095a186e3c4ee68fa06b8ab2bee453e102"
+        },
+        "inputs_hash": "c8c98e3607e0961ba5bd6e8ad0a8935d1b38ad2edb6dc28eb5bf15de9b102338",
+        "output_hash": "8cb27fd7a53a3d52fad533cb4b03bc6614b077ec49ff01e1a1ee9cfb8e828dbe",
+        "checkpoint_hash": "fadf0246ef36b7bca7c2826fcf6089851a63bfe7976eeb1dcc40bbd69fc29443"
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "5b6323fc9337c6abdcbb2212fa3d1de6b341478507ad5b9ec2198418a386f8b6",
+        "source_hash": "31b2db8c0f7fecd9576647739e0d2b91b421ebcd12bd486c3a27a4e44fa129b7"
+      }
+    },
+    {
+      "event_id": "evt-0edbf8af5e4649c383915ada836fb21e",
+      "event_type": "reasoning.step",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-d85aa09add2545f8a3b5bf2e35c6b048",
+      "idempotency_key": "reasoning.step:h-005:llm",
+      "created_at": "2026-12-24T14:00:08.041000+00:00",
+      "purpose": "execution",
+      "payload": {
+        "run_id": "run-006",
+        "hypothesis_id": "h-005",
+        "step_index": 1,
+        "primitive": "llm_verdict",
+        "inputs": {
+          "claim": "Water reflection makes the sky blue"
+        },
+        "output": {
+          "verdict": "REFUTED — The sky is blue mainly because air molecules scatter short-wavelength sunlight (Rayleigh scattering), not because of water reflection."
+        },
+        "inputs_hash": "aa74ec3ad39c5b833a935bdd3adca9095a186e3c4ee68fa06b8ab2bee453e102",
+        "output_hash": "d7d75530c25503db3c4998a0fa8dc363eda8608122f4722f1772b54ec552f6e2",
+        "checkpoint_hash": "5981e39861ccaf9ccdc234bf542e9f686015ce362572b433992f0374a2685256"
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "a830b1bb535dc1e25c3b28024842be929a2b9ad97de2d902a2b65884cf0374db",
+        "source_hash": "c0cbd9b30764b9c55d675de884baeabd6208d23823a2e65351b3a33a04a091a4"
+      }
+    },
+    {
+      "event_id": "evt-8e90b4a30a73413dac849dd739f802ad",
+      "event_type": "hypothesis.arbitrated",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-0edbf8af5e4649c383915ada836fb21e",
+      "idempotency_key": "hypothesis.arbitrated:q-001:6",
+      "created_at": "2026-12-24T14:00:08.041000+00:00",
+      "purpose": "execution",
+      "payload": {
+        "question_id": "q-001",
+        "winner": "h-003",
+        "ranking": [
+          "h-003",
+          "h-005"
+        ],
+        "contested": false,
+        "dissents": [],
+        "seed": 0,
+        "scores": {
+          "h-003": 0.8,
+          "h-005": 0.3
+        }
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "b65ed67729a50eab5d9e7e0a9ea247fba18c97ac2255175b5384bcea1c5aefff",
+        "source_hash": "36dda1cf6dc4dd1f20ea86769a13897ec680c647d6429eb60cfee660322c304d"
+      }
+    },
+    {
+      "event_id": "evt-9c7312e8b0b04e7f83080a019b959b2c",
+      "event_type": "skill.candidate",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-8e90b4a30a73413dac849dd739f802ad",
+      "idempotency_key": "skill.candidate::6",
+      "created_at": "2026-12-24T14:00:08.041000+00:00",
+      "purpose": "update",
+      "payload": {
+        "skill_id": "skill:explain-sky",
+        "version": "1.0.0",
+        "parent_version": null,
+        "scope": "skill",
+        "artifact_hash": "0bb002f6ce9f506c02a85bb0b206704df441aaffcb5302ea622758b42ea30e4b",
+        "source_question_id": "q-001"
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "af680575de9b81cf17c6bc09040957b0af82a616fb6d2a5de8a8334f73bcb9fd",
+        "source_hash": "6197e2e52a35e94cefc78d65f4365ccbd8a6f93d35abca04f01aa8f3ebccd1f2"
+      }
+    },
+    {
+      "event_id": "evt-5c2e34bf6a8444188d483957c625d9de",
+      "event_type": "skill.verified",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-9c7312e8b0b04e7f83080a019b959b2c",
+      "idempotency_key": "skill.verified::6",
+      "created_at": "2026-12-24T14:00:08.041000+00:00",
+      "purpose": "update",
+      "payload": {
+        "skill_id": "skill:explain-sky",
+        "version": "1.0.0",
+        "passed": true,
+        "checks": {
+          "replay": true,
+          "contract": true,
+          "diversity": true
+        },
+        "metrics": {
+          "entropy_rate": 1.0,
+          "unique_trigrams": 1.0,
+          "vocabulary": 1.0,
+          "repetition": 0.076923,
+          "discourse_move_diversity": 0.4
+        },
+        "reasons": []
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "78ff187f32e66b8ca1e864eeca2966b05ae15bab66e583589e3c912b83bf0d20",
+        "source_hash": "a2d484ed26289bb6181ce0d6ce8bcbd2c18c8553ef97109baf63e3b32ae3221f"
+      }
+    },
+    {
+      "event_id": "evt-28197f639cb54caf87ed8175cb89b30e",
+      "event_type": "update_lease.granted",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-5c2e34bf6a8444188d483957c625d9de",
+      "idempotency_key": "update_lease.granted::7",
+      "created_at": "2026-12-24T14:00:08.042000+00:00",
+      "purpose": "update",
+      "payload": {
+        "lease_id": "ul-007",
+        "scope": "skill",
+        "candidate_ref": "skill:explain-sky@1.0.0",
+        "max_change": {
+          "max_artifacts": 1,
+          "max_diff_lines": 100
+        },
+        "rollback_point": "none",
+        "approver": "system:cgk-verifier",
+        "approved": true,
+        "tier": "T1",
+        "ttl_ms": 60000,
+        "expires_at": "2026-12-24T14:01:08.042000+00:00"
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "08181316bf9f92bd42c4331c2a2159c0500ee2966e90ff2bf4877f2c9f2ab823",
+        "source_hash": "8ecfe0dc29e7a471e9daf54c3f9cc8a00da46709f7c06e01dfcdd9256d354c7d"
+      }
+    },
+    {
+      "event_id": "evt-c26b9f3f407b461c990bb6736c74e956",
+      "event_type": "skill.promoted",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-28197f639cb54caf87ed8175cb89b30e",
+      "idempotency_key": "skill.promoted::7",
+      "created_at": "2026-12-24T14:00:08.042000+00:00",
+      "purpose": "update",
+      "payload": {
+        "skill_id": "skill:explain-sky",
+        "version": "1.0.0",
+        "lease_id": "ul-007",
+        "replay_head": "02b6b2b704932a43b7434b7c7196928e8b3e6e17aea3807712358c72b45350c2",
+        "rollback_point": "none",
+        "tier": "T1"
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "14fb39cc241895f0a574005efa633b962498660e037b2154cd9599f440f42b3e",
+        "source_hash": "0277e16a21dc9af93220cca2b9fea9b87b389cd5ab13c08371ad1fcd895be960"
+      }
+    },
+    {
+      "event_id": "evt-e72ce95cd4844aeeb95085eafc331043",
+      "event_type": "update_lease.settled",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-c26b9f3f407b461c990bb6736c74e956",
+      "idempotency_key": "update_lease.settled::7",
+      "created_at": "2026-12-24T14:00:08.042000+00:00",
+      "purpose": "update",
+      "payload": {
+        "lease_id": "ul-007",
+        "outcome": "applied",
+        "change_hash": "0bb002f6ce9f506c02a85bb0b206704df441aaffcb5302ea622758b42ea30e4b"
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "f15a0643590b1012565d81b36bd7a892af3210231f567df8d43f918a6dbfca72",
+        "source_hash": "94f6a3ce365de3b248618d96d63cc4483b7d97900d3738d9318322c11e23e8e8"
+      }
+    },
+    {
+      "event_id": "evt-6910ae2eb91d4ba0b5afb852f817ea1f",
+      "event_type": "skill.candidate",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-e72ce95cd4844aeeb95085eafc331043",
+      "idempotency_key": "skill.candidate::7",
+      "created_at": "2026-12-24T14:00:08.042000+00:00",
+      "purpose": "update",
+      "payload": {
+        "skill_id": "skill:explain-sky",
+        "version": "1.1.0",
+        "parent_version": "1.0.0",
+        "scope": "skill",
+        "artifact_hash": "87a10d6b830c57525b7143f6a36c0ccb3c506ed270afbc50bdbec67a71c5d088",
+        "source_question_id": "q-001"
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "9eb83d7c665c2cdff8962a1f868d665e4ab474b0af2c607cc119d16ac619a89d",
+        "source_hash": "caf47453b0a31fc28a894b3a11a66c05930ea603114a44442a7b517979f2b4c9"
+      }
+    },
+    {
+      "event_id": "evt-7355f6f847ab402f8cd3f7928309802b",
+      "event_type": "skill.verified",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-6910ae2eb91d4ba0b5afb852f817ea1f",
+      "idempotency_key": "skill.verified::7",
+      "created_at": "2026-12-24T14:00:08.042000+00:00",
+      "purpose": "update",
+      "payload": {
+        "skill_id": "skill:explain-sky",
+        "version": "1.1.0",
+        "passed": true,
+        "checks": {
+          "replay": true,
+          "contract": true,
+          "diversity": true
+        },
+        "metrics": {
+          "entropy_rate": 1.0,
+          "unique_trigrams": 1.0,
+          "vocabulary": 1.0,
+          "repetition": 0.076923,
+          "discourse_move_diversity": 0.2
+        },
+        "reasons": []
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "76b097a75a048ce98f9aa6ca4d4953ccd7fed02ab0a452992450933953b20554",
+        "source_hash": "c292f720bee3728046491c373a9a07d37dd11e651216bc7e7ac33241c749dfb3"
+      }
+    },
+    {
+      "event_id": "evt-561b9efa72a34ea0869696ebb1454441",
+      "event_type": "update_lease.granted",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-7355f6f847ab402f8cd3f7928309802b",
+      "idempotency_key": "update_lease.granted::8",
+      "created_at": "2026-12-24T14:00:08.042000+00:00",
+      "purpose": "update",
+      "payload": {
+        "lease_id": "ul-008",
+        "scope": "skill",
+        "candidate_ref": "skill:explain-sky@1.1.0",
+        "max_change": {
+          "max_artifacts": 1,
+          "max_diff_lines": 100
+        },
+        "rollback_point": "1.0.0",
+        "approver": "system:cgk-verifier",
+        "approved": true,
+        "tier": "T1",
+        "ttl_ms": 60000,
+        "expires_at": "2026-12-24T14:01:08.042000+00:00"
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "c0f76d316f6f1e1c16c0ae085f88e71687e693624dcc1cca812d4f616a5cfc3c",
+        "source_hash": "1fddb5cd1b103ce6efaa3c68e2d7298bfd3412cd997974fb0f58c46a0e6081a6"
+      }
+    },
+    {
+      "event_id": "evt-325c1e7c5fd04e31ac4af16dfd2f83bd",
+      "event_type": "skill.promoted",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-561b9efa72a34ea0869696ebb1454441",
+      "idempotency_key": "skill.promoted::8",
+      "created_at": "2026-12-24T14:00:08.043000+00:00",
+      "purpose": "update",
+      "payload": {
+        "skill_id": "skill:explain-sky",
+        "version": "1.1.0",
+        "lease_id": "ul-008",
+        "replay_head": "35a8db00747445dbead6afbbf8a9bf62ba65010fd682bdff1a6af157ad82d97c",
+        "rollback_point": "1.0.0",
+        "tier": "T1"
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "a08cbbb45e1221aada36413baa2ba2042dde2d7d81bd4067e3bd7264397a1a0a",
+        "source_hash": "2dbb2bab9a6d658ebbbaf39283025b604aa1552446ef676a4b6b1cc481f415ae"
+      }
+    },
+    {
+      "event_id": "evt-60b197f296b4431fa40e9dee24046c1b",
+      "event_type": "update_lease.settled",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-325c1e7c5fd04e31ac4af16dfd2f83bd",
+      "idempotency_key": "update_lease.settled::8",
+      "created_at": "2026-12-24T14:00:08.043000+00:00",
+      "purpose": "update",
+      "payload": {
+        "lease_id": "ul-008",
+        "outcome": "applied",
+        "change_hash": "87a10d6b830c57525b7143f6a36c0ccb3c506ed270afbc50bdbec67a71c5d088"
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "36503a4e08cdc17f7e05c9a4f56b82d32ac9c5b9c94224ec8a8c70d7a60ba325",
+        "source_hash": "03d7ac6209a409de5c9d0819331310d42d43b0d062eb5f0cba6645a73c900a78"
+      }
+    },
+    {
+      "event_id": "evt-87ed5531d5da4933a19834f33d93f594",
+      "event_type": "skill.rolled_back",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-60b197f296b4431fa40e9dee24046c1b",
+      "idempotency_key": "skill.rolled_back::8",
+      "created_at": "2026-12-24T14:00:08.043000+00:00",
+      "purpose": "update",
+      "payload": {
+        "skill_id": "skill:explain-sky",
+        "from_version": "1.1.0",
+        "to_version": "1.0.0",
+        "reason": "cycle rollback check"
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "b49e1c9474fceba4f6d1480eb762258ba640564ba5b7b438a82b0d5d4327964c",
+        "source_hash": "72d3a08a9d9f9ca084331ac77f2b7ab2e45ebcb2f4e4c77cc86f1bd8b2b32849"
+      }
+    },
+    {
+      "event_id": "evt-c356f8a0871240dfbf3b110386c346b0",
+      "event_type": "question.created",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-87ed5531d5da4933a19834f33d93f594",
+      "idempotency_key": "question.created:q-009:9",
+      "created_at": "2026-12-24T14:00:08.043000+00:00",
+      "purpose": "exploration",
+      "payload": {
+        "question_id": "q-009",
+        "trigger": "flag",
+        "question": "why did the sample fail: cycle failure sample",
+        "expected_info_gain": 0.6,
+        "exploration_budget": {
+          "compute_units": 20.0,
+          "wall_ms": 2000,
+          "usd": 0.05
+        }
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "cb39a546e19ed485c98d44513d941eb3bd48240854274975ebc19a6a9563b470",
+        "source_hash": "a3e1fb903b2f2617f47677c5c99635eef3d6bfa9b753bd633257a156a29e534a"
+      }
+    },
+    {
+      "event_id": "evt-b4cd30f65813416e8d1a072e9166e899",
+      "event_type": "question.closed",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-c356f8a0871240dfbf3b110386c346b0",
+      "idempotency_key": "question.closed:q-001:9",
+      "created_at": "2026-12-24T14:00:08.043000+00:00",
+      "purpose": "exploration",
+      "payload": {
+        "question_id": "q-001",
+        "resolution": "answered",
+        "summary": "Rayleigh scattering confirmed by evidence.",
+        "evidence_refs": [
+          "s-002:ev-0"
+        ]
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "d06b83bf2ab39db732abc1c697f5589fee5cb22810892d5ee06b430627e8b3b7",
+        "source_hash": "362f53668161ce902e22f15548cd58db53ae7da41e480bab7eba184a44b14f01"
+      }
+    }
+  ],
+  "degraded": []
+}

@@ -1,0 +1,28 @@
+{
+  "mode": "mock",
+  "baseline": {
+    "teacher_samples": 2,
+    "tokens_estimated": 59,
+    "diversity_pass_rate": 1.0
+  },
+  "distilled": {
+    "student_tokens_estimated": 36,
+    "diversity": {
+      "entropy_rate": 0.987688,
+      "unique_trigrams": 1.0,
+      "vocabulary": 0.916667,
+      "repetition": 0.083333,
+      "discourse_move_diversity": 0.8
+    },
+    "diversity_passed": true,
+    "promoted": true,
+    "lease_id": "ul-distill-1",
+    "dataset_hash": "42e00d3b398b065784888525d1bcfed9ac819059a1194be880f19c775a1f2122",
+    "teacher_count": 1
+  },
+  "token_reduction_ratio": 0.3898,
+  "governance_tax": {
+    "update_events": 5,
+    "governed": true
+  }
+}

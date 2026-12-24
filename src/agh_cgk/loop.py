@@ -58,6 +58,9 @@ class CGKContext:
     arena: ArenaArbiter = field(init=False)
     privacy: PrivacyPolicy = field(default_factory=lambda: PrivacyPolicy(AuditMode.BALANCED))
     policy: dict[str, Any] = field(default_factory=dict)
+    estimator: Any = None
+    llm: Any = None
+    llm_purpose: str = "execution"
 
     def __post_init__(self) -> None:
         from .adapters.agh_adapter import Ledger
@@ -76,6 +79,73 @@ class CGKContext:
         self.planner = RetrievalPlanner()
         self.reasoning = ReasoningProgram(builtin_primitives())
         self.arena = ArenaArbiter()
+        if self.estimator is None:
+            from .ledger_adapter.estimator import BudgetEstimator
+
+            self.estimator = BudgetEstimator()
+
+    def call_llm(
+        self,
+        prompt: str,
+        *,
+        max_tokens: int = 128,
+        operation: str = "llm",
+        task_type: str = "default",
+        idempotency_key: str,
+    ) -> dict[str, Any]:
+        """Call the configured LLM under a pre-authorised reservation.
+
+        Returns {"text", "tokens_in", "tokens_out", "estimated_tokens"}. Works
+        with MockLLM (tokens estimated locally) and RealLLM (real usage).
+        """
+        if self.llm is None:
+            raise RuntimeError("no llm configured on CGKContext")
+        model = getattr(getattr(self.llm, "config", None), "model", type(self.llm).__name__)
+        estimate = self.estimator.estimate(purpose=self.llm_purpose, model=model, task_type=task_type)
+        estimate_tokens = max(estimate.total_tokens, max_tokens + 50)
+        reservation = self.adapter.reserve(
+            purpose=self.llm_purpose,
+            principal="cgk/agent",
+            operation=operation,
+            estimate=BudgetVector(compute_units=float(estimate_tokens), wall_ms=2000, usd=0.0),
+            max_tokens=max_tokens,
+            idempotency_key=f"{idempotency_key}:reserve",
+            session_id=self.session_id,
+        )
+        try:
+            text = self.llm.complete(prompt, max_tokens=max_tokens)
+        except Exception:
+            self.adapter.release(reservation)
+            raise
+        usage = getattr(self.llm, "last_usage", lambda: None)()
+        if usage is not None and getattr(usage, "ok", False):
+            tokens_in, tokens_out = int(usage.tokens_in), int(usage.tokens_out)
+        else:
+            tokens_in, tokens_out = max(1, len(prompt) // 4), max(1, len(text) // 4)
+        actual_tokens = tokens_in + tokens_out
+        self.adapter.settle(
+            reservation,
+            BudgetVector(compute_units=float(max(1, actual_tokens)), wall_ms=20, usd=0.0),
+            idempotency_key=f"{idempotency_key}:settle",
+            session_id=self.session_id,
+        )
+        self.estimator.record_usage(
+            purpose=self.llm_purpose, model=model, task_type=task_type, tokens_in=tokens_in, tokens_out=tokens_out
+        )
+        record = self.estimator.calibrate(
+            purpose=self.llm_purpose,
+            model=model,
+            task_type=task_type,
+            estimated_tokens=estimate_tokens,
+            actual_tokens=actual_tokens,
+        )
+        self.emit(
+            "budget.calibration",
+            record.to_event_payload(lease_id=reservation.public_id),
+            purpose=self.llm_purpose,
+            idempotency_key=f"budget.calibration:{idempotency_key}",
+        )
+        return {"text": text, "tokens_in": tokens_in, "tokens_out": tokens_out, "estimated_tokens": estimate_tokens}
 
     def emit(
         self,
@@ -106,6 +176,12 @@ class LearningLoop:
     retriever: MockRetriever = field(default_factory=MockRetriever)
     _counter: int = field(default=0, init=False, repr=False)
     _last_event: CognitiveEvent | None = field(default=None, init=False, repr=False)
+
+    @staticmethod
+    def _sha(value: Any) -> str:
+        from .adapters.agh_adapter import sha256_hex
+
+        return sha256_hex(value)
 
     def _next(self, prefix: str) -> str:
         self._counter += 1
@@ -230,9 +306,16 @@ class LearningLoop:
         results = self.retriever.search(query, sources=plan.sources, max_tokens=max_tokens)
         admitted: list[str] = []
         rejected = 0
+        seen_content: set[str] = set()
         for i, item in enumerate(results):
             eid = f"{search_id}:ev-{i}"
             try:
+                # Duplicate sources (same content/claim) are rejected even if the
+                # first copy was itself rejected for licence/pollution.
+                content_key = self._sha({"content": item.content, "claim": item.claim})
+                if content_key in seen_content:
+                    raise ValueError("duplicate_source")
+                seen_content.add(content_key)
                 if item.polluted or item.license == "unknown":
                     raise ValueError("polluted_or_unlicensed")
                 ev = self.ctx.evidence.admit(
@@ -254,6 +337,7 @@ class LearningLoop:
                 "evidence.signed",
                 ev.to_event_payload(),
                 purpose="exploration",
+                idempotency_key=f"evidence.signed:{eid}",
             )
         actual = BudgetVector(compute_units=float(max(1, len(results))), wall_ms=10, usd=min(max_usd, 0.001))
         self.ctx.adapter.settle(
@@ -351,6 +435,7 @@ class LearningLoop:
         evidence_refs: list[str],
         features: list[str],
         claim: str,
+        llm: bool = False,
     ) -> dict[str, Any]:
         hypothesis_id = self._next("h")
         h = Hypothesis(
@@ -374,6 +459,19 @@ class LearningLoop:
             session_id=self.ctx.session_id,
         )
         run = ReasoningRun(run_id=self._next("run"), hypothesis_id=hypothesis_id)
+        llm_record: dict[str, Any] | None = None
+        if llm and self.ctx.llm is not None:
+            prompt = (
+                f"Question: {question_id}\nHypothesis: {statement}\nClaim: {claim}\n"
+                "Return a short structured verdict line: SUPPORTED or REFUTED, followed by one reason."
+            )
+            llm_record = self.ctx.call_llm(
+                prompt,
+                max_tokens=256,
+                operation="reason_llm",
+                task_type="hypothesis_verdict",
+                idempotency_key=f"{hypothesis_id}:reason_llm",
+            )
         evidence_claims = [self.ctx.evidence.get(ref).claim_hash for ref in evidence_refs]
         verified_any = False
         try:
@@ -401,11 +499,34 @@ class LearningLoop:
                 {"run_id": run.run_id, "hypothesis_id": hypothesis_id, **record.to_event_payload()},
                 purpose="execution",
             )
+        if llm_record is not None:
+            self._emit(
+                "reasoning.step",
+                {
+                    "run_id": run.run_id,
+                    "hypothesis_id": hypothesis_id,
+                    "step_index": len(run.steps),
+                    "primitive": "llm_verdict",
+                    "inputs": {"claim": claim},
+                    "output": {"verdict": llm_record["text"]},
+                    "inputs_hash": self._sha({"claim": claim}),
+                    "output_hash": self._sha(llm_record["text"]),
+                    "checkpoint_hash": self._sha({"prev": run.last_checkpoint(), "llm": llm_record["text"]}),
+                },
+                purpose="execution",
+                idempotency_key=f"reasoning.step:{hypothesis_id}:llm",
+            )
         actual = BudgetVector(compute_units=1 + len(run.steps), wall_ms=5, usd=0.0005)
         self.ctx.adapter.settle(
             reservation, actual, idempotency_key=f"{hypothesis_id}:reason:settle", session_id=self.ctx.session_id
         )
-        return {"hypothesis_id": hypothesis_id, "supported": verified_any, "run": run, "features": list(features)}
+        return {
+            "hypothesis_id": hypothesis_id,
+            "supported": verified_any,
+            "run": run,
+            "features": list(features),
+            "llm_verdict": llm_record["text"] if llm_record else None,
+        }
 
     # -------------------------------------------------------------- step 5
     def arbitrate(self, *, question_id: str, hypotheses: list[dict[str, Any]]) -> dict[str, Any]:
@@ -696,5 +817,115 @@ class LearningLoop:
             "rollback_point": rollback_point,
             "rolled_back": rolled_back,
             "new_question_id": flagged,
+            "events": len(self.ctx.store.events),
+        }
+
+    def run_learning_cycle(
+        self,
+        *,
+        question: str = "Why is the sky blue?",
+        query: str = "sky blue Rayleigh scattering",
+        use_llm: bool = False,
+        skill_id: str = "skill:explain-sky",
+        base_version: str = "1.0.0",
+        next_version: str = "1.1.0",
+    ) -> dict[str, Any]:
+        """Run one full learning cycle; optionally asks the configured LLM for a verdict.
+
+        Retrieval goes through `self.retriever` so real sources can be injected.
+        All budget/evidence/governance rules apply identically to mock and real runs.
+        """
+        from .adapters.retrieval import RetrievalResult
+
+        if not getattr(self.retriever, "corpus", None):
+            self.retriever.add(
+                RetrievalResult(
+                    source_uri="mock://kb/1",
+                    source_type="mock-web",
+                    content="The sky is blue because of Rayleigh scattering in the atmosphere.",
+                    claim="The sky is blue due to Rayleigh scattering",
+                )
+            )
+        qid = self.create_question(
+            trigger="coverage_gap",
+            question=question,
+            expected_info_gain=0.8,
+            exploration_budget=BudgetVector(compute_units=200, wall_ms=20000, usd=0.5),
+        )
+        search = self.search_and_ingest(question_id=qid, query=query, max_tokens=16, max_usd=0.02)
+        if not search["ok"]:
+            return {"ok": False, "stage": "search", "detail": search}
+        memory_id = self.commit_memory(
+            question_id=qid,
+            memory_id="m-001",
+            content="The sky is blue due to Rayleigh scattering.",
+            evidence_refs=search["evidence"],
+        )
+        retrieved = self.retrieve_memory(memory_id=memory_id, query=query)
+        h1 = self.propose_and_verify(
+            question_id=qid,
+            statement="Rayleigh scattering makes the sky blue.",
+            evidence_refs=search["evidence"],
+            features=["rayleigh", "blue", "scattering"],
+            claim="The sky is blue due to Rayleigh scattering",
+            llm=use_llm,
+        )
+        h2 = self.propose_and_verify(
+            question_id=qid,
+            statement="Water reflection makes the sky blue.",
+            evidence_refs=search["evidence"],
+            features=["water", "reflection", "blue"],
+            claim="Water reflection makes the sky blue",
+            llm=use_llm,
+        )
+        arbitration = self.arbitrate(
+            question_id=qid,
+            hypotheses=[
+                {
+                    "hypothesis_id": h1["hypothesis_id"],
+                    "statement": "Rayleigh",
+                    "features": h1["features"],
+                    "score": 0.8,
+                },
+                {"hypothesis_id": h2["hypothesis_id"], "statement": "Water", "features": h2["features"], "score": 0.3},
+            ],
+        )
+        artifact_v1 = "Explain sky color via Rayleigh scattering with evidence-backed steps and varied phrasing."
+        artifact_v2 = (
+            "Describe Rayleigh scattering: shorter wavelengths scatter more, making the daytime sky look blue."
+        )
+        skill1 = self.learn_skill(
+            question_id=qid,
+            skill_id=skill_id,
+            version=base_version,
+            artifact=artifact_v1,
+            tier="T1",
+            approver="system:cgk-verifier",
+        )
+        skill2 = self.learn_skill(
+            question_id=qid,
+            skill_id=skill_id,
+            version=next_version,
+            artifact=artifact_v2,
+            tier="T1",
+            approver="system:cgk-verifier",
+        )
+        rolled_back = None
+        if skill1.get("promoted") and skill2.get("promoted"):
+            rolled_back = self.rollback_skill(skill_id, reason="cycle rollback check", to_version=base_version)
+        new_qid = self.flag_sample(question_id=qid, reason="cycle failure sample")
+        self.close_question(qid, resolution="answered", summary="Rayleigh scattering confirmed by evidence.")
+        return {
+            "ok": True,
+            "question_id": qid,
+            "search": search,
+            "memory_retrieved": retrieved,
+            "hypotheses": [h1["hypothesis_id"], h2["hypothesis_id"]],
+            "llm_verdicts": [h1.get("llm_verdict"), h2.get("llm_verdict")],
+            "winner": arbitration["winner"],
+            "skill_v1": skill1,
+            "skill_v2": skill2,
+            "rolled_back": rolled_back,
+            "new_question_id": new_qid,
             "events": len(self.ctx.store.events),
         }

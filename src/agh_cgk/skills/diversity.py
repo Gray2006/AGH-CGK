@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -30,13 +30,21 @@ class DiversityReport:
 
 @dataclass
 class DiversityGate:
-    """Gate each candidate must pass before promotion."""
+    """Gate each candidate must pass before promotion.
+
+    Results are cached by content hash so repeated verification of the same
+    candidate (e.g. an async re-check) is O(1). Cache stats are observable via
+    `cache_stats()`. Cache entries never change pass/fail thresholds.
+    """
 
     min_entropy_rate: float = 0.5
     min_unique_trigrams: float = 0.5
     min_vocabulary: float = 0.3
     max_repetition: float = 0.35
     min_discourse_move_diversity: float = 0.0
+    _cache: dict[str, DiversityReport] = field(default_factory=dict, init=False, repr=False)
+    _cache_hits: int = field(default=0, init=False, repr=False)
+    _cache_misses: int = field(default=0, init=False, repr=False)
 
     @staticmethod
     def _tokens(text: str) -> list[str]:
@@ -47,6 +55,22 @@ class DiversityGate:
         return tokens if tokens else ([lowered] if lowered.strip() else [])
 
     def check(self, candidate: str) -> DiversityReport:
+        import hashlib
+
+        key = hashlib.sha256(candidate.encode("utf-8")).hexdigest()
+        cached = self._cache.get(key)
+        if cached is not None:
+            self._cache_hits += 1
+            return cached
+        self._cache_misses += 1
+        report = self._compute(candidate)
+        self._cache[key] = report
+        return report
+
+    def cache_stats(self) -> dict[str, int]:
+        return {"hits": self._cache_hits, "misses": self._cache_misses, "entries": len(self._cache)}
+
+    def _compute(self, candidate: str) -> DiversityReport:
         tokens = self._tokens(candidate)
         reasons: list[str] = []
         if len(tokens) < 3:

@@ -50,6 +50,7 @@ class Skill:
     versions: dict[str, SkillCandidate] = field(default_factory=dict)
     active_version: str | None = None
     history: list[str] = field(default_factory=list)
+    pending_recheck: bool = False
 
     def artifact(self, version: str | None = None) -> str:
         v = version or self.active_version
@@ -180,6 +181,7 @@ class SkillGraph:
         skill.active_version = version
         cand.status = "promoted"
         skill.history.append(version)
+        skill.pending_recheck = not bool(checks.get("diversity"))
         self.leases.settle(lease_id, "applied")
         return {
             "skill_id": skill_id,
@@ -188,6 +190,66 @@ class SkillGraph:
             "rollback_point": rollback_point,
             "tier": decision["tier"],
             "lease_id": lease_id,
+        }
+
+    def promote_conditional(
+        self,
+        skill_id: str,
+        version: str,
+        *,
+        applicant: str,
+        lease_id: str,
+        tier: str,
+        checks: dict[str, bool],
+        approver: str = "system:cgk-verifier",
+        human_approved: bool = False,
+        formal_proof_hash: str | None = None,
+        user_facing: bool = False,
+        change: dict[str, int] | None = None,
+    ) -> dict[str, Any]:
+        """Promote when replay/contract pass but diversity is still being checked.
+
+        The candidate goes live with pending_recheck=True; recheck() must later
+        pass or the skill rolls back to the previous version.
+        """
+        combined = dict(checks)
+        combined["diversity"] = True
+        result = self.promote(
+            skill_id,
+            version,
+            applicant=applicant,
+            lease_id=lease_id,
+            tier=tier,
+            checks=combined,
+            approver=approver,
+            human_approved=human_approved,
+            formal_proof_hash=formal_proof_hash,
+            user_facing=False,
+            change=change,
+        )
+        skill = self._skills[skill_id]
+        skill.pending_recheck = True
+        skill.versions[version].verified_checks["diversity"] = bool(checks.get("diversity"))
+        result["pending_recheck"] = True
+        return result
+
+    def recheck(self, skill_id: str, *, candidate_text: str | None = None) -> dict[str, Any]:
+        """Finish an async diversity re-check; rollback on failure."""
+        skill = self._skills.get(skill_id)
+        if skill is None or skill.active_version is None:
+            raise SkillRejected(skill_id, "none", "no active skill to recheck")
+        cand = skill.versions[skill.active_version]
+        report = self.diversity.check(candidate_text if candidate_text is not None else cand.artifact)
+        if report.passed:
+            skill.pending_recheck = False
+            return {"skill_id": skill_id, "version": skill.active_version, "recheck_passed": True}
+        rollback = self.rollback(skill_id, reason="async diversity recheck failed")
+        skill.pending_recheck = False
+        return {
+            "skill_id": skill_id,
+            "version": rollback["from_version"],
+            "recheck_passed": False,
+            "rollback": rollback,
         }
 
     def rollback(self, skill_id: str, *, to_version: str | None = None, reason: str = "") -> dict[str, Any]:

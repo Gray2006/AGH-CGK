@@ -1,0 +1,223 @@
+{
+  "generated_at": "2026-12-24T10:52:15.947100+00:00",
+  "backend": "open-design",
+  "model": "deepseek-v4.1-flash",
+  "runs": [
+    {
+      "run": 1,
+      "learning": {
+        "ok": true,
+        "question_id": "q-001",
+        "search": {
+          "ok": true,
+          "search_id": "s-002",
+          "evidence": [
+            "s-002:ev-0"
+          ],
+          "rejected": 0
+        },
+        "memory_retrieved": true,
+        "hypotheses": [
+          "h-003",
+          "h-005"
+        ],
+        "llm_verdicts": [
+          "",
+          "REFUTED — The sky appears blue primarily because air molecules scatter shorter wavelengths"
+        ],
+        "winner": "h-003",
+        "skill_v1": {
+          "promoted": true,
+          "version": "1.0.0",
+          "lease_id": "ul-007",
+          "rollback_point": "none"
+        },
+        "skill_v2": {
+          "promoted": true,
+          "version": "1.1.0",
+          "lease_id": "ul-008",
+          "rollback_point": "1.0.0"
+        },
+        "rolled_back": {
+          "skill_id": "skill:explain-sky",
+          "from_version": "1.1.0",
+          "to_version": "1.0.0",
+          "reason": "cycle rollback check"
+        },
+        "new_question_id": "q-009",
+        "events": 28
+      },
+      "relation": {
+        "question_id": "q-010",
+        "persona_version": 1,
+        "proactive": "sent",
+        "rendered_boundary_ok": true,
+        "style_flags": [],
+        "diversity": {
+          "entropy_rate": 0.0,
+          "unique_trigrams": 0.0,
+          "vocabulary": 0.0,
+          "repetition": 1.0,
+          "discourse_move_diversity": 0.0
+        },
+        "diversity_passed": false,
+        "llm_text": ""
+      },
+      "usage": {
+        "in": 201,
+        "out": 208,
+        "calls": 3,
+        "failed": 0,
+        "cost_usd": 0.0
+      },
+      "events": 36,
+      "replay_mismatches": [],
+      "audit": "docs\\reports\\real_run_1.json",
+      "audit_redacted": "docs\\reports\\real_run_1.redacted.json"
+    },
+    {
+      "run": 2,
+      "learning": {
+        "ok": true,
+        "question_id": "q-001",
+        "search": {
+          "ok": true,
+          "search_id": "s-002",
+          "evidence": [
+            "s-002:ev-0"
+          ],
+          "rejected": 0
+        },
+        "memory_retrieved": true,
+        "hypotheses": [
+          "h-003",
+          "h-005"
+        ],
+        "llm_verdicts": [
+          "",
+          "REFUTED — The sky appears blue primarily due to Rayleigh"
+        ],
+        "winner": "h-003",
+        "skill_v1": {
+          "promoted": true,
+          "version": "1.0.0",
+          "lease_id": "ul-007",
+          "rollback_point": "none"
+        },
+        "skill_v2": {
+          "promoted": true,
+          "version": "1.1.0",
+          "lease_id": "ul-008",
+          "rollback_point": "1.0.0"
+        },
+        "rolled_back": {
+          "skill_id": "skill:explain-sky",
+          "from_version": "1.1.0",
+          "to_version": "1.0.0",
+          "reason": "cycle rollback check"
+        },
+        "new_question_id": "q-009",
+        "events": 28
+      },
+      "relation": {
+        "question_id": "q-010",
+        "persona_version": 1,
+        "proactive": "sent",
+        "rendered_boundary_ok": true,
+        "style_flags": [],
+        "diversity": {
+          "entropy_rate": 1.0,
+          "unique_trigrams": 1.0,
+          "vocabulary": 1.0,
+          "repetition": 0.333333,
+          "discourse_move_diversity": 0.0
+        },
+        "diversity_passed": true,
+        "llm_text": "Sunlight contains all"
+      },
+      "usage": {
+        "in": 201,
+        "out": 208,
+        "calls": 3,
+        "failed": 0,
+        "cost_usd": 0.0
+      },
+      "events": 36,
+      "replay_mismatches": [],
+      "audit": "docs\\reports\\real_run_2.json",
+      "audit_redacted": "docs\\reports\\real_run_2.redacted.json"
+    },
+    {
+      "run": 3,
+      "learning": {
+        "ok": true,
+        "question_id": "q-001",
+        "search": {
+          "ok": true,
+          "search_id": "s-002",
+          "evidence": [
+            "s-002:ev-0"
+          ],
+          "rejected": 0
+        },
+        "memory_retrieved": true,
+        "hypotheses": [
+          "h-003",
+          "h-005"
+        ],
+        "llm_verdicts": [
+          "",
+          "REFUTED"
+        ],
+        "winner": "h-003",
+        "skill_v1": {
+          "promoted": true,
+          "version": "1.0.0",
+          "lease_id": "ul-007",
+          "rollback_point": "none"
+        },
+        "skill_v2": {
+          "promoted": true,
+          "version": "1.1.0",
+          "lease_id": "ul-008",
+          "rollback_point": "1.0.0"
+        },
+        "rolled_back": {
+          "skill_id": "skill:explain-sky",
+          "from_version": "1.1.0",
+          "to_version": "1.0.0",
+          "reason": "cycle rollback check"
+        },
+        "new_question_id": "q-009",
+        "events": 28
+      },
+      "relation": {
+        "question_id": "q-010",
+        "persona_version": 1,
+        "proactive": "sent",
+        "rendered_boundary_ok": true,
+        "style_flags": [],
+        "diversity": {
+          "entropy_rate": 1.0,
+          "unique_trigrams": 1.0,
+          "vocabulary": 1.0,
+          "repetition": 0.076923,
+          "discourse_move_diversity": 0.2
+        },
+        "diversity_passed": true,
+        "llm_text": "Sunlight scatters off air molecules, and shorter blue wavelengths scatter much more strongly"
+      },
+      "usage": {
+        "in": 201,
+        "out": 208,
+        "calls": 3,
+        "failed": 0,
+        "cost_usd": 0.0
+      },
+      "events": 36,
+      "replay_mismatches": [],
+      "audit": "docs\\reports\\real_run_3.json",
+      "audit_redacted": "docs\\reports\\real_run_3.redacted.json"
+    }
+  ]
+}

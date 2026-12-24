@@ -100,11 +100,24 @@ EVENT_REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
     ),
     "update_lease.settled": ("lease_id", "outcome", "change_hash"),
     "budget.exceeded": ("purpose", "lease_id", "requested", "available", "violation", "action"),
+    "budget.calibration": (
+        "purpose",
+        "model",
+        "task_type",
+        "lease_id",
+        "estimated_tokens",
+        "actual_tokens",
+        "deviation",
+        "samples",
+    ),
     "crisis.detected": ("signal_class", "severity", "content_hash", "content_redacted", "response_mode"),
     "crisis.escalated": ("signal_class", "severity", "to", "content_redacted"),
     "boundary.violated": ("rule_id", "severity", "detail_redacted", "action"),
     "dependency.risk.flagged": ("pattern", "severity", "window", "evidence_refs"),
     "aggregate.violation": ("policy_id", "metric", "value", "cap", "group", "window_ms", "session_ids"),
+    "tool.called": ("tool_name", "args_hash", "result_hash", "lease_id", "latency_ms", "ok", "framework"),
+    "tool.denied": ("tool_name", "reason", "lease_id", "framework"),
+    "framework.invoked": ("framework", "entrypoint", "tool_name", "idempotency_key"),
 }
 
 KNOWN_EVENT_TYPES = frozenset(EVENT_REQUIRED_FIELDS)

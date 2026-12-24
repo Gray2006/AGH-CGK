@@ -1,0 +1,25 @@
+{
+  "store": {
+    "events": 100,
+    "persisted": true,
+    "events_per_sec": 1689.58,
+    "mean_ms": 0.5709,
+    "p99_ms": 2.3885,
+    "elapsed_s": 0.059
+  },
+  "diversity": {
+    "checks": 500,
+    "elapsed_s": 0.0005,
+    "checks_per_sec": 1062473.44,
+    "cache": {
+      "hits": 499,
+      "misses": 1,
+      "entries": 1
+    },
+    "cache_hit_rate": 0.998
+  },
+  "targets": {
+    "events_per_sec_min": 50,
+    "p99_ms_max": 100
+  }
+}

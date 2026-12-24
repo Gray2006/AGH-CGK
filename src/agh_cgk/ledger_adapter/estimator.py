@@ -1,0 +1,200 @@
+"""History-based budget estimator with confidence intervals and cold-start fallback.
+
+Estimates per (purpose, model, task_type) bucket from observed token usage.
+Reservations use the conservative (p90) value; recorded deviations feed back as
+`budget.calibration` events. The estimator never adds budget or raises caps.
+"""
+
+from __future__ import annotations
+
+import math
+from collections import defaultdict
+from dataclasses import dataclass, field
+from typing import Any
+
+from ..adapters.agh_adapter import BudgetVector
+
+# Cold-start defaults: (input tokens, output tokens) when no history exists.
+COLD_START: dict[str, tuple[int, int]] = {
+    "exploration": (300, 150),
+    "execution": (200, 100),
+    "update": (400, 200),
+    "proactive": (120, 60),
+    "rendering": (150, 80),
+    "distillation": (500, 250),
+}
+
+
+@dataclass(frozen=True)
+class Estimate:
+    purpose: str
+    model: str
+    task_type: str
+    tokens_in: int  # conservative (p90) input tokens to reserve
+    tokens_out: int  # conservative (p90) output tokens
+    ci_low: int  # lower bound of total-token confidence interval
+    ci_high: int  # upper bound of total-token confidence interval
+    samples: int  # history sample count in this bucket
+    cold_start: bool
+
+    @property
+    def total_tokens(self) -> int:
+        return self.tokens_in + self.tokens_out
+
+    def budget_vector(self, *, usd_per_1k: float = 0.0, wall_ms: int = 1000) -> BudgetVector:
+        """Compute units are token based; usd priced per 1k tokens when configured."""
+        return BudgetVector(
+            compute_units=float(self.total_tokens),
+            wall_ms=int(wall_ms),
+            usd=round(self.total_tokens / 1000.0 * usd_per_1k, 6),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "purpose": self.purpose,
+            "model": self.model,
+            "task_type": self.task_type,
+            "tokens_in": self.tokens_in,
+            "tokens_out": self.tokens_out,
+            "ci_low": self.ci_low,
+            "ci_high": self.ci_high,
+            "samples": self.samples,
+            "cold_start": self.cold_start,
+        }
+
+
+@dataclass(frozen=True)
+class CalibrationRecord:
+    purpose: str
+    model: str
+    task_type: str
+    estimated_tokens: int
+    actual_tokens: int
+    deviation: float  # (actual - estimated) / max(actual, 1); negative = under-estimate
+    samples_after: int
+
+    def to_event_payload(self, *, lease_id: str = "") -> dict[str, Any]:
+        return {
+            "purpose": self.purpose,
+            "model": self.model,
+            "task_type": self.task_type,
+            "lease_id": lease_id,
+            "estimated_tokens": self.estimated_tokens,
+            "actual_tokens": self.actual_tokens,
+            "deviation": round(self.deviation, 6),
+            "samples": self.samples_after,
+        }
+
+
+def _percentile(values: list[int], q: float) -> int:
+    if not values:
+        return 0
+    ordered = sorted(values)
+    if len(ordered) == 1:
+        return ordered[0]
+    pos = (len(ordered) - 1) * q
+    lo = math.floor(pos)
+    hi = math.ceil(pos)
+    if lo == hi:
+        return ordered[lo]
+    frac = pos - lo
+    return round(ordered[lo] * (1 - frac) + ordered[hi] * frac)
+
+
+@dataclass
+class BudgetEstimator:
+    """Per-bucket token estimator backed by append-only observations."""
+
+    conservative_quantile: float = 0.9
+    _in: dict[tuple[str, str, str], list[int]] = field(
+        default_factory=lambda: defaultdict(list), init=False, repr=False
+    )
+    _out: dict[tuple[str, str, str], list[int]] = field(
+        default_factory=lambda: defaultdict(list), init=False, repr=False
+    )
+    _calibrations: list[CalibrationRecord] = field(default_factory=list, init=False, repr=False)
+
+    def record_usage(self, *, purpose: str, model: str, task_type: str, tokens_in: int, tokens_out: int) -> None:
+        key = (purpose, model, task_type)
+        self._in[key].append(max(0, int(tokens_in)))
+        self._out[key].append(max(0, int(tokens_out)))
+
+    def samples(self, purpose: str, model: str, task_type: str) -> int:
+        return len(self._in.get((purpose, model, task_type), []))
+
+    def estimate(self, *, purpose: str, model: str = "", task_type: str = "default") -> Estimate:
+        key = (purpose, model, task_type)
+        ins = self._in.get(key, [])
+        outs = self._out.get(key, [])
+        n = len(ins)
+        if n == 0:
+            default_in, default_out = COLD_START.get(purpose, (200, 100))
+            total = default_in + default_out
+            return Estimate(
+                purpose=purpose,
+                model=model,
+                task_type=task_type,
+                tokens_in=default_in,
+                tokens_out=default_out,
+                ci_low=int(total * 0.5),
+                ci_high=int(total * 1.5),
+                samples=0,
+                cold_start=True,
+            )
+        q = self.conservative_quantile if n >= 3 else 1.0  # small samples: reserve max observed
+        p_in = max(1, _percentile(ins, q))
+        p_out = max(1, _percentile(outs, q))
+        totals = [a + b for a, b in zip(ins, outs, strict=True)]
+        return Estimate(
+            purpose=purpose,
+            model=model,
+            task_type=task_type,
+            tokens_in=p_in,
+            tokens_out=p_out,
+            ci_low=_percentile(totals, 0.1),
+            ci_high=_percentile(totals, 0.9),
+            samples=n,
+            cold_start=False,
+        )
+
+    def calibrate(
+        self,
+        *,
+        purpose: str,
+        model: str,
+        task_type: str,
+        estimated_tokens: int,
+        actual_tokens: int,
+    ) -> CalibrationRecord:
+        denom = max(int(actual_tokens), 1)
+        deviation = (int(actual_tokens) - int(estimated_tokens)) / denom
+        record = CalibrationRecord(
+            purpose=purpose,
+            model=model,
+            task_type=task_type,
+            estimated_tokens=int(estimated_tokens),
+            actual_tokens=int(actual_tokens),
+            deviation=deviation,
+            samples_after=self.samples(purpose, model, task_type),
+        )
+        self._calibrations.append(record)
+        return record
+
+    def calibrations(self) -> list[CalibrationRecord]:
+        return list(self._calibrations)
+
+    def median_abs_deviation(self) -> float:
+        if not self._calibrations:
+            return 0.0
+        values = sorted(abs(c.deviation) for c in self._calibrations)
+        mid = len(values) // 2
+        if len(values) % 2 == 1:
+            return values[mid]
+        return (values[mid - 1] + values[mid]) / 2
+
+    def diagnostics(self) -> dict[str, Any]:
+        return {
+            "buckets": len(self._in),
+            "calibrations": len(self._calibrations),
+            "median_abs_deviation": round(self.median_abs_deviation(), 6),
+        }

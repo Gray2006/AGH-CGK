@@ -18,6 +18,9 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6"]
 
+[project.scripts]
+cgk-insights = "agh_cgk.insights.cli:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

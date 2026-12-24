@@ -44,3 +44,11 @@
 - `test_redaction_strips_sensitive_fields`
 - `tests/unit/test_evidence_memory.py::test_redacted_export_has_no_content`
 - `tests/tamper/test_tamper.py` 篡改检测
+
+## 7. P0–P4 补充
+
+- 真实 LLM 调用只记录 token 用量、模型名、时延与哈希；报告不含密钥，密钥只来自环境变量。
+- `budget.calibration` 记录估算/实际 token 偏差；不含用户原文。
+- 框架适配器只记录 `args_hash`/`result_hash`，不写工具实参原文。
+- 洞察 HTML 报告只渲染事件类型、purpose 与脱敏后的 payload 摘要；`redact=True` 的 bundle 不含用户文本。
+- 蒸馏实验的教师/学生文本只出现在实验脚本与报告摘要里，不进入 EventStore 的明文日志。

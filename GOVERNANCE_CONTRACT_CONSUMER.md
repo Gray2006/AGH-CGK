@@ -71,3 +71,20 @@
 - [x] 证据/记忆验签与篡改检测
 - [x] 硬审计不可关闭、脱敏导出、用户可删除画像
 - [x] 聚合越界检测与协调令牌接口
+
+## 9. 下一阶段新增的消费者能力（P0–P4）
+
+- **真实 LLM 适配**：`adapters/llm_real/` 只在 `CGK_REAL_LLM=1` 时启用；OpenAI-compatible 与 Anthropic messages 两种后端。
+  每次调用前 `reserve`（purpose 由调用方指定），记录真实 `usage` 并写 `budget.calibration`；不绕过任何预算/治理门。
+- **预算估算器**：`BudgetEstimator` 按 `(purpose, model, task_type)` 分桶，冷启动用静态默认，历史用保守分位；
+  只影响预留估计，不改变上限/预算，也不自动追加。
+- **真实检索源**：`LocalCorpusRetriever` 读取本地 JSONL；检索结果仍须走 `EvidenceLedger.admit` 签名验签；
+  重复/污染/未知许可被拒绝。
+- **性能**：`EventStore.strict_sync` 默认同步严格；`append_many` 与逐条等价；多样性门缓存不改变阈值；
+  `SkillGraph.promote_conditional` 允许先提升后异步复检，复检失败回滚。
+- **框架适配**：`adapters/frameworks/` 只包装需要治理的工具调用（`framework.invoked`/`tool.called`/`tool.denied`），
+  不替代框架编排；同一幂等键重试不重复扣费；工具无权避免预授权。
+- **审计包**：`agh-cgk-audit-bundle/2.0`，带 JSON schema、事件计数、状态摘要、脱敏标记与可选外部锚点。
+- **洞察**：`insights/` 只读取已签名的认知事件；HTML 报告只输出事件摘要，不包含用户原文（脱敏 bundle 不含）。
+- **P4 原型**：形式上安全义务必须显式声明且未知义务 fail-closed；联邦审计用 Merkle 包含证明；
+  QQ 桥接只处理私聊文本，主动消息必须来自 CGK 的 `proactive.triggered` 决策。

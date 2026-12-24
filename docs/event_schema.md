@@ -57,6 +57,10 @@
 | `boundary.violated` | 对应动作的 purpose | `rule_id`, `severity`, `detail_redacted`, `action` |
 | `dependency.risk.flagged` | proactive | `pattern`, `severity`, `window`, `evidence_refs` |
 | `aggregate.violation` | execution | `policy_id`, `metric`, `value`, `cap`, `group`, `window_ms`, `session_ids` |
+| `budget.calibration` | 由 LLM 动作的 purpose 决定 | `purpose`, `model`, `task_type`, `lease_id`, `estimated_tokens`, `actual_tokens`, `deviation`, `samples` |
+| `tool.called` | 工具声明的 purpose | `tool_name`, `args_hash`, `result_hash`, `lease_id`, `latency_ms`, `ok`, `framework` |
+| `tool.denied` | 工具声明的 purpose | `tool_name`, `reason`, `lease_id`, `framework` |
+| `framework.invoked` | execution | `framework`, `entrypoint`, `tool_name`, `idempotency_key` |
 
 另外实现了 `distill` 相关计划对象（`TeacherPoolCompiler`），提升学生适配器复用 `skill.candidate/verified/promoted`
 （scope=`adapter`，`source_question_id="distillation"`）。

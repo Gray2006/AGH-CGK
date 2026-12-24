@@ -98,8 +98,13 @@ def test_no_network_or_real_model_calls_in_source():
         r"\bAnthropic",
         r"\bsocket\.",
     ]
+    # Network is only allowed inside the opt-in real adapters (llm_real, real_sources),
+    # which stay disabled unless real-run env vars are set.
+    allowed_network = ("llm_real", "real_sources")
     hits: list[str] = []
     for path in SRC.rglob("*.py"):
+        if any(part in allowed_network for part in path.parts):
+            continue
         text = path.read_text(encoding="utf-8")
         for pattern in forbidden:
             if re.search(pattern, text):

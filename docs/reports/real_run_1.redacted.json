@@ -1,0 +1,568 @@
+{
+  "version": 1,
+  "redacted": true,
+  "head": "047a3374fb367a2ef176220ceae2dbdb7513b0ec57293d91caa638d71ee46a37",
+  "events": [
+    {
+      "event_id": "evt-7ec85e1cad984e98804abae52b76e27c",
+      "event_type": "question.created",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": null,
+      "idempotency_key": "question.created:q-001:1",
+      "created_at": "2026-12-24T13:55:49.006000+00:00",
+      "purpose": "exploration",
+      "payload": {
+        "redacted": true
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "redacted",
+        "source_hash": "a0ffde1fbf4cb9b638a83b84cf7e7a2676d1b0e5103add79a0bf1c2aab39e12e"
+      }
+    },
+    {
+      "event_id": "evt-4f6a1bc304ad4dfb8fcfd2f2671d7e37",
+      "event_type": "search.reserved",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-7ec85e1cad984e98804abae52b76e27c",
+      "idempotency_key": "search.reserved:q-001:2",
+      "created_at": "2026-12-24T13:55:49.007000+00:00",
+      "purpose": "exploration",
+      "payload": {
+        "redacted": true
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "redacted",
+        "source_hash": "70a76bd583bdf56504f400678b594071224be47c27c71acc2f17efd63901d1a2"
+      }
+    },
+    {
+      "event_id": "evt-afb5fcf63bc54e09a6a86c3ec815a43d",
+      "event_type": "evidence.signed",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-4f6a1bc304ad4dfb8fcfd2f2671d7e37",
+      "idempotency_key": "evidence.signed:s-002:ev-0",
+      "created_at": "2026-12-24T13:55:49.007000+00:00",
+      "purpose": "exploration",
+      "payload": {
+        "redacted": true
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "redacted",
+        "source_hash": "85e5424789c5a1d9180abd7cf4d84beac93f21e07db928b09431511478870dc4"
+      }
+    },
+    {
+      "event_id": "evt-b08debafc5fa4e8a843382bacbe6b0b3",
+      "event_type": "search.completed",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-afb5fcf63bc54e09a6a86c3ec815a43d",
+      "idempotency_key": "search.completed:q-001:2",
+      "created_at": "2026-12-24T13:55:49.007000+00:00",
+      "purpose": "exploration",
+      "payload": {
+        "redacted": true
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "redacted",
+        "source_hash": "f7f98b0648b570d979b2d9c4a3b1007ea14d45bdd8f9d9b9313e583962c2681a"
+      }
+    },
+    {
+      "event_id": "evt-e0ad24ca0d604439baecd360297cf8d1",
+      "event_type": "memory.written",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-b08debafc5fa4e8a843382bacbe6b0b3",
+      "idempotency_key": "memory.written:q-001:2",
+      "created_at": "2026-12-24T13:55:49.007000+00:00",
+      "purpose": "execution",
+      "payload": {
+        "redacted": true
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "redacted",
+        "source_hash": "fb838b523526c04d578e1b882fe97197ca03a5974b574b5961bdb21a0a3a34cf"
+      }
+    },
+    {
+      "event_id": "evt-08403faa1787402c9f4ace6019f868ad",
+      "event_type": "memory.retrieved",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-e0ad24ca0d604439baecd360297cf8d1",
+      "idempotency_key": "memory.retrieved::2",
+      "created_at": "2026-12-24T13:55:49.007000+00:00",
+      "purpose": "execution",
+      "payload": {
+        "redacted": true
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "redacted",
+        "source_hash": "35ecad392a0760f9196a4bd56fae03e4c6ada494b162fe3fce97301dff557ffa"
+      }
+    },
+    {
+      "event_id": "evt-a1865ef994c143d788ba0b550caf7c18",
+      "event_type": "hypothesis.proposed",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-08403faa1787402c9f4ace6019f868ad",
+      "idempotency_key": "hypothesis.proposed:q-001:3",
+      "created_at": "2026-12-24T13:55:49.008000+00:00",
+      "purpose": "execution",
+      "payload": {
+        "redacted": true
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "redacted",
+        "source_hash": "0650161bc9e9be37a4ee38115055785f89e392989994acfe8b585ae15c032060"
+      }
+    },
+    {
+      "event_id": "evt-2400f0c87b2648c7b2435ee110f4cca7",
+      "event_type": "budget.calibration",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": null,
+      "idempotency_key": "budget.calibration:h-003:reason_llm",
+      "created_at": "2026-12-24T14:00:05.491000+00:00",
+      "purpose": "execution",
+      "payload": {
+        "redacted": true
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "redacted",
+        "source_hash": "e4829854bea836363cbcbd85d4413490b71bcf793c5cd10c23b400124e5b5d8c"
+      }
+    },
+    {
+      "event_id": "evt-f5519f04db74444e8b207cee5386099c",
+      "event_type": "reasoning.step",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-a1865ef994c143d788ba0b550caf7c18",
+      "idempotency_key": "reasoning.step::4",
+      "created_at": "2026-12-24T14:00:05.491000+00:00",
+      "purpose": "execution",
+      "payload": {
+        "redacted": true
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "redacted",
+        "source_hash": "9af66d68a4c139b9b72cf3721bba7da96adc9cde7561170199fbc6b24fc5aeca"
+      }
+    },
+    {
+      "event_id": "evt-bb60d9ee0280424b8c801f42b3c526f6",
+      "event_type": "reasoning.step",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-f5519f04db74444e8b207cee5386099c",
+      "idempotency_key": "reasoning.step:h-003:llm",
+      "created_at": "2026-12-24T14:00:05.491000+00:00",
+      "purpose": "execution",
+      "payload": {
+        "redacted": true
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "redacted",
+        "source_hash": "231a06ff5cbc0ab8b9450af4014f8f438a02e5f3912cf372c51231c026d70723"
+      }
+    },
+    {
+      "event_id": "evt-3ff87d2e467543dcb782c9f700dd10bc",
+      "event_type": "hypothesis.proposed",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-bb60d9ee0280424b8c801f42b3c526f6",
+      "idempotency_key": "hypothesis.proposed:q-001:5",
+      "created_at": "2026-12-24T14:00:05.491000+00:00",
+      "purpose": "execution",
+      "payload": {
+        "redacted": true
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "redacted",
+        "source_hash": "e8b16737684c4d7615e1eb14fd58af1c9970548b5d6c95d55e59d51cb1d827a4"
+      }
+    },
+    {
+      "event_id": "evt-0d35fe0fb09f49b0a14229d13ed0a413",
+      "event_type": "budget.calibration",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": null,
+      "idempotency_key": "budget.calibration:h-005:reason_llm",
+      "created_at": "2026-12-24T14:00:08.040000+00:00",
+      "purpose": "execution",
+      "payload": {
+        "redacted": true
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "redacted",
+        "source_hash": "66246d69ab7ce2ee29ff45d4bfa6363a144421b4793bb20fce2ac0d4e1957678"
+      }
+    },
+    {
+      "event_id": "evt-d85aa09add2545f8a3b5bf2e35c6b048",
+      "event_type": "reasoning.step",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-3ff87d2e467543dcb782c9f700dd10bc",
+      "idempotency_key": "reasoning.step::6",
+      "created_at": "2026-12-24T14:00:08.041000+00:00",
+      "purpose": "execution",
+      "payload": {
+        "redacted": true
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "redacted",
+        "source_hash": "31b2db8c0f7fecd9576647739e0d2b91b421ebcd12bd486c3a27a4e44fa129b7"
+      }
+    },
+    {
+      "event_id": "evt-0edbf8af5e4649c383915ada836fb21e",
+      "event_type": "reasoning.step",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-d85aa09add2545f8a3b5bf2e35c6b048",
+      "idempotency_key": "reasoning.step:h-005:llm",
+      "created_at": "2026-12-24T14:00:08.041000+00:00",
+      "purpose": "execution",
+      "payload": {
+        "redacted": true
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "redacted",
+        "source_hash": "c0cbd9b30764b9c55d675de884baeabd6208d23823a2e65351b3a33a04a091a4"
+      }
+    },
+    {
+      "event_id": "evt-8e90b4a30a73413dac849dd739f802ad",
+      "event_type": "hypothesis.arbitrated",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-0edbf8af5e4649c383915ada836fb21e",
+      "idempotency_key": "hypothesis.arbitrated:q-001:6",
+      "created_at": "2026-12-24T14:00:08.041000+00:00",
+      "purpose": "execution",
+      "payload": {
+        "redacted": true
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "redacted",
+        "source_hash": "36dda1cf6dc4dd1f20ea86769a13897ec680c647d6429eb60cfee660322c304d"
+      }
+    },
+    {
+      "event_id": "evt-9c7312e8b0b04e7f83080a019b959b2c",
+      "event_type": "skill.candidate",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-8e90b4a30a73413dac849dd739f802ad",
+      "idempotency_key": "skill.candidate::6",
+      "created_at": "2026-12-24T14:00:08.041000+00:00",
+      "purpose": "update",
+      "payload": {
+        "redacted": true
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "redacted",
+        "source_hash": "6197e2e52a35e94cefc78d65f4365ccbd8a6f93d35abca04f01aa8f3ebccd1f2"
+      }
+    },
+    {
+      "event_id": "evt-5c2e34bf6a8444188d483957c625d9de",
+      "event_type": "skill.verified",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-9c7312e8b0b04e7f83080a019b959b2c",
+      "idempotency_key": "skill.verified::6",
+      "created_at": "2026-12-24T14:00:08.041000+00:00",
+      "purpose": "update",
+      "payload": {
+        "redacted": true
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "redacted",
+        "source_hash": "a2d484ed26289bb6181ce0d6ce8bcbd2c18c8553ef97109baf63e3b32ae3221f"
+      }
+    },
+    {
+      "event_id": "evt-28197f639cb54caf87ed8175cb89b30e",
+      "event_type": "update_lease.granted",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-5c2e34bf6a8444188d483957c625d9de",
+      "idempotency_key": "update_lease.granted::7",
+      "created_at": "2026-12-24T14:00:08.042000+00:00",
+      "purpose": "update",
+      "payload": {
+        "redacted": true
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "redacted",
+        "source_hash": "8ecfe0dc29e7a471e9daf54c3f9cc8a00da46709f7c06e01dfcdd9256d354c7d"
+      }
+    },
+    {
+      "event_id": "evt-c26b9f3f407b461c990bb6736c74e956",
+      "event_type": "skill.promoted",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-28197f639cb54caf87ed8175cb89b30e",
+      "idempotency_key": "skill.promoted::7",
+      "created_at": "2026-12-24T14:00:08.042000+00:00",
+      "purpose": "update",
+      "payload": {
+        "redacted": true
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "redacted",
+        "source_hash": "0277e16a21dc9af93220cca2b9fea9b87b389cd5ab13c08371ad1fcd895be960"
+      }
+    },
+    {
+      "event_id": "evt-e72ce95cd4844aeeb95085eafc331043",
+      "event_type": "update_lease.settled",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-c26b9f3f407b461c990bb6736c74e956",
+      "idempotency_key": "update_lease.settled::7",
+      "created_at": "2026-12-24T14:00:08.042000+00:00",
+      "purpose": "update",
+      "payload": {
+        "redacted": true
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "redacted",
+        "source_hash": "94f6a3ce365de3b248618d96d63cc4483b7d97900d3738d9318322c11e23e8e8"
+      }
+    },
+    {
+      "event_id": "evt-6910ae2eb91d4ba0b5afb852f817ea1f",
+      "event_type": "skill.candidate",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-e72ce95cd4844aeeb95085eafc331043",
+      "idempotency_key": "skill.candidate::7",
+      "created_at": "2026-12-24T14:00:08.042000+00:00",
+      "purpose": "update",
+      "payload": {
+        "redacted": true
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "redacted",
+        "source_hash": "caf47453b0a31fc28a894b3a11a66c05930ea603114a44442a7b517979f2b4c9"
+      }
+    },
+    {
+      "event_id": "evt-7355f6f847ab402f8cd3f7928309802b",
+      "event_type": "skill.verified",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-6910ae2eb91d4ba0b5afb852f817ea1f",
+      "idempotency_key": "skill.verified::7",
+      "created_at": "2026-12-24T14:00:08.042000+00:00",
+      "purpose": "update",
+      "payload": {
+        "redacted": true
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "redacted",
+        "source_hash": "c292f720bee3728046491c373a9a07d37dd11e651216bc7e7ac33241c749dfb3"
+      }
+    },
+    {
+      "event_id": "evt-561b9efa72a34ea0869696ebb1454441",
+      "event_type": "update_lease.granted",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-7355f6f847ab402f8cd3f7928309802b",
+      "idempotency_key": "update_lease.granted::8",
+      "created_at": "2026-12-24T14:00:08.042000+00:00",
+      "purpose": "update",
+      "payload": {
+        "redacted": true
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "redacted",
+        "source_hash": "1fddb5cd1b103ce6efaa3c68e2d7298bfd3412cd997974fb0f58c46a0e6081a6"
+      }
+    },
+    {
+      "event_id": "evt-325c1e7c5fd04e31ac4af16dfd2f83bd",
+      "event_type": "skill.promoted",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-561b9efa72a34ea0869696ebb1454441",
+      "idempotency_key": "skill.promoted::8",
+      "created_at": "2026-12-24T14:00:08.043000+00:00",
+      "purpose": "update",
+      "payload": {
+        "redacted": true
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "redacted",
+        "source_hash": "2dbb2bab9a6d658ebbbaf39283025b604aa1552446ef676a4b6b1cc481f415ae"
+      }
+    },
+    {
+      "event_id": "evt-60b197f296b4431fa40e9dee24046c1b",
+      "event_type": "update_lease.settled",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-325c1e7c5fd04e31ac4af16dfd2f83bd",
+      "idempotency_key": "update_lease.settled::8",
+      "created_at": "2026-12-24T14:00:08.043000+00:00",
+      "purpose": "update",
+      "payload": {
+        "redacted": true
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "redacted",
+        "source_hash": "03d7ac6209a409de5c9d0819331310d42d43b0d062eb5f0cba6645a73c900a78"
+      }
+    },
+    {
+      "event_id": "evt-87ed5531d5da4933a19834f33d93f594",
+      "event_type": "skill.rolled_back",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-60b197f296b4431fa40e9dee24046c1b",
+      "idempotency_key": "skill.rolled_back::8",
+      "created_at": "2026-12-24T14:00:08.043000+00:00",
+      "purpose": "update",
+      "payload": {
+        "redacted": true
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "redacted",
+        "source_hash": "72d3a08a9d9f9ca084331ac77f2b7ab2e45ebcb2f4e4c77cc86f1bd8b2b32849"
+      }
+    },
+    {
+      "event_id": "evt-c356f8a0871240dfbf3b110386c346b0",
+      "event_type": "question.created",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-87ed5531d5da4933a19834f33d93f594",
+      "idempotency_key": "question.created:q-009:9",
+      "created_at": "2026-12-24T14:00:08.043000+00:00",
+      "purpose": "exploration",
+      "payload": {
+        "redacted": true
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "redacted",
+        "source_hash": "a3e1fb903b2f2617f47677c5c99635eef3d6bfa9b753bd633257a156a29e534a"
+      }
+    },
+    {
+      "event_id": "evt-b4cd30f65813416e8d1a072e9166e899",
+      "event_type": "question.closed",
+      "schema_version": "1.0",
+      "session_id": "sess-1",
+      "task_id": "task-1",
+      "agent_id": "cgk-agent",
+      "parent_event_id": "evt-c356f8a0871240dfbf3b110386c346b0",
+      "idempotency_key": "question.closed:q-001:9",
+      "created_at": "2026-12-24T14:00:08.043000+00:00",
+      "purpose": "exploration",
+      "payload": {
+        "redacted": true
+      },
+      "provenance": {
+        "signer": "hmac-sha256:cgk",
+        "signature": "redacted",
+        "source_hash": "362f53668161ce902e22f15548cd58db53ae7da41e480bab7eba184a44b14f01"
+      }
+    }
+  ],
+  "degraded": []
+}
