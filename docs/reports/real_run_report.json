@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24T14:42:53.857999+00:00",
+  "generated_at": "2026-12-24T15:13:25.727276+00:00",
   "backend": "open-design",
   "model": "deepseek-v4.1-flash",
   "runs": [
@@ -24,8 +24,8 @@
           "h-005"
         ],
         "llm_verdicts": [
-          "SUPPORTED — Rayleigh scattering preferentially scatters shorter blue wavelengths, which is why the sky appears blue.",
-          "REFUTED — The sky is blue because of Rayleigh scattering of sunlight in the atmosphere, not because of water reflection."
+          "SUPPORTED — Rayleigh scattering preferentially scatters shorter wavelengths, making the sky appear blue.",
+          "REFUTED — The sky is blue because of Rayleigh scattering of sunlight by atmospheric molecules, not water reflection."
         ],
         "winner": "h-003",
         "skill_v1": {
@@ -56,30 +56,30 @@
         "rendered_boundary_ok": true,
         "style_flags": [],
         "diversity": {
-          "entropy_rate": 0.981589,
+          "entropy_rate": 0.986049,
           "unique_trigrams": 1.0,
-          "vocabulary": 0.814286,
-          "repetition": 0.042857,
-          "discourse_move_diversity": 0.8
+          "vocabulary": 0.811321,
+          "repetition": 0.037736,
+          "discourse_move_diversity": 0.6
         },
         "diversity_passed": true,
-        "llm_text": "Sunlight contains all colors, and air molecules scatter shorter wavelengths much more strongly than longer ones—a process called Rayleigh scattering. Blue light gets bounced around the sky far more than red, so when you look away from the s"
+        "llm_text": "Sunlight contains all colors. Air molecules scatter shorter wavelengths much more strongly than longer ones (Rayleigh scattering), so blue light is redirected across the sky toward your eyes. Violet scatters even more, but sunlight has less"
       },
       "usage": {
         "in": 201,
-        "out": 380,
+        "out": 295,
         "calls": 3,
         "failed": 0,
         "cost_usd": 0.0
       },
       "calibration": {
         "count": 3,
-        "median_abs_deviation": 0.7586
+        "median_abs_deviation": 0.2
       },
       "estimator": {
         "buckets": 2,
         "calibrations": 3,
-        "median_abs_deviation": 0.758621
+        "median_abs_deviation": 0.2
       },
       "events": 36,
       "replay_mismatches": [],
@@ -107,8 +107,8 @@
           "h-005"
         ],
         "llm_verdicts": [
-          "SUPPORTED: Rayleigh scattering preferentially scatters shorter wavelengths, which makes the sky appear blue.",
-          "REFUTED — The sky is blue primarily due to Rayleigh scattering of sunlight, not water reflection."
+          "SUPPORTED — Rayleigh scattering preferentially scatters shorter blue wavelengths, making the sky appear blue.",
+          "REFUTED — The sky is blue mainly due to Rayleigh scattering of sunlight by air molecules, not water reflection."
         ],
         "winner": "h-003",
         "skill_v1": {
@@ -139,30 +139,30 @@
         "rendered_boundary_ok": true,
         "style_flags": [],
         "diversity": {
-          "entropy_rate": 0.984654,
+          "entropy_rate": 0.966154,
           "unique_trigrams": 1.0,
-          "vocabulary": 0.833333,
-          "repetition": 0.055556,
-          "discourse_move_diversity": 0.6
+          "vocabulary": 0.691176,
+          "repetition": 0.058824,
+          "discourse_move_diversity": 0.8
         },
         "diversity_passed": true,
-        "llm_text": "The sky looks blue because air molecules scatter shorter wavelengths of sunlight much more strongly than longer ones (Rayleigh scattering). Blue light is scattered across the sky toward your eyes, while red and yellow tend to pass through m"
+        "llm_text": "The sky is blue because air molecules scatter shorter wavelengths of sunlight much more strongly than longer ones (Rayleigh scattering). Blue light is scattered across the sky far more than red, so when you look away from the Sun, you mostl"
       },
       "usage": {
         "in": 201,
-        "out": 386,
+        "out": 348,
         "calls": 3,
         "failed": 0,
         "cost_usd": 0.0
       },
       "calibration": {
         "count": 3,
-        "median_abs_deviation": 0.5533
+        "median_abs_deviation": 0.2565
       },
       "estimator": {
         "buckets": 2,
         "calibrations": 3,
-        "median_abs_deviation": 0.553299
+        "median_abs_deviation": 0.256545
       },
       "events": 36,
       "replay_mismatches": [],
@@ -190,8 +190,8 @@
           "h-005"
         ],
         "llm_verdicts": [
-          "SUPPORTED — Rayleigh scattering preferentially scatters shorter wavelengths, making the sky appear blue.",
-          "REFUTED — The sky appears blue mainly because air molecules scatter sunlight (Rayleigh scattering), not because of water reflection."
+          "SUPPORTED — Rayleigh scattering preferentially scatters shorter blue wavelengths in sunlight, making the sky appear blue.",
+          "REFUTED — The sky is blue mainly because of Rayleigh scattering of sunlight by air molecules, not water reflection."
         ],
         "winner": "h-003",
         "skill_v1": {
@@ -222,30 +222,30 @@
         "rendered_boundary_ok": true,
         "style_flags": [],
         "diversity": {
-          "entropy_rate": 0.986934,
+          "entropy_rate": 0.985422,
           "unique_trigrams": 1.0,
-          "vocabulary": 0.824561,
-          "repetition": 0.035088,
+          "vocabulary": 0.849057,
+          "repetition": 0.056604,
           "discourse_move_diversity": 0.6
         },
         "diversity_passed": true,
-        "llm_text": "Sunlight contains all colors. Air molecules scatter shorter wavelengths much more strongly than longer ones (Rayleigh scattering), so blue light is redirected across the sky and reaches your eyes from many directions. Violet scatters even m"
+        "llm_text": "The sky looks blue because air molecules scatter shorter wavelengths of sunlight much more than longer ones (Rayleigh scattering). Blue light is scattered across the sky toward your eyes, while reds and yellows pass through more directly; v"
       },
       "usage": {
         "in": 201,
-        "out": 307,
+        "out": 340,
         "calls": 3,
         "failed": 0,
         "cost_usd": 0.0
       },
       "calibration": {
         "count": 3,
-        "median_abs_deviation": 0.7895
+        "median_abs_deviation": 0.0229
       },
       "estimator": {
         "buckets": 2,
         "calibrations": 3,
-        "median_abs_deviation": 0.789474
+        "median_abs_deviation": 0.022857
       },
       "events": 36,
       "replay_mismatches": [],

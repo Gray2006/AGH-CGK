@@ -1,10 +1,10 @@
 {
   "version": 1,
   "redacted": false,
-  "head": "6df7c8b183e23765bb6b6d69991460c62d194775c8daf09a94710d42643e1787",
+  "head": "db64d9f47adaf49b4037962de34edae9a059a626161aad964b075a062a0f59a2",
   "events": [
     {
-      "event_id": "evt-b0d2c9efd94848a497754cbb3865741c",
+      "event_id": "evt-9fac382db09f4d64a7ec3b28e9dbe81b",
       "event_type": "question.created",
       "schema_version": "1.0",
       "session_id": "sess-1",
@@ -12,7 +12,7 @@
       "agent_id": "cgk-agent",
       "parent_event_id": null,
       "idempotency_key": "question.created:q-001:1",
-      "created_at": "2026-12-24T14:27:42.645000+00:00",
+      "created_at": "2026-12-24T14:50:19.277000+00:00",
       "purpose": "exploration",
       "payload": {
         "question_id": "q-001",
@@ -27,20 +27,20 @@
       },
       "provenance": {
         "signer": "hmac-sha256:cgk",
-        "signature": "3fb760764d0d4d833f18dce48e75c2169dc3d3b7819d06a7c6d03671d4e6bd44",
+        "signature": "c151978be2b311ddd3dae81e93e3e3fed63b407cb06a908226d9a1345407c5a6",
         "source_hash": "a0ffde1fbf4cb9b638a83b84cf7e7a2676d1b0e5103add79a0bf1c2aab39e12e"
       }
     },
     {
-      "event_id": "evt-a4595efba65a44038c07d416e7a22d67",
+      "event_id": "evt-8a9926c33f4e4da2b2a03818502a15c4",
       "event_type": "search.reserved",
       "schema_version": "1.0",
       "session_id": "sess-1",
       "task_id": "task-1",
       "agent_id": "cgk-agent",
-      "parent_event_id": "evt-b0d2c9efd94848a497754cbb3865741c",
+      "parent_event_id": "evt-9fac382db09f4d64a7ec3b28e9dbe81b",
       "idempotency_key": "search.reserved:q-001:2",
-      "created_at": "2026-12-24T14:27:42.646000+00:00",
+      "created_at": "2026-12-24T14:50:19.277000+00:00",
       "purpose": "exploration",
       "payload": {
         "search_id": "s-002",
@@ -63,20 +63,20 @@
       },
       "provenance": {
         "signer": "hmac-sha256:cgk",
-        "signature": "82daf4bdc232a199676fb639db2e26dc93d73951e5e1dc16a3732db81728d5e2",
+        "signature": "c1dab3f531897d4cd5ef4c255c73d88b28239fe52d39ea86fa0d074ec9865909",
         "source_hash": "70a76bd583bdf56504f400678b594071224be47c27c71acc2f17efd63901d1a2"
       }
     },
     {
-      "event_id": "evt-47dd2657b44a4afc8624d2bd1f985bb1",
+      "event_id": "evt-feaea8086e044a9e94ccdc37ff39c68e",
       "event_type": "evidence.signed",
       "schema_version": "1.0",
       "session_id": "sess-1",
       "task_id": "task-1",
       "agent_id": "cgk-agent",
-      "parent_event_id": "evt-a4595efba65a44038c07d416e7a22d67",
+      "parent_event_id": "evt-8a9926c33f4e4da2b2a03818502a15c4",
       "idempotency_key": "evidence.signed:s-002:ev-0",
-      "created_at": "2026-12-24T14:27:42.647000+00:00",
+      "created_at": "2026-12-24T14:50:19.277000+00:00",
       "purpose": "exploration",
       "payload": {
         "evidence_id": "s-002:ev-0",
@@ -95,12 +95,12 @@
             "producer_kind": "gateway",
             "parent_contract_id": null,
             "trust": 1,
-            "issued_at_ms": 1798122462646,
+            "issued_at_ms": 1798123819277,
             "seq": 0,
-            "nonce": "b9c19b11a7131208",
+            "nonce": "60e346dfc6c3e24e",
             "kid": "retrieval",
             "payload_sha256": "36c47111d1f1653b0ace5b2a2e9d5e979dc11cb1ee3f1d46ec5c75574407273e",
-            "sig": "1646ee1541529e666d4fb3a194a71f49a54a0852544c3224b975dde6e5fbd6a2"
+            "sig": "5cd40bca32ae6249001478c4a3b7e31f9fd929d230976a2879b79fc9c6d39667"
           },
           "payload": {
             "evidence_id": "s-002:ev-0",
@@ -113,20 +113,20 @@
       },
       "provenance": {
         "signer": "hmac-sha256:cgk",
-        "signature": "a72f297e17b86d3ab8064c808516df63e8c2e18c058b63c8a4bea99cbe7720cb",
-        "source_hash": "95f0a3d4aca37e47b4f1309a01e33c22be637d5917eaecc93224935648c4e0ee"
+        "signature": "a13333d6b6086982172fa9db3d0d4e70dd70e2dd0fcce49ff1dc060715777482",
+        "source_hash": "f3e1b6cd89aed10971c667bb6cb4dc5bd6b5c3c1219a7baff95d328633a6c8be"
       }
     },
     {
-      "event_id": "evt-d4dda261688d4f1cae22b92af6f551b1",
+      "event_id": "evt-8fba0101f1914fa6b72e28b7df952282",
       "event_type": "search.completed",
       "schema_version": "1.0",
       "session_id": "sess-1",
       "task_id": "task-1",
       "agent_id": "cgk-agent",
-      "parent_event_id": "evt-47dd2657b44a4afc8624d2bd1f985bb1",
+      "parent_event_id": "evt-feaea8086e044a9e94ccdc37ff39c68e",
       "idempotency_key": "search.completed:q-001:2",
-      "created_at": "2026-12-24T14:27:42.647000+00:00",
+      "created_at": "2026-12-24T14:50:19.278000+00:00",
       "purpose": "exploration",
       "payload": {
         "search_id": "s-002",
@@ -145,20 +145,20 @@
       },
       "provenance": {
         "signer": "hmac-sha256:cgk",
-        "signature": "33e93fd7fd95a8669baeb88c55ffd092131574a79dbcfe87a3b74ee32af36b9c",
+        "signature": "40c2f3b46dab845f8c9111216b5f72cde39a135412a0801eff0cfd548ee9f4cc",
         "source_hash": "f7f98b0648b570d979b2d9c4a3b1007ea14d45bdd8f9d9b9313e583962c2681a"
       }
     },
     {
-      "event_id": "evt-708eeedfdf20453d92894330ce53eea8",
+      "event_id": "evt-499043dc6e0641be8e39824b09bb5091",
       "event_type": "memory.written",
       "schema_version": "1.0",
       "session_id": "sess-1",
       "task_id": "task-1",
       "agent_id": "cgk-agent",
-      "parent_event_id": "evt-d4dda261688d4f1cae22b92af6f551b1",
+      "parent_event_id": "evt-8fba0101f1914fa6b72e28b7df952282",
       "idempotency_key": "memory.written:q-001:2",
-      "created_at": "2026-12-24T14:27:42.647000+00:00",
+      "created_at": "2026-12-24T14:50:19.278000+00:00",
       "purpose": "execution",
       "payload": {
         "memory_id": "m-001",
@@ -177,20 +177,20 @@
       },
       "provenance": {
         "signer": "hmac-sha256:cgk",
-        "signature": "57663ba4133b8e46b2810969a156acbc62f0ddb3c5dc738e4d57c4ed07973683",
+        "signature": "8d571f46795f399ffd4dc707dbbe094e970172d1abb7edf462e0d7445a7b1ddd",
         "source_hash": "fb838b523526c04d578e1b882fe97197ca03a5974b574b5961bdb21a0a3a34cf"
       }
     },
     {
-      "event_id": "evt-e47d7de2e7c044b4af0a3d8e2f6df438",
+      "event_id": "evt-28a17d9c468d4affa6b95909baf7b811",
       "event_type": "memory.retrieved",
       "schema_version": "1.0",
       "session_id": "sess-1",
       "task_id": "task-1",
       "agent_id": "cgk-agent",
-      "parent_event_id": "evt-708eeedfdf20453d92894330ce53eea8",
+      "parent_event_id": "evt-499043dc6e0641be8e39824b09bb5091",
       "idempotency_key": "memory.retrieved::2",
-      "created_at": "2026-12-24T14:27:42.648000+00:00",
+      "created_at": "2026-12-24T14:50:19.278000+00:00",
       "purpose": "execution",
       "payload": {
         "memory_id": "m-001",
@@ -202,20 +202,20 @@
       },
       "provenance": {
         "signer": "hmac-sha256:cgk",
-        "signature": "9c714ac257d7d9550bb9bcfc19c9cef739e7483fba566fbd4dadf0a001fbb270",
+        "signature": "25f9c1a898a29b2b0b654cc535394f37e1a60ad64940273988cb35d755046a7c",
         "source_hash": "35ecad392a0760f9196a4bd56fae03e4c6ada494b162fe3fce97301dff557ffa"
       }
     },
     {
-      "event_id": "evt-8faa4f7d70bc42e894cb12e6adb387dc",
+      "event_id": "evt-3f8d2b1ea0734265a7dcfd7ba823777d",
       "event_type": "hypothesis.proposed",
       "schema_version": "1.0",
       "session_id": "sess-1",
       "task_id": "task-1",
       "agent_id": "cgk-agent",
-      "parent_event_id": "evt-e47d7de2e7c044b4af0a3d8e2f6df438",
+      "parent_event_id": "evt-28a17d9c468d4affa6b95909baf7b811",
       "idempotency_key": "hypothesis.proposed:q-001:3",
-      "created_at": "2026-12-24T14:27:42.648000+00:00",
+      "created_at": "2026-12-24T14:50:19.278000+00:00",
       "purpose": "execution",
       "payload": {
         "hypothesis_id": "h-003",
@@ -232,12 +232,12 @@
       },
       "provenance": {
         "signer": "hmac-sha256:cgk",
-        "signature": "b0c31c9dc3d36c631a7351cb531af542ffad75a7e5f80ac9e0b79a1a582c5909",
+        "signature": "28d073d263e64092bc252b4a5e6b31cf3f42ffa7e4b41d9965bdd96a203a6ee4",
         "source_hash": "0650161bc9e9be37a4ee38115055785f89e392989994acfe8b585ae15c032060"
       }
     },
     {
-      "event_id": "evt-24c50ec1598b40e8bd4b16b9e5a49623",
+      "event_id": "evt-538e3e704f414eac9311e8b21ce09bdd",
       "event_type": "budget.calibration",
       "schema_version": "1.0",
       "session_id": "sess-1",
@@ -245,34 +245,34 @@
       "agent_id": "cgk-agent",
       "parent_event_id": null,
       "idempotency_key": "budget.calibration:h-003:reason_llm",
-      "created_at": "2026-12-24T14:30:58.332000+00:00",
+      "created_at": "2026-12-24T14:55:15.255000+00:00",
       "purpose": "execution",
       "payload": {
         "purpose": "execution",
         "model": "deepseek-v4.1-flash",
         "task_type": "hypothesis_verdict",
         "lease_id": "lease-27bce7b0faec3cee",
-        "estimated_tokens": 306,
-        "actual_tokens": 164,
-        "deviation": -0.865854,
+        "estimated_tokens": 180,
+        "actual_tokens": 150,
+        "deviation": -0.2,
         "samples": 1
       },
       "provenance": {
         "signer": "hmac-sha256:cgk",
-        "signature": "ba9c1bc08cb4437f87f49905b3707403c1325aa32b3ea7c068390aae182282bd",
-        "source_hash": "41b5c5cfd8f0de4618d740ea499281ec9915b781bbdd0f8908184af16918c692"
+        "signature": "db28de35ce813b519ea2e2ca787f5f5f3a7d5590ebd92d8a5f825f8d3648c748",
+        "source_hash": "63c012bf94930f0cc5246c3e41289895980bcf879dc5aeaacd8ba91fd3738964"
       }
     },
     {
-      "event_id": "evt-c63cef72f6984c8295fdb592cfda807f",
+      "event_id": "evt-5988ec7df3464a0da764fcbe07f057cc",
       "event_type": "reasoning.step",
       "schema_version": "1.0",
       "session_id": "sess-1",
       "task_id": "task-1",
       "agent_id": "cgk-agent",
-      "parent_event_id": "evt-8faa4f7d70bc42e894cb12e6adb387dc",
+      "parent_event_id": "evt-3f8d2b1ea0734265a7dcfd7ba823777d",
       "idempotency_key": "reasoning.step::4",
-      "created_at": "2026-12-24T14:30:58.333000+00:00",
+      "created_at": "2026-12-24T14:55:15.256000+00:00",
       "purpose": "execution",
       "payload": {
         "run_id": "run-004",
@@ -295,20 +295,20 @@
       },
       "provenance": {
         "signer": "hmac-sha256:cgk",
-        "signature": "4d895cc4d41bcbf394d2271af41842ba85539804400347b3a13173c7a02c8019",
+        "signature": "8f0871b35e54be6e4ed7038db560f08f5115ae671fbca88a973c3df839a00296",
         "source_hash": "9af66d68a4c139b9b72cf3721bba7da96adc9cde7561170199fbc6b24fc5aeca"
       }
     },
     {
-      "event_id": "evt-b3be651510ac4eb59aacb9328b5d2899",
+      "event_id": "evt-a81e231c6363402ca5fcd0fe2af9ff12",
       "event_type": "reasoning.step",
       "schema_version": "1.0",
       "session_id": "sess-1",
       "task_id": "task-1",
       "agent_id": "cgk-agent",
-      "parent_event_id": "evt-c63cef72f6984c8295fdb592cfda807f",
+      "parent_event_id": "evt-5988ec7df3464a0da764fcbe07f057cc",
       "idempotency_key": "reasoning.step:h-003:llm",
-      "created_at": "2026-12-24T14:30:58.334000+00:00",
+      "created_at": "2026-12-24T14:55:15.256000+00:00",
       "purpose": "execution",
       "payload": {
         "run_id": "run-004",
@@ -319,28 +319,28 @@
           "claim": "The sky is blue due to Rayleigh scattering"
         },
         "output": {
-          "verdict": "SUPPORTED — Rayleigh scattering preferentially scatters shorter blue wavelengths, which is why the sky appears blue."
+          "verdict": "SUPPORTED — Rayleigh scattering preferentially scatters shorter wavelengths, making the sky appear blue."
         },
         "inputs_hash": "7fc2676f467e31460eaf11880a01f4ee1547c3c8f220375664e96ec8e49218c4",
-        "output_hash": "8bb7f4721e0deace72e2644b0fc7b4445bfeebbf39c0443f6eb88efbcf73f001",
-        "checkpoint_hash": "16ebc14db5aa98c43c17ac6c349548dcd29b4dc2b95ae8b752b788f6656578fe"
+        "output_hash": "7f70666ebc45ceddef02617ddaa3a0bdaaa62d228ad94516ab6f3f4772ddeb32",
+        "checkpoint_hash": "3deb62e8a150e51bec688c302d18b370c5c57cd356cbc90fb12783b6fbc8064e"
       },
       "provenance": {
         "signer": "hmac-sha256:cgk",
-        "signature": "f4d8ee227dc455678120bbe8496ce33e3af678de5b42537832b16584a24b5864",
-        "source_hash": "5bf185095a4ce975299b95b8ce7afce5b489f65cde1ea47d9fd129538df40b96"
+        "signature": "59afa49e61a47474ee87bd2946b360cd30199eff581a64c7d8c906ab32e9c6a2",
+        "source_hash": "231a06ff5cbc0ab8b9450af4014f8f438a02e5f3912cf372c51231c026d70723"
       }
     },
     {
-      "event_id": "evt-8287005c9051435589934fbf06646dc3",
+      "event_id": "evt-4c4646760bb94342902321c08eec8502",
       "event_type": "hypothesis.proposed",
       "schema_version": "1.0",
       "session_id": "sess-1",
       "task_id": "task-1",
       "agent_id": "cgk-agent",
-      "parent_event_id": "evt-b3be651510ac4eb59aacb9328b5d2899",
+      "parent_event_id": "evt-a81e231c6363402ca5fcd0fe2af9ff12",
       "idempotency_key": "hypothesis.proposed:q-001:5",
-      "created_at": "2026-12-24T14:30:58.334000+00:00",
+      "created_at": "2026-12-24T14:55:15.256000+00:00",
       "purpose": "execution",
       "payload": {
         "hypothesis_id": "h-005",
@@ -357,12 +357,12 @@
       },
       "provenance": {
         "signer": "hmac-sha256:cgk",
-        "signature": "ca912a62f3d66c3aa5136fb4ff914edad22350f799a0140d6f2b839e438e53da",
+        "signature": "702cb4459fa327164e279cb3fbe96885766c2152f69889ff5a35b2c414074239",
         "source_hash": "e8b16737684c4d7615e1eb14fd58af1c9970548b5d6c95d55e59d51cb1d827a4"
       }
     },
     {
-      "event_id": "evt-0b7a5b465d4a43b9b21527733686b251",
+      "event_id": "evt-97ee46b1693041e1979add14a57dfdd4",
       "event_type": "budget.calibration",
       "schema_version": "1.0",
       "session_id": "sess-1",
@@ -370,34 +370,34 @@
       "agent_id": "cgk-agent",
       "parent_event_id": null,
       "idempotency_key": "budget.calibration:h-005:reason_llm",
-      "created_at": "2026-12-24T14:31:03.759000+00:00",
+      "created_at": "2026-12-24T14:58:32.492000+00:00",
       "purpose": "execution",
       "payload": {
         "purpose": "execution",
         "model": "deepseek-v4.1-flash",
         "task_type": "hypothesis_verdict",
         "lease_id": "lease-104d4704844cbb64",
-        "estimated_tokens": 306,
-        "actual_tokens": 174,
-        "deviation": -0.758621,
+        "estimated_tokens": 150,
+        "actual_tokens": 172,
+        "deviation": 0.127907,
         "samples": 2
       },
       "provenance": {
         "signer": "hmac-sha256:cgk",
-        "signature": "ade70fade213730af43e895f6f40b66b1fac7df150df564dc423f9e3ab52213c",
-        "source_hash": "31cdbc0482a8d91579a5971cea9919b404b27a214f711c27a97da00b8785bc3a"
+        "signature": "6c258e07a119cd440dd5978fdf267b4ef74913a4f3247a863c1f192e21dbea71",
+        "source_hash": "95ad3fdf5b9b02f44fa93b6fd56192b819e0de1d9b5a99f05da670e750689495"
       }
     },
     {
-      "event_id": "evt-7291b1d14d414b82bfe3f66339a49cc9",
+      "event_id": "evt-7c1950ebcab444d48e5d54c68d0a3442",
       "event_type": "reasoning.step",
       "schema_version": "1.0",
       "session_id": "sess-1",
       "task_id": "task-1",
       "agent_id": "cgk-agent",
-      "parent_event_id": "evt-8287005c9051435589934fbf06646dc3",
+      "parent_event_id": "evt-4c4646760bb94342902321c08eec8502",
       "idempotency_key": "reasoning.step::6",
-      "created_at": "2026-12-24T14:31:03.760000+00:00",
+      "created_at": "2026-12-24T14:58:32.492000+00:00",
       "purpose": "execution",
       "payload": {
         "run_id": "run-006",
@@ -420,20 +420,20 @@
       },
       "provenance": {
         "signer": "hmac-sha256:cgk",
-        "signature": "4fcc1f23ce31bfe9b5ea0d3ee27a7c1be8498aa4182092e7d665915a014330ae",
+        "signature": "a3a7fd732b0cb697aa2f5acc35b447d295815a28af7f93393cfae4b2a35d39d6",
         "source_hash": "31b2db8c0f7fecd9576647739e0d2b91b421ebcd12bd486c3a27a4e44fa129b7"
       }
     },
     {
-      "event_id": "evt-d52349ffb91a4de9aea3f1ed91e0ae61",
+      "event_id": "evt-a76e6f3e0bbe467d8cefc667564fbc77",
       "event_type": "reasoning.step",
       "schema_version": "1.0",
       "session_id": "sess-1",
       "task_id": "task-1",
       "agent_id": "cgk-agent",
-      "parent_event_id": "evt-7291b1d14d414b82bfe3f66339a49cc9",
+      "parent_event_id": "evt-7c1950ebcab444d48e5d54c68d0a3442",
       "idempotency_key": "reasoning.step:h-005:llm",
-      "created_at": "2026-12-24T14:31:03.761000+00:00",
+      "created_at": "2026-12-24T14:58:32.493000+00:00",
       "purpose": "execution",
       "payload": {
         "run_id": "run-006",
@@ -444,28 +444,28 @@
           "claim": "Water reflection makes the sky blue"
         },
         "output": {
-          "verdict": "REFUTED — The sky is blue because of Rayleigh scattering of sunlight in the atmosphere, not because of water reflection."
+          "verdict": "REFUTED — The sky is blue because of Rayleigh scattering of sunlight by atmospheric molecules, not water reflection."
         },
         "inputs_hash": "aa74ec3ad39c5b833a935bdd3adca9095a186e3c4ee68fa06b8ab2bee453e102",
-        "output_hash": "a4f831ed72d728a00f7f5bdeb65b3dd4754c4d9ccfd0ffcf70d95fdd3f111766",
-        "checkpoint_hash": "77ac0c6c437e70550df3806faafc266377fd7bdcc5331b00772b7406b9ab6e6b"
+        "output_hash": "e21b229393418dcf6ae41b9ab684c63317f44f4e489e9daad5dab53bbb8eeae4",
+        "checkpoint_hash": "c7d89aa8d0331b6c483da28802919b140ef111396b7993f3a88d23806a63b4f9"
       },
       "provenance": {
         "signer": "hmac-sha256:cgk",
-        "signature": "6c4dad73c4a253f57f091538c2439344372068f2594debe052fc6257bd555a52",
-        "source_hash": "10c181c348b335e64c176b0cbdc8a7572007e74a6f00e97fca8ecd1122c2a807"
+        "signature": "8737a0d8eab1b0222494d5982027b2fd7467241814751ce587732d6ec4230004",
+        "source_hash": "f2b5d510e58e2d7782343f072273b78885dcb08c76fdd8af1a0c476c7a814dfe"
       }
     },
     {
-      "event_id": "evt-acc4c07c0819490da6c17c5bc9f1efce",
+      "event_id": "evt-34ffffd53a3b4ecf96ee7bee5644b5ce",
       "event_type": "hypothesis.arbitrated",
       "schema_version": "1.0",
       "session_id": "sess-1",
       "task_id": "task-1",
       "agent_id": "cgk-agent",
-      "parent_event_id": "evt-d52349ffb91a4de9aea3f1ed91e0ae61",
+      "parent_event_id": "evt-a76e6f3e0bbe467d8cefc667564fbc77",
       "idempotency_key": "hypothesis.arbitrated:q-001:6",
-      "created_at": "2026-12-24T14:31:03.762000+00:00",
+      "created_at": "2026-12-24T14:58:32.493000+00:00",
       "purpose": "execution",
       "payload": {
         "question_id": "q-001",
@@ -484,20 +484,20 @@
       },
       "provenance": {
         "signer": "hmac-sha256:cgk",
-        "signature": "d948d5a09a8856ef4d8b2373df4aad67446051850513028c7880e81f47c26244",
+        "signature": "92832d71b1a5896aa8036fd7672c6c748cb3ba1e3a68f6c0d4e39a1ba183c9a4",
         "source_hash": "36dda1cf6dc4dd1f20ea86769a13897ec680c647d6429eb60cfee660322c304d"
       }
     },
     {
-      "event_id": "evt-1e690fe16dc34e16a952ab3f6758c149",
+      "event_id": "evt-2e3364dc95d641709c565b8d6d1096b4",
       "event_type": "skill.candidate",
       "schema_version": "1.0",
       "session_id": "sess-1",
       "task_id": "task-1",
       "agent_id": "cgk-agent",
-      "parent_event_id": "evt-acc4c07c0819490da6c17c5bc9f1efce",
+      "parent_event_id": "evt-34ffffd53a3b4ecf96ee7bee5644b5ce",
       "idempotency_key": "skill.candidate::6",
-      "created_at": "2026-12-24T14:31:03.763000+00:00",
+      "created_at": "2026-12-24T14:58:32.493000+00:00",
       "purpose": "update",
       "payload": {
         "skill_id": "skill:explain-sky",
@@ -509,20 +509,20 @@
       },
       "provenance": {
         "signer": "hmac-sha256:cgk",
-        "signature": "ffd9a05ac158a0529cbb1fe66f8e0d0b209037d6471bdd76c2350986809a8d6e",
+        "signature": "9b32391c9b98c45e74511fd05f0b7c737e71d4c800939ee13ae7b3e6f717db41",
         "source_hash": "6197e2e52a35e94cefc78d65f4365ccbd8a6f93d35abca04f01aa8f3ebccd1f2"
       }
     },
     {
-      "event_id": "evt-c4ff4888366c457facefaeb65addcea3",
+      "event_id": "evt-859d0b0e03e140ad87f2cd8fa50b4088",
       "event_type": "skill.verified",
       "schema_version": "1.0",
       "session_id": "sess-1",
       "task_id": "task-1",
       "agent_id": "cgk-agent",
-      "parent_event_id": "evt-1e690fe16dc34e16a952ab3f6758c149",
+      "parent_event_id": "evt-2e3364dc95d641709c565b8d6d1096b4",
       "idempotency_key": "skill.verified::6",
-      "created_at": "2026-12-24T14:31:03.764000+00:00",
+      "created_at": "2026-12-24T14:58:32.494000+00:00",
       "purpose": "update",
       "payload": {
         "skill_id": "skill:explain-sky",
@@ -544,20 +544,20 @@
       },
       "provenance": {
         "signer": "hmac-sha256:cgk",
-        "signature": "588d09cbd8f53c2e98e4d6623007011a74b53a3d4fbc87825a446d11ac7f1c0b",
+        "signature": "ee49614240b9c7f046d2f1e2947acf7d128fba607163a026b80541e52fc971f6",
         "source_hash": "a2d484ed26289bb6181ce0d6ce8bcbd2c18c8553ef97109baf63e3b32ae3221f"
       }
     },
     {
-      "event_id": "evt-650aa322071c437281cf7047ea0fd40a",
+      "event_id": "evt-1b29304aa68c4e7cba6f4427d1670ccb",
       "event_type": "update_lease.granted",
       "schema_version": "1.0",
       "session_id": "sess-1",
       "task_id": "task-1",
       "agent_id": "cgk-agent",
-      "parent_event_id": "evt-c4ff4888366c457facefaeb65addcea3",
+      "parent_event_id": "evt-859d0b0e03e140ad87f2cd8fa50b4088",
       "idempotency_key": "update_lease.granted::7",
-      "created_at": "2026-12-24T14:31:03.765000+00:00",
+      "created_at": "2026-12-24T14:58:32.494000+00:00",
       "purpose": "update",
       "payload": {
         "lease_id": "ul-007",
@@ -572,49 +572,49 @@
         "approved": true,
         "tier": "T1",
         "ttl_ms": 60000,
-        "expires_at": "2026-12-24T14:32:03.764000+00:00"
+        "expires_at": "2026-12-24T14:59:32.494000+00:00"
       },
       "provenance": {
         "signer": "hmac-sha256:cgk",
-        "signature": "c845d72138272e462ae1d0f0e8caa7a5fd06f0d76029bfd6cdf0de7796ec2a14",
-        "source_hash": "f109cd1d503196704e2696680774a9cc5504b018110bd180b86a1a4479087a85"
+        "signature": "edbf430b43b2238f4d64bfa7f3345674cb749a18571fd2ae93891c9ecf899eaf",
+        "source_hash": "4f50401cba0cf56359807141c446aaf3bb060aa4f80a07697721b31cf51c97fb"
       }
     },
     {
-      "event_id": "evt-c863bef035ff419ea9dafe901289c7b1",
+      "event_id": "evt-496477cd47c7458496c479c0da0e61fb",
       "event_type": "skill.promoted",
       "schema_version": "1.0",
       "session_id": "sess-1",
       "task_id": "task-1",
       "agent_id": "cgk-agent",
-      "parent_event_id": "evt-650aa322071c437281cf7047ea0fd40a",
+      "parent_event_id": "evt-1b29304aa68c4e7cba6f4427d1670ccb",
       "idempotency_key": "skill.promoted::7",
-      "created_at": "2026-12-24T14:31:03.765000+00:00",
+      "created_at": "2026-12-24T14:58:32.494000+00:00",
       "purpose": "update",
       "payload": {
         "skill_id": "skill:explain-sky",
         "version": "1.0.0",
         "lease_id": "ul-007",
-        "replay_head": "677fa371c359520dc262eb2772ea49d86db37ffbd4d8a7055bc77d0c84cf9efc",
+        "replay_head": "86dbccf72db7bbc5a1e0115e317cf4d4c72f1281ca4e35fb65f2fdabf85b8fef",
         "rollback_point": "none",
         "tier": "T1"
       },
       "provenance": {
         "signer": "hmac-sha256:cgk",
-        "signature": "8f412f8be85f5e9bdd06090774c8d684d02fd87ef5bd439c6e71bdedd64154a4",
-        "source_hash": "c7fc650e0320c8fc9bf2ee9230f1e6e095088ad0f37bdb68a521a35b5ac75987"
+        "signature": "95b012aa6058e8b5e3929383cf99ac1a0212c357b5b0094ee8026d93ee7a03a2",
+        "source_hash": "d03d6d643988e7e1654a3b4f6eb8ba8d45dce6c74f19aaffe720a03551595d39"
       }
     },
     {
-      "event_id": "evt-b0589a97bdd146808eb44b97b763cc36",
+      "event_id": "evt-12cc6f38db4342ad8dbe6da978eae89f",
       "event_type": "update_lease.settled",
       "schema_version": "1.0",
       "session_id": "sess-1",
       "task_id": "task-1",
       "agent_id": "cgk-agent",
-      "parent_event_id": "evt-c863bef035ff419ea9dafe901289c7b1",
+      "parent_event_id": "evt-496477cd47c7458496c479c0da0e61fb",
       "idempotency_key": "update_lease.settled::7",
-      "created_at": "2026-12-24T14:31:03.766000+00:00",
+      "created_at": "2026-12-24T14:58:32.494000+00:00",
       "purpose": "update",
       "payload": {
         "lease_id": "ul-007",
@@ -623,20 +623,20 @@
       },
       "provenance": {
         "signer": "hmac-sha256:cgk",
-        "signature": "9458f55b769b5fba708ca43c1337465831cc52f84c20845889058ef8c0715a72",
+        "signature": "67c53a198f993fd2bddd1cbcba2e500f4f8a157f337695bdc941faead408dd06",
         "source_hash": "94f6a3ce365de3b248618d96d63cc4483b7d97900d3738d9318322c11e23e8e8"
       }
     },
     {
-      "event_id": "evt-50bcf750060340f7b18686fc40b46f0c",
+      "event_id": "evt-24a72477632f4fb3aa2438eb4f5dda72",
       "event_type": "skill.candidate",
       "schema_version": "1.0",
       "session_id": "sess-1",
       "task_id": "task-1",
       "agent_id": "cgk-agent",
-      "parent_event_id": "evt-b0589a97bdd146808eb44b97b763cc36",
+      "parent_event_id": "evt-12cc6f38db4342ad8dbe6da978eae89f",
       "idempotency_key": "skill.candidate::7",
-      "created_at": "2026-12-24T14:31:03.766000+00:00",
+      "created_at": "2026-12-24T14:58:32.494000+00:00",
       "purpose": "update",
       "payload": {
         "skill_id": "skill:explain-sky",
@@ -648,20 +648,20 @@
       },
       "provenance": {
         "signer": "hmac-sha256:cgk",
-        "signature": "0178ceee14ea9922288cd2dd92bbbaa72e082bef8d17679954b6b9af471718bf",
+        "signature": "4c7e060781d67fa952ddb13d47198454735f743f421598714568616792534c6d",
         "source_hash": "caf47453b0a31fc28a894b3a11a66c05930ea603114a44442a7b517979f2b4c9"
       }
     },
     {
-      "event_id": "evt-b676192f83cf4c6d9a60e983da66a578",
+      "event_id": "evt-d77bd15a74ab4eb3b1d4d6cb2b087ecd",
       "event_type": "skill.verified",
       "schema_version": "1.0",
       "session_id": "sess-1",
       "task_id": "task-1",
       "agent_id": "cgk-agent",
-      "parent_event_id": "evt-50bcf750060340f7b18686fc40b46f0c",
+      "parent_event_id": "evt-24a72477632f4fb3aa2438eb4f5dda72",
       "idempotency_key": "skill.verified::7",
-      "created_at": "2026-12-24T14:31:03.767000+00:00",
+      "created_at": "2026-12-24T14:58:32.495000+00:00",
       "purpose": "update",
       "payload": {
         "skill_id": "skill:explain-sky",
@@ -683,20 +683,20 @@
       },
       "provenance": {
         "signer": "hmac-sha256:cgk",
-        "signature": "8e2fca72e408219c6ed1f6ed65529fc2ce47bacc34aa7bbbf98a0765b23a351c",
+        "signature": "8f50a5e181136d2e6485bf724d20a74b7204b8c57c27c0e7d61f46de24f0180f",
         "source_hash": "c292f720bee3728046491c373a9a07d37dd11e651216bc7e7ac33241c749dfb3"
       }
     },
     {
-      "event_id": "evt-232833050746462f9949362c1f196833",
+      "event_id": "evt-5971606d8e214b44a100b199ee16e866",
       "event_type": "update_lease.granted",
       "schema_version": "1.0",
       "session_id": "sess-1",
       "task_id": "task-1",
       "agent_id": "cgk-agent",
-      "parent_event_id": "evt-b676192f83cf4c6d9a60e983da66a578",
+      "parent_event_id": "evt-d77bd15a74ab4eb3b1d4d6cb2b087ecd",
       "idempotency_key": "update_lease.granted::8",
-      "created_at": "2026-12-24T14:31:03.767000+00:00",
+      "created_at": "2026-12-24T14:58:32.495000+00:00",
       "purpose": "update",
       "payload": {
         "lease_id": "ul-008",
@@ -711,49 +711,49 @@
         "approved": true,
         "tier": "T1",
         "ttl_ms": 60000,
-        "expires_at": "2026-12-24T14:32:03.767000+00:00"
+        "expires_at": "2026-12-24T14:59:32.495000+00:00"
       },
       "provenance": {
         "signer": "hmac-sha256:cgk",
-        "signature": "210c13b88b2af1f44442c8d566d8ceff8414101e6583fb675d660a2b9646c7ce",
-        "source_hash": "47fef8f510b0f730b8ec9a16a2ff736a0f1fe4485f258cc30c22661f0779745f"
+        "signature": "acb7b7a67eecb2dcac38d7885a120840ee28350adea404e97bf2508fcf1e3804",
+        "source_hash": "5e41792019007b7526c943ca3bceb8b1b25571943e369167991516e32d9ea277"
       }
     },
     {
-      "event_id": "evt-079c6599f2c14631b8fe3abe864e89d9",
+      "event_id": "evt-3b5c65c5987743e583a92101b2ec90a6",
       "event_type": "skill.promoted",
       "schema_version": "1.0",
       "session_id": "sess-1",
       "task_id": "task-1",
       "agent_id": "cgk-agent",
-      "parent_event_id": "evt-232833050746462f9949362c1f196833",
+      "parent_event_id": "evt-5971606d8e214b44a100b199ee16e866",
       "idempotency_key": "skill.promoted::8",
-      "created_at": "2026-12-24T14:31:03.768000+00:00",
+      "created_at": "2026-12-24T14:58:32.495000+00:00",
       "purpose": "update",
       "payload": {
         "skill_id": "skill:explain-sky",
         "version": "1.1.0",
         "lease_id": "ul-008",
-        "replay_head": "6ca8ebd56a3ff06caf4ab3e9e6bb555845f249413bec1243124da3a7c00db38e",
+        "replay_head": "4fe1f1f79d9c12847ed5431fb07ab505a9521f02e1dcfb3cc971c86f6d06a3c0",
         "rollback_point": "1.0.0",
         "tier": "T1"
       },
       "provenance": {
         "signer": "hmac-sha256:cgk",
-        "signature": "7847e801306bf54a43cf34c2c26abaf0c03b10579260147691a28a0e18285135",
-        "source_hash": "270c32f561ca2b6a466bffbc742193a9be6dd9745ff59cc37a882431d14c9a3c"
+        "signature": "3ac844d7910ce8b7245a0de412442487f37bd582517472d823634a2fe041d183",
+        "source_hash": "fe292478c439f416a16acd5f96ffdea226092c6a404a250d454ff1336b1eb861"
       }
     },
     {
-      "event_id": "evt-d2a8ff3be957483895f290c3ba330963",
+      "event_id": "evt-b4cb9c81cc8444aa9ba098aac6fc100e",
       "event_type": "update_lease.settled",
       "schema_version": "1.0",
       "session_id": "sess-1",
       "task_id": "task-1",
       "agent_id": "cgk-agent",
-      "parent_event_id": "evt-079c6599f2c14631b8fe3abe864e89d9",
+      "parent_event_id": "evt-3b5c65c5987743e583a92101b2ec90a6",
       "idempotency_key": "update_lease.settled::8",
-      "created_at": "2026-12-24T14:31:03.768000+00:00",
+      "created_at": "2026-12-24T14:58:32.495000+00:00",
       "purpose": "update",
       "payload": {
         "lease_id": "ul-008",
@@ -762,20 +762,20 @@
       },
       "provenance": {
         "signer": "hmac-sha256:cgk",
-        "signature": "adcfdba8377e128279ac0538f6a8b358c22d78b7ff9fd88b321381ea6a7f55b0",
+        "signature": "5e1a69e0e13be2caaeece79a5ab8348b9030abb392fb3006fb8e20e815c47299",
         "source_hash": "03d7ac6209a409de5c9d0819331310d42d43b0d062eb5f0cba6645a73c900a78"
       }
     },
     {
-      "event_id": "evt-66813b82f1434e95aae777ae5c5bc83c",
+      "event_id": "evt-9f4468d78a1c40a69a34057bb6422bda",
       "event_type": "skill.rolled_back",
       "schema_version": "1.0",
       "session_id": "sess-1",
       "task_id": "task-1",
       "agent_id": "cgk-agent",
-      "parent_event_id": "evt-d2a8ff3be957483895f290c3ba330963",
+      "parent_event_id": "evt-b4cb9c81cc8444aa9ba098aac6fc100e",
       "idempotency_key": "skill.rolled_back::8",
-      "created_at": "2026-12-24T14:31:03.768000+00:00",
+      "created_at": "2026-12-24T14:58:32.495000+00:00",
       "purpose": "update",
       "payload": {
         "skill_id": "skill:explain-sky",
@@ -785,20 +785,20 @@
       },
       "provenance": {
         "signer": "hmac-sha256:cgk",
-        "signature": "73a85cce0933f5e4242e05518389b64ccaa6b2922459e5e764eabc137fe0c2fc",
+        "signature": "8c4015fec32ebc6c9530192fb0a3ad864030460c9061904b8c8b6527c99e3fc7",
         "source_hash": "72d3a08a9d9f9ca084331ac77f2b7ab2e45ebcb2f4e4c77cc86f1bd8b2b32849"
       }
     },
     {
-      "event_id": "evt-c0f9820acad344689b611c1a6dc71235",
+      "event_id": "evt-eeba683d800b4888bb8aa39c62e7a7f4",
       "event_type": "question.created",
       "schema_version": "1.0",
       "session_id": "sess-1",
       "task_id": "task-1",
       "agent_id": "cgk-agent",
-      "parent_event_id": "evt-66813b82f1434e95aae777ae5c5bc83c",
+      "parent_event_id": "evt-9f4468d78a1c40a69a34057bb6422bda",
       "idempotency_key": "question.created:q-009:9",
-      "created_at": "2026-12-24T14:31:03.769000+00:00",
+      "created_at": "2026-12-24T14:58:32.495000+00:00",
       "purpose": "exploration",
       "payload": {
         "question_id": "q-009",
@@ -813,20 +813,20 @@
       },
       "provenance": {
         "signer": "hmac-sha256:cgk",
-        "signature": "6c08a246fbbedbac53de903bd583b2b21e67c9b14a60c957fd5535e491d38ede",
+        "signature": "fe245ec9e93b734994348016fa7ff848e8f883cc68b26b55787349ce8f09721d",
         "source_hash": "a3e1fb903b2f2617f47677c5c99635eef3d6bfa9b753bd633257a156a29e534a"
       }
     },
     {
-      "event_id": "evt-51a40ac18a88479c887c37ae69c638e1",
+      "event_id": "evt-c44a70c2a4f4479985794d139e57064a",
       "event_type": "question.closed",
       "schema_version": "1.0",
       "session_id": "sess-1",
       "task_id": "task-1",
       "agent_id": "cgk-agent",
-      "parent_event_id": "evt-c0f9820acad344689b611c1a6dc71235",
+      "parent_event_id": "evt-eeba683d800b4888bb8aa39c62e7a7f4",
       "idempotency_key": "question.closed:q-001:9",
-      "created_at": "2026-12-24T14:31:03.769000+00:00",
+      "created_at": "2026-12-24T14:58:32.495000+00:00",
       "purpose": "exploration",
       "payload": {
         "question_id": "q-001",
@@ -838,7 +838,7 @@
       },
       "provenance": {
         "signer": "hmac-sha256:cgk",
-        "signature": "eb7711d342a92aa0be78f6a9bc415c5dc50766d713af75bbe35ce841c2a7a376",
+        "signature": "1b08e7ade253f858d09fd5c10e70e7e4e23aa01f4283fdcf02bd789d937e2461",
         "source_hash": "362f53668161ce902e22f15548cd58db53ae7da41e480bab7eba184a44b14f01"
       }
     }

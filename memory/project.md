@@ -17,8 +17,8 @@
 ## 2026-12-24 P0–P4 优化与实战化
 
 - 新模块：adapters/llm_real（OpenAI-compatible + Anthropic messages，`CGK_REAL_LLM=1` 启用）、ledger_adapter/estimator.py、retrieval/real_sources、adapters/frameworks、audit_bundle.py、insights/、formal/、federation/、adapters/qq_bridge.py、distill 实验脚本。
-- 真实实跑：open-design 中转 deepseek-v4.1-flash，3/3 学习闭环 + 3/3 用户关系闭环成功（事件 36/次，replay_mismatches=[]），报告在 docs/reports/。中转网络不稳（TLS 握手超时），需要 timeout 90s + 重试 6 次才稳。
+- 真实实跑：open-design 中转 deepseek-v4.1-flash，3/3 学习闭环 + 3/3 用户关系闭环成功（事件 36/次，replay_mismatches=[]，verdicts 均为 SUPPORTED/REFUTED），报告在 docs/reports/。中转网络不稳（TLS 握手超时），需要 timeout 90s + 重试 6 次才稳。
 - 吞吐基准：内存 200 事件 2381 events/s p99 0.9ms；落盘 100 事件 1690/s p99 2.4ms；多样性缓存 2000 次命中 1999。
 - 蒸馏 mock 实验：学生 36 vs 教师 59 tokens → -38.98%，多样性通过。
-- 测试 179 项，ruff 全绿，CI 绿（3.12/3.13 + Windows）。
-- 已知：预算校准冷启动偏差 median ~0.76（保守过度预留），样本少未达标 <30%；真实中转不返回计费 cost_usd=0。
+- 测试 182 项，ruff 全绿，CI 绿（3.12/3.13 + Windows）。
+- 预算校准：冷启动值已按真实样本重标定（execution 180 tokens），3 次真实运行 median_abs_deviation 0.20/0.26/0.02，全部 <30%；estimate 可 save/load 持久化。真实中转不返回计费 cost_usd=0。

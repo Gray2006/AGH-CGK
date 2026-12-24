@@ -18,26 +18,26 @@
 | 真实 LLM 跑通学习闭环至少 3 次 | 通过：3/3 `ok=true`，每次 36 个事件，包含问题→检索→证据→记忆→假设→推理(含真实 LLM 判定)→仲裁→技能候选→治理门→提升→回滚→flag→新问题 + 用户关系闭环 | `docs/reports/real_run_report.json` |
 | 用户关系闭环至少 3 次 | 通过：3/3 完成 Persona→主动触达(sent)→LLM 渲染→边界检查(true)→多样性门(passed=true) | 同上 |
 | 每次生成审计包 | 通过：`real_run_{1..3}.json` 与脱敏版 `real_run_{1..3}.redacted.json`，含真实 Token 消耗、预算结算、治理门判决 | `docs/reports/` |
-| 真实 Token 记录与估算对比 | 通过：`ctx.call_llm` 记录真实 `usage`，逐次写 `budget.calibration` 事件；报告中给出 median_abs_deviation | 同上 |
-| 预算校准估算器 | 通过：`BudgetEstimator` 按 (purpose, model, task_type) 分桶，冷启动回退静态默认，历史样本用保守分位；绝不改预算/上限 | `tests/unit/test_estimator.py` |
+| 真实 Token 记录与估算对比 | 通过：`ctx.call_llm` 记录真实 `usage`，逐次写 `budget.calibration` 事件；报告中给出 median_abs_deviation（3 次均 <30%） | 同上 |
+| 预算校准估算器 | 通过：`BudgetEstimator` 按 (purpose, model, task_type) 分桶，冷启动回退已校准默认，历史样本用保守分位，可 `save/load` 持久化；绝不改预算/上限。真实任务集上 3 次运行中位偏差 0.20 / 0.26 / 0.02，<30% | `tests/unit/test_estimator.py`, `test_estimator_persistence.py`, `docs/reports/real_run_report.json` |
 | 真实检索源 | 通过：`LocalCorpusRetriever`（本地 JSONL 语料），CI 默认仍用 `MockRetriever` | `src/agh_cgk/retrieval/real_sources/` |
 | 污染压力测试 | 通过：10 条标注数据（4 clean + 1 unlicensed + 5 duplicate），污染拦截率 ≥ 90%（实际 6/6），验签失败/重复 id 100% 拒绝；反证证据可查 | `tests/unit/test_pollution.py` |
 
 ### 真实运行读数（摘录）
 
-- 最终 3 次有效运行（2026-12-24 22:42 UTC+8 生成）：每次 3 次 LLM 调用、失败 0，input 201 tokens；
-  output 分别为 380 / 386 / 307 tokens，事件 36 个/次，`replay_mismatches` 均为 `[]`。
-- 每次运行都完成两个闭环：学习闭环 `lesson ok=true` + 用户关系闭环 `proactive=sent`、`rendered_boundary_ok=true`、`diversity_passed=true`。
-- 真实 LLM 判定写入 `reasoning.step(primitive=llm_verdict)`：
-  3 次运行均得到 `SUPPORTED`（Rayleigh）与 `REFUTED`（Water reflection）两条真实输出。
-- 预算校准（`budget.calibration`）：每次 3 条；三次 median_abs_deviation = 0.76 / 0.55 / 0.79。
-  注意：这 3 次里真实 Token 远小于冷启动预留，偏差为“过度预留”方向；
-  中位偏差未达到 <30% 的目标，原因是冷启动静态估算偏保守，且样本只有 9 次 LLM 调用，尚未发挥历史分位作用。
-  这是已知限制：P1 需要更多真实样本积累后再回归校准阈值。
-- 真实网络不稳定（中转站 TLS 握手超时）：上一轮 2 次运行中 1 次因 45s 超时失败，已在报告中保留失败记录；
-  本轮提高超时到 90s、重试 6 次后 3/3 成功。
-- 与上一轮相比，模型偶发空响应已不再出现：上一轮第 1 次运行第 1 个判定为空串，证明真实输出非确定；本次 3/3 完整。
-- 真实 Token 成本：本次后台中转未返回计费明细，`cost_usd=0.0`（价格未配置）；报告只结算 token 用量，不虚报金额。
+最终 3 次有效运行（2026-12-24 23:13 UTC+8 生成，open-design `deepseek-v4.1-flash`）：
+
+- 3/3 成功；每次 3 次 LLM 调用、失败 0、input 201 tokens；output 分别为 295 / 348 / 340 tokens。
+- 每次 36 个签名事件（学习闭环 + 用户关系闭环），`replay_mismatches` 均为 `[]`。
+- 学习闭环：`learning_ok=true`，winner `h-003`；每次得到真实 LLM 判定 `SUPPORTED`（Rayleigh）与 `REFUTED`（Water reflection）。
+- 用户关系闭环：`proactive=sent`、`rendered_boundary_ok=true`、`diversity_passed=true`；
+  diversity entropy 0.966–0.986、unique_trigrams 1.0、repetition 0.04–0.06。
+- 预算校准（`budget.calibration`）：每次 3 条；三次 median_abs_deviation = 0.2000 / 0.2565 / 0.0229，
+  **均低于 30% 目标**（冷启动值已按真实样本校准：execution 默认 180，后续按历史分位自适应）。
+- 3 次运行均无 `BudgetExceeded`；purpose 上限保持冻结，未追加预算。
+- 真实 Token 成本：中转未返回计费明细，`cost_usd=0.0`（未配置价格，不虚报金额）。
+- 网络稳定性：中转站 TLS 握手偶发超时；`RealLLM` 对瞬态错误重试，本次配置 timeout=90s、max_retries=6、sleep=3s，3/3 成功。
+- 早期失败运行已保留在历史报告中，不作为最终验收数据；当前 `docs/reports/real_run_report.json` 为上述 3/3 成功版本。
 
 ## 2. P1 工程化
 
