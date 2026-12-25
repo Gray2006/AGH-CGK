@@ -66,6 +66,7 @@ class VoiceProfile:
     warmth: float = 0.5  # chance of acknowledgement / self-disclosure
     directness: float = 0.6
     phrase_weights: dict[str, float] = field(default_factory=dict)
+    learned_phrases: dict[str, list[str]] = field(default_factory=dict)  # function -> user-seeded phrases
     turns: int = 0
     accepted: int = 0
     corrected: int = 0
@@ -77,6 +78,7 @@ class VoiceProfile:
             "warmth": round(self.warmth, 4),
             "directness": round(self.directness, 4),
             "phrase_weights": {k: round(v, 4) for k, v in self.phrase_weights.items()},
+            "learned_phrases": {k: list(v) for k, v in self.learned_phrases.items()},
             "turns": self.turns,
             "accepted": self.accepted,
             "corrected": self.corrected,
@@ -90,6 +92,9 @@ class VoiceProfile:
             warmth=float(data.get("warmth", 0.5)),
             directness=float(data.get("directness", 0.6)),
             phrase_weights={str(k): float(v) for k, v in (data.get("phrase_weights") or {}).items()},
+            learned_phrases={
+                str(k): [str(x) for x in (v or [])] for k, v in (data.get("learned_phrases") or {}).items()
+            },
             turns=int(data.get("turns", 0)),
             accepted=int(data.get("accepted", 0)),
             corrected=int(data.get("corrected", 0)),
@@ -119,7 +124,9 @@ class VoiceLearner:
 
     def pick(self, function: str, *, cjk: bool, turn: int, avoid_recent: int = 2) -> str | None:
         lang = "zh" if cjk else "en"
-        options = list(self.phrases.get(function, {}).get(lang, ()))
+        base = list(self.phrases.get(function, {}).get(lang, ()))
+        learned = [p for p in self.profile.learned_phrases.get(function, []) if _cjk(p) == cjk]
+        options = [*base, *learned]
         if not options:
             return None
         recent = set(self._recent[-avoid_recent:]) if avoid_recent > 0 else set()
@@ -139,6 +146,76 @@ class VoiceLearner:
                     choice = cand
                     break
         return choice
+
+    def learn_phrase(self, function: str, phrase: str, *, weight: float = 0.9) -> bool:
+        """Adopt a short phrase heard from the user (so the AI's vocabulary grows with the dialogue)."""
+        phrase = phrase.strip()
+        if not (1 <= len(phrase) <= 12):
+            return False
+        learned = self.profile.learned_phrases.setdefault(function, [])
+        if phrase in learned:
+            key = f"{function}:{'zh' if _cjk(phrase) else 'en'}:{phrase}"
+            self.profile.phrase_weights[key] = min(5.0, self.profile.weight(key) * 1.05)
+            return False
+        learned.append(phrase)
+        if len(learned) > 24:
+            learned.pop(0)
+        self.profile.phrase_weights[f"{function}:{'zh' if _cjk(phrase) else 'en'}:{phrase}"] = weight
+        return True
+
+    def composition(self, *, tone: str, cjk: bool, turn: int) -> str:
+        """Build a fresh short opener by combining a stem with a particle/variant (not in the bank)."""
+        if cjk:
+            stems = {
+                "concerned": ("这事儿确实", "听着", "换我", "搁谁身上都"),
+                "serious": ("行，那", "那就", "我直说", "咱"),
+                "warm": ("嗯", "可以", "懂了", "不错"),
+            }
+            tails = {
+                "concerned": ("堵得慌", "挺难受", "有点顶不住", "不好受"),
+                "serious": ("按事实来", "说清楚", "直接说", "不绕了"),
+                "warm": ("这挺好啊", "有点意思", "挺好", "不赖"),
+            }
+            seps = ("，", "，", " ")
+        else:
+            stems = {
+                "concerned": ("Yeah, that's", "That's", "Honestly,", "Man,"),
+                "serious": ("Fair,", "Right,", "Okay,", "Look,"),
+                "warm": ("Nice,", "Alright,", "Good,", "Ha,"),
+            }
+            tails = {
+                "concerned": ("a rough one", "heavy", "a lot", "tough"),
+                "serious": ("let's be straight", "let's look", "I hear you", "straight up"),
+                "warm": ("that's good", "I like it", "fair enough", "makes sense"),
+            }
+            seps = (" ",)
+        stems_t = stems.get(tone, stems["serious"])
+        tails_t = tails.get(tone, tails["serious"])
+        s_i = turn % len(stems_t)
+        t_i = (turn // 2) % len(tails_t)
+        sep = seps[turn % len(seps)]
+        return f"{stems_t[s_i]}{sep}{tails_t[t_i]}。 " if cjk else f"{stems_t[s_i]} {tails_t[t_i]}. "
+
+    def observe_user_text(self, text: str) -> list[str]:
+        """Pull short, reusable expressions from what the user wrote (particles, short clauses)."""
+        import re
+
+        found: list[str] = []
+        for piece in re.split(r"[，,。.!！？?；;\n]+", text or ""):
+            piece = piece.strip()
+            if not piece or len(piece) > 10:
+                continue
+            if re.search(r"[啊呀嘛哈呢吧哦嗯唉嘿咯啦呗]$|^(哈哈+|嗯+|行|好|懂了|可以|确实|真的)", piece):
+                found.append(piece)
+        return found[:3]
+
+    def learn_from_user_text(self, text: str, *, function: str = "acknowledge") -> list[str]:
+        """Learn up to 3 short user expressions as candidate phrases for this function."""
+        adopted: list[str] = []
+        for piece in self.observe_user_text(text):
+            if self.learn_phrase(function, piece):
+                adopted.append(piece)
+        return adopted
 
     def choose_opening(self, *, tone: str, cjk: bool, turn: int, intensity: float = 0.0) -> str:
         """Choose an acknowledgement phrase only when it adds something (not always)."""

@@ -307,6 +307,9 @@ class RelationLayer:
         opening: str | None = None
         if want_ack and tone in ("concerned", "serious", "warm"):
             opening = self.voice.pick("acknowledge", cjk=cjk, turn=turn)
+            # every third turn (or when the bank has few options) compose a fresh phrasing
+            if opening is not None and turn % 3 == 0:
+                opening = self.voice.composition(tone=tone, cjk=cjk, turn=turn)
         closing = self.voice.choose_closer(cjk=cjk, turn=turn) if style != "short" else ""
         if opening:
             self.voice.mark_used("", "acknowledge", "zh" if cjk else "en", opening, turn)
@@ -616,6 +619,7 @@ class RelationLayer:
         """
         from .user_relation.emotion import infer_appraisal
 
+        adopted = self.voice.learn_from_user_text(user_message)
         learned: list[dict[str, Any]] = []
         if learn_unknown:
             try:
@@ -642,6 +646,7 @@ class RelationLayer:
             )
         out["inferred_appraisal"] = resolved_appraisal.to_dict()
         out["learned_terms"] = learned
+        out["adopted_phrases"] = adopted
         return out
 
     # ------------------------------------------------------------ style audit

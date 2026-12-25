@@ -90,3 +90,11 @@
 - feedback() 推动 affect（liked/accepted 提 valence，corrected/disliked 降 valence 升 arousal）。
 - persist_state/load_state 保存与恢复 voice/lexicon/affect；ctx.call_llm 与 MockLLM 支持 system。
 - infer_appraisal 在 user_relation/emotion.py；测试 291 项；版本 0.6.1。
+
+## 2026-12-25 v0.7.0 对话中学习词汇
+
+- VoiceLearner.observe_user_text / learn_from_user_text / learn_phrase：从用户消息吸收短表达（语气词、短句）进 learned_phrases 并有权重。
+- VoiceLearner.composition：词干+尾巴+语气词现场组合开场；respond 每三轮混用组合式，不重复固定句。
+- RelationLayer.converse 调用 learn_from_user_text，结果含 adopted_phrases。
+- 参考了 G:\DeepSeek\工作区\神经网络 的 say_check/style_learn/say_check 思路（复述率、开头字、句尾标点、固定开场词自查），但未直接复制代码。
+- 测试 296 项；版本 0.7.0。

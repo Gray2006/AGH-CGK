@@ -3,6 +3,18 @@
 All notable changes are documented here. Versions follow Semantic Versioning
 (MAJOR.MINOR.PATCH) and each release has a matching git tag (`vX.Y.Z`).
 
+## 0.7.0 (2026-12-25)
+
+Dialogue-driven vocabulary growth:
+
+- `VoiceLearner.observe_user_text` / `learn_from_user_text` / `learn_phrase`: pulls short reusable
+  expressions from what the user wrote (particles, short clauses) into the learned phrase bank with
+  their own weights, so the AI's wording grows with the conversation instead of only a fixed list.
+- `VoiceLearner.composition`: builds fresh short openers by combining tone stems and tails with
+  particles; `respond()` mixes compositions in every third turn so recurring situations do not
+  repeat the same sentence.
+- `RelationLayer.converse()` adopts user expressions (`adopted_phrases` in the result).
+- Tests: 296 green, zero real tokens.
 ## 0.6.1 (2026-12-25)
 
 Chat integration and learning loop:

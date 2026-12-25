@@ -133,6 +133,18 @@ print(out["emotion_label"], out["text"])
 - `reply_with_llm()` 才会走 `execution` 预算并消耗 Token；`respond(reply_text=...)` 保持纯本地零 Token。
 - `persist_state()` / `load_state()` 可保存学到的语气权重、词库与情绪状态，不改治理配置。
 
+## 对话中学习词汇（v0.7.0）
+
+- `converse()` 会调用 `voice.learn_from_user_text(user_message)`，把用户话里带语气词的短表达（如“确实啊”“哈哈哈”）
+  收进 `learned_phrases`；结果里 `adopted_phrases` 列出本次吸收的表达。
+- 开场句每三轮会改用 `composition()` 现场组合（词干 + 尾巴 + 语气词），不是固定句池里的原样复制。
+- 示例：
+
+```python
+out = relation.converse(user_message="真的啊，这也太烦了吧", reply_text="确实，这个分支写反了。", style="short")
+print(out["adopted_phrases"])  # ['真的啊', '这也太烦了吧']
+```
+
 ## 跑一遍
 
 ```bash
