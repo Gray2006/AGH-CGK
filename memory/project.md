@@ -32,3 +32,12 @@
 - 租约能力衰减（Macaroons/Biscuit 风格）：leases/attenuate.py + UpdateLeaseManager.attenuate，只缩不放。
 - Distinct-n（Li 2016）+ 签名密钥轮换（rotate_signing_key）。
 - 测试 229 项，零真实 Token；文档 docs/references.md、docs/versioning.md、docs/phase3_acceptance.md。
+
+## 2026-12-25 v0.3.1 优化与修 bug
+
+- 版本规则更新：优化/修 bug 只动 z（patch），y 保留，x 只在重大革命性突破时变。
+- 增量重放：EventStore 维护 _state，append/check_recorded_digests 不再全量 reduce。
+- RealLLM 重试参数走环境变量；propose_and_verify 恢复 llm_purpose。
+- prompt_injection.blocked 事件；EventStore.export 输出 v2 审计包并带链头锚点。
+- QQ 非文本消息拒绝（message_type）；EventStore.rotate_file 日志轮转。
+- 测试 235 项，标签 v0.3.1，CI 绿。
