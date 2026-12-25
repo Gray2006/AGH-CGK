@@ -26,10 +26,7 @@ def _new_context() -> tuple[CGKContext, LearningLoop]:
     # purpose cap; caps stay frozen at the default shares (no self top-up).
     budget = BudgetVector(compute_units=100_000, wall_ms=600_000, usd=20.0)
     ctx = CGKContext(clock=SystemClock(), budget=budget)
-    llm = RealLLM.from_env(os.environ)
-    llm.max_retries = int(os.environ.get("CGK_LLM_MAX_RETRIES", str(llm.max_retries)))
-    llm.retry_sleep_s = float(os.environ.get("CGK_LLM_RETRY_SLEEP", str(llm.retry_sleep_s)))
-    ctx.llm = llm
+    ctx.llm = RealLLM.from_env(os.environ)
     return ctx, LearningLoop(ctx)
 
 
@@ -79,6 +76,7 @@ def _relation_cycle(ctx: CGKContext, loop: LearningLoop) -> dict:
     )
     flags = relation.audit_style(rendered["response_id"], llm_res["text"])
     report = DiversityGate().check(llm_res["text"])
+    ctx.llm_purpose = "execution"
     return {
         "question_id": qid,
         "persona_version": persona["version"],

@@ -324,10 +324,21 @@ class LearningLoop:
                 if item.polluted or item.license == "unknown":
                     raise ValueError("polluted_or_unlicensed")
                 # Indirect prompt-injection screen on untrusted retrieved text.
-                if (
-                    self.ctx.injection_guard.inspect(item.content).suspicious
-                    or self.ctx.injection_guard.inspect(item.claim).suspicious
-                ):
+                decision = self.ctx.injection_guard.inspect(item.content)
+                if self.ctx.injection_guard.inspect(item.claim).suspicious:
+                    decision = self.ctx.injection_guard.inspect(item.claim)
+                if decision.suspicious:
+                    self._emit(
+                        "prompt_injection.blocked",
+                        {
+                            "evidence_id": eid,
+                            "question_id": question_id,
+                            "signals": [s.signal_id for s in decision.signals],
+                            "source_hash": self._sha({"content": item.content, "claim": item.claim}),
+                        },
+                        purpose="exploration",
+                        idempotency_key=f"prompt_injection.blocked:{eid}",
+                    )
                     raise ValueError("prompt_injection")
                 ev = self.ctx.evidence.admit(
                     evidence_id=eid,
@@ -476,13 +487,18 @@ class LearningLoop:
                 f"Question: {question_id}\nHypothesis: {statement}\nClaim: {claim}\n"
                 "Return a short structured verdict line: SUPPORTED or REFUTED, followed by one reason."
             )
-            llm_record = self.ctx.call_llm(
-                prompt,
-                max_tokens=256,
-                operation="reason_llm",
-                task_type="hypothesis_verdict",
-                idempotency_key=f"{hypothesis_id}:reason_llm",
-            )
+            previous_purpose = getattr(self.ctx, "llm_purpose", "execution")
+            self.ctx.llm_purpose = "execution"
+            try:
+                llm_record = self.ctx.call_llm(
+                    prompt,
+                    max_tokens=256,
+                    operation="reason_llm",
+                    task_type="hypothesis_verdict",
+                    idempotency_key=f"{hypothesis_id}:reason_llm",
+                )
+            finally:
+                self.ctx.llm_purpose = previous_purpose
         evidence_claims = [self.ctx.evidence.get(ref).claim_hash for ref in evidence_refs]
         verified_any = False
         try:

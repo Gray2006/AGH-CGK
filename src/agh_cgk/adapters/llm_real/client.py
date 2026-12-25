@@ -90,7 +90,15 @@ class RealLLM:
         key = env.get(config.api_key_env, "")
         if not key and config.name != "ollama":
             raise LLMError(f"missing API key env var: {config.api_key_env}")
-        return cls(config=config, api_key=key or "ollama", transport=transport)
+        max_retries = int(env.get("CGK_LLM_MAX_RETRIES", "2"))
+        retry_sleep = float(env.get("CGK_LLM_RETRY_SLEEP", "1.5"))
+        return cls(
+            config=config,
+            api_key=key or "ollama",
+            transport=transport,
+            max_retries=max_retries,
+            retry_sleep_s=retry_sleep,
+        )
 
     def complete(self, prompt: str, *, max_tokens: int = 64, system: str | None = None) -> str:
         if self.config.api == "anthropic-messages":

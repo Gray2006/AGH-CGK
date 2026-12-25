@@ -111,7 +111,15 @@ AGH-CGK/
 | 签名密钥轮换 | — | `EventStore.rotate_signing_key`，旧事件仍可验签 |
 
 版本号同步在 `pyproject.toml`、`src/agh_cgk/__init__.py`、`CHANGELOG.md`、`docs/versioning.md`，由 `tests/contract/test_version.py` 校验；
-发布标签见 `v0.1.0` / `v0.2.0` / `v0.3.0`。
+发布标签见 `v0.1.0` / `v0.2.0` / `v0.3.0` / `v0.3.1`。
+
+## v0.3.1（2026-12-25，优化与修 bug）
+
+- 事件存储增量重放，append/验证不再每次全量 reduce；
+- RealLLM 重试参数走环境变量（`CGK_LLM_MAX_RETRIES` / `CGK_LLM_RETRY_SLEEP`），purpose 在推理调用后恢复；
+- 注入拒收写入 `prompt_injection.blocked` 事件；`EventStore.export` 输出审计包 v2 并带链头锚点；
+- QQ 适配器拒绝非文本消息（`message_type`）；新增 `EventStore.rotate_file` 日志轮转；
+- 版本规则：优化/修 bug 只动 `z`，`y` 保留，`x` 仅在重大突破时变更。
 
 ## License
 

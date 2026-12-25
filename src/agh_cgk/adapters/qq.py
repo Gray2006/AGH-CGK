@@ -13,6 +13,7 @@ class QQMessage:
     sender_id: str
     text: str
     reply_to: str | None = None
+    message_type: str = "text"  # text | image | audio | file | voice
 
 
 @dataclass
@@ -25,6 +26,8 @@ class MockQQ:
 
     def receive(self, message: QQMessage) -> bool:
         if message.chat_type != "private":
+            return False
+        if message.message_type != "text":
             return False
         if not message.text.strip():
             return False

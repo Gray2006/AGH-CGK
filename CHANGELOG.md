@@ -3,6 +3,21 @@
 All notable changes are documented here. Versions follow Semantic Versioning
 (MAJOR.MINOR.PATCH) and each release has a matching git tag (`vX.Y.Z`).
 
+## 0.3.1 (2026-12-25)
+
+Optimization and bug-fix pass (per versioning policy, only the patch digit moves):
+
+- Performance: EventStore maintains incremental replay state (no full reduce on every append/bootstrap);
+  `check_recorded_digests` uses the same incremental reducer.
+- Channel robustness: `RealLLM.from_env` reads `CGK_LLM_MAX_RETRIES` / `CGK_LLM_RETRY_SLEEP`; transient TLS/network
+  retries are configurable; `propose_and_verify` restores `ctx.llm_purpose` after reasoning calls.
+- Auditability: prompt-injection rejections now emit a signed `prompt_injection.blocked` event with signal ids;
+  `EventStore.export` emits the v2 bundle (`agh-cgk-audit-bundle/2.0`) with head anchor.
+- Channels: QQ adapter rejects non-text message types (image/file/voice) with `message_type`; new
+  `EventStore.rotate_file` archives the old log and starts a new file on the same chain semantics.
+- Docs: versioning policy updated — patch `z` for optimization/bug fixes, minor `y` for compatible features,
+  major `x` only for revolutionary breakthroughs.
+- Tests: 235 green, zero real tokens.
 ## 0.3.0 (2026-12-25)
 
 Research-driven iteration (see `docs/references.md`):
