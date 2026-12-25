@@ -752,100 +752,11 @@ class LearningLoop:
         )
 
     def run_mock_learning_cycle(self) -> dict[str, Any]:
-        """Full local demo: question -> ... -> skill promotion -> rollback -> flag -> new question."""
-        self.retriever.add(
-            __import__("agh_cgk.adapters.retrieval", fromlist=["RetrievalResult"]).RetrievalResult(
-                source_uri="mock://kb/1",
-                source_type="mock-web",
-                content="The sky is blue because of Rayleigh scattering in the atmosphere.",
-                claim="The sky is blue due to Rayleigh scattering",
-            )
-        )
-        qid = self.create_question(
-            trigger="coverage_gap",
-            question="Why is the sky blue?",
-            expected_info_gain=0.8,
-            exploration_budget=BudgetVector(compute_units=100, wall_ms=10000, usd=0.2),
-        )
-        search = self.search_and_ingest(question_id=qid, query="sky blue", max_tokens=32, max_usd=0.02)
-        if not search["ok"]:
-            return {"ok": False, "stage": "search", "detail": search}
-        memory_id = self.commit_memory(
-            question_id=qid,
-            memory_id="m-001",
-            content="The sky is blue due to Rayleigh scattering.",
-            evidence_refs=search["evidence"],
-        )
-        retrieved = self.retrieve_memory(memory_id=memory_id, query="sky blue")
-        h1 = self.propose_and_verify(
-            question_id=qid,
-            statement="Rayleigh scattering makes the sky blue.",
-            evidence_refs=search["evidence"],
-            features=["rayleigh", "blue", "scattering"],
-            claim="The sky is blue due to Rayleigh scattering",
-        )
-        h2 = self.propose_and_verify(
-            question_id=qid,
-            statement="Water reflection makes the sky blue.",
-            evidence_refs=search["evidence"],
-            features=["water", "reflection", "blue"],
-            claim="Water reflection makes the sky blue",
-        )
-        arbitration = self.arbitrate(
-            question_id=qid,
-            hypotheses=[
-                {
-                    "hypothesis_id": h1["hypothesis_id"],
-                    "statement": "Rayleigh",
-                    "features": h1["features"],
-                    "score": 0.8,
-                },
-                {"hypothesis_id": h2["hypothesis_id"], "statement": "Water", "features": h2["features"], "score": 0.3},
-            ],
-        )
-        skill = self.learn_skill(
-            question_id=qid,
-            skill_id="skill:explain-sky",
-            version="1.0.0",
-            artifact=(
-                "Explain sky color via Rayleigh scattering with evidence-backed steps "
-                "and varied phrasing across answers."
-            ),
-            tier="T1",
-            approver="system:cgk-verifier",
-            diversity_required=True,
-        )
-        skill_v2 = self.learn_skill(
-            question_id=qid,
-            skill_id="skill:explain-sky",
-            version="1.1.0",
-            artifact=(
-                "Describe Rayleigh scattering: shorter wavelengths scatter more, "
-                "making the daytime sky look blue on clear days."
-            ),
-            tier="T1",
-            approver="system:cgk-verifier",
-            diversity_required=True,
-        )
-        rollback_point = skill.get("rollback_point", "none")
-        rolled_back = None
-        if skill.get("promoted") and skill_v2.get("promoted"):
-            rolled_back = self.rollback_skill("skill:explain-sky", reason="demo rollback check", to_version="1.0.0")
-        flagged = self.flag_sample(question_id=qid, reason="low confidence sample")
-        self.close_question(qid, resolution="answered", summary="Rayleigh scattering confirmed by evidence.")
-        return {
-            "ok": True,
-            "question_id": qid,
-            "search": search,
-            "memory_retrieved": retrieved,
-            "hypotheses": [h1["hypothesis_id"], h2["hypothesis_id"]],
-            "winner": arbitration["winner"],
-            "promoted": skill,
-            "rollback_point": rollback_point,
-            "rolled_back": rolled_back,
-            "new_question_id": flagged,
-            "events": len(self.ctx.store.events),
-        }
+        """Full local demo (mock retrieval): question -> ... -> skill promotion -> rollback -> flag."""
+        result = self.run_learning_cycle(use_llm=False, budget_units=100, wall_ms=10_000, usd=0.2)
+        if "skill_v1" in result:
+            result["promoted"] = result.pop("skill_v1")
+        return result
 
     def run_learning_cycle(
         self,
@@ -856,6 +767,9 @@ class LearningLoop:
         skill_id: str = "skill:explain-sky",
         base_version: str = "1.0.0",
         next_version: str = "1.1.0",
+        budget_units: float = 200.0,
+        wall_ms: int = 20_000,
+        usd: float = 0.5,
     ) -> dict[str, Any]:
         """Run one full learning cycle; optionally asks the configured LLM for a verdict.
 
@@ -877,7 +791,7 @@ class LearningLoop:
             trigger="coverage_gap",
             question=question,
             expected_info_gain=0.8,
-            exploration_budget=BudgetVector(compute_units=200, wall_ms=20000, usd=0.5),
+            exploration_budget=BudgetVector(compute_units=budget_units, wall_ms=wall_ms, usd=usd),
         )
         search = self.search_and_ingest(question_id=qid, query=query, max_tokens=16, max_usd=0.02)
         if not search["ok"]:

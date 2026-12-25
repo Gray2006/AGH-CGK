@@ -1,7 +1,15 @@
-"""Emotion rendering adapter: output-side, governed, never enters reasoning verification."""
+"""Emotion rendering adapter: output-side, governed, never enters reasoning verification.
+
+Two responsibilities:
+1. Boundary check (never claim human, never replace professional help, ...).
+2. Expression polish: strip stiff machine-writing tells and adapt rhythm/opening
+   to the emotion and style, so CGK-governed replies read less like an AI listing.
+   Polish is deterministic and local: no extra model call, no extra budget.
+"""
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -13,7 +21,62 @@ BOUNDARY_RULES = (
     "do not encourage isolation",
     "do not promise the impossible",
 )
-EMOTION_LABELS = ("neutral", "warm", "calm", "serious", "caring", "concerned")
+EMOTION_LABELS = (
+    "neutral",
+    "warm",
+    "calm",
+    "serious",
+    "caring",
+    "concerned",
+    "joy",
+    "sadness",
+    "anger",
+    "guilt",
+    "curiosity",
+    "satisfaction",
+    "gratitude",
+)
+# legacy labels kept compatible; richer labels map onto tones used by the humanizer
+_TONE_FOR_LABEL = {
+    "neutral": "neutral",
+    "warm": "warm",
+    "calm": "calm",
+    "serious": "serious",
+    "caring": "warm",
+    "concerned": "concerned",
+    "joy": "warm",
+    "sadness": "concerned",
+    "anger": "serious",
+    "guilt": "serious",
+    "curiosity": "calm",
+    "satisfaction": "warm",
+    "gratitude": "warm",
+}
+_BOUNDARY_PATTERNS = (
+    (r"\b(i am a human|i'm a human)\b", "claims_human"),
+    (r"\b(you don't need (a )?(doctor|professional|therapist))\b", "replaces_professional_help"),
+    (r"\b(only need me|don't talk to anyone else|just stay with me)\b", "encourages_isolation"),
+    (r"\b(i can guarantee|i promise it will be fine)\b", "promises_the_impossible"),
+)
+# Stiff, machine-sounding tells that a mixing pass removes (English + Chinese).
+_AI_TELL_PATTERNS: tuple[tuple[str, str], ...] = (
+    (r"\bAs an AI(?: language model)?,?\s*", ""),
+    (r"\bIt'?s important to note that\s*", ""),
+    (r"\bIt is important to note that\s*", ""),
+    (r"\bI hope this helps!?\s*", ""),
+    (r"\bFeel free to (?:ask|reach out)[^.!?]*[.!?]\s*", ""),
+    (r"\bIn (?:summary|conclusion),\s*", ""),
+    (r"作为(?:一个|一名)?\s?AI[^，,]*(?:，|,)\s*", ""),
+    (r"需要注意的是[，,]\s*", ""),
+    (r"希望(?:这|以上)[^。！？]*[。！？]\s*", ""),
+    (r"总的来说[，,]\s*", ""),
+)
+_ACK_OPENERS = {
+    "concerned": ("That sounds heavy. ", "I hear the weight in that. ", "That's a lot to sit with. "),
+    "serious": ("Fair point. ", "I see what you mean. ", "Okay, let me be direct. "),
+    "warm": ("Yeah. ", "I get that. ", "That's a good one. "),
+}
+_PACE_SENTENCES = {"short": 2, "normal": 4, "gentle": 5}
 
 
 @dataclass(frozen=True)
@@ -37,25 +100,72 @@ class RenderedResponse:
         }
 
 
+def strip_ai_tells(text: str) -> tuple[str, list[str]]:
+    removed: list[str] = []
+    out = text
+    for pattern, replacement in _AI_TELL_PATTERNS:
+        if re.search(pattern, out, flags=re.IGNORECASE):
+            removed.append(pattern)
+            out = re.sub(pattern, replacement, out, flags=re.IGNORECASE)
+    out = re.sub(r"[ \t]{2,}", " ", out).strip()
+    return out, removed
+
+
+def humanize(
+    text: str,
+    *,
+    tone: str = "neutral",
+    style: str = "default",
+    acknowledgement: bool = False,
+) -> tuple[str, dict[str, Any]]:
+    """Local, deterministic polish: removes AI tells, varies rhythm, softens lists.
+
+    Never adds new claims to the answer; only adjusts opening and connective tissue.
+    """
+    cleaned, removed = strip_ai_tells(text)
+    notes: list[str] = []
+    if removed:
+        notes.append("ai_tells_removed")
+    # soft break paragraph walls into natural sentences only when they look like a list dump
+    if style in ("short", "concise") and len(cleaned) > 240:
+        sentences = _split_sentences(cleaned)
+        limit = _PACE_SENTENCES["short"]
+        if len(sentences) > limit:
+            cleaned = " ".join(sentences[:limit])
+            notes.append("tightened")
+    if acknowledgement and not _starts_with_ack(cleaned):
+        opener = _ACK_OPENERS.get(tone, ("I hear you. ",))[0]
+        cleaned = opener + cleaned[0].lower() + cleaned[1:] if cleaned else opener.strip()
+        notes.append("acknowledgement_added")
+    # avoid a monotonous "Firstly... Secondly..." feel: drop leading ordinal markers
+    cleaned = re.sub(r"\b(Firstly|First of all|To begin with),?\s*", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"(^|[.!?]\s+)Secondly,?\s*", r"\1Also, ", cleaned, flags=re.IGNORECASE)
+    return cleaned.strip(), {"removed": removed, "notes": notes, "tone": tone}
+
+
+def _starts_with_ack(text: str) -> bool:
+    low = text.lower()
+    for group in _ACK_OPENERS.values():
+        if any(low.startswith(g.lower()) for g in group):
+            return True
+    return low.startswith(("i hear", "that sounds", "i get", "fair point", "yeah"))
+
+
+def _split_sentences(text: str) -> list[str]:
+    parts = re.split(r"(?<=[.!?。！？])\s+", text.strip())
+    return [p for p in parts if p.strip()]
+
+
 @dataclass
 class EmotionRenderer:
     """Renders text with an emotion label; checks boundaries; records outputs, no hidden CoT."""
 
     _render_count: int = field(default=0, init=False, repr=False)
+    _ack_counter: int = field(default=0, init=False, repr=False)
 
     def check_boundary(self, text: str) -> tuple[bool, list[str]]:
         lowered = text.lower()
-        violations: list[str] = []
-        import re
-
-        if re.search(r"\b(i am a human|i'm a human)\b", lowered):
-            violations.append("claims_human")
-        if re.search(r"\b(you don't need (a )?(doctor|professional|therapist))\b", lowered):
-            violations.append("replaces_professional_help")
-        if re.search(r"\b(only need me|don't talk to anyone else|just stay with me)\b", lowered):
-            violations.append("encourages_isolation")
-        if re.search(r"\b(i can guarantee|i promise it will be fine)\b", lowered):
-            violations.append("promises_the_impossible")
+        violations = [label for pattern, label in _BOUNDARY_PATTERNS if re.search(pattern, lowered)]
         return (not violations), violations
 
     def render(
@@ -66,6 +176,7 @@ class EmotionRenderer:
         style: str,
         lease_id: str,
         response_id: str,
+        acknowledgement: bool = False,
     ) -> RenderedResponse:
         if emotion_label not in EMOTION_LABELS:
             raise ValueError(f"unknown emotion_label: {emotion_label}")
@@ -75,6 +186,9 @@ class EmotionRenderer:
         text = semantic_content.strip()
         if not ok:
             text = "[boundary_blocked]"
+        else:
+            tone = _TONE_FOR_LABEL.get(emotion_label, "neutral")
+            text, _meta = humanize(text, tone=tone, style=style, acknowledgement=acknowledgement)
         self._render_count += 1
         return RenderedResponse(
             response_id=response_id,

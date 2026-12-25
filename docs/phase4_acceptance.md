@@ -1,6 +1,6 @@
 # v0.4.0 文献驱动迭代验收：逻辑思维链路、情感模拟与拟人对话
 
-> 日期：2026-12-25 · 版本：0.4.0 · 测试：247 项 · CI：零真实 Token
+> 日期：2026-12-25 · 版本：0.4.0（维护补丁 0.4.1）· 测试：254 项 · CI：零真实 Token
 
 ## 1. 文献与落地
 
@@ -45,3 +45,12 @@ python -c "from agh_cgk import __version__; print(__version__)"   # 0.4.0
 - 把 `ThoughtTree` 接入真实 LLM 分支采样（仍走预算预留与 T1/T2 门）。
 - 与真实 LLM 配对做拟人度人工评估/LLM 裁判校准（离线 CI 不依赖）。
 - 将 OCC 评价向量与 Persona 证据图打通（仅加证据边，且用户可见可删）。
+
+## v0.4.1 补丁（优化与修 bug）
+
+- 学习闭环去重：`run_mock_learning_cycle` 委托 `run_learning_cycle`，单一实现、预算参数化。
+- 零额外 Token 表达：`RelationLayer.express()` 本地完成 appraisal/plan/render，不发起 LLM 调用，仅走已有 rendering 租约。
+- 更有人味：renderer 去除 AI 写作腔（英文/中文常见套话），新增 joy/sadness/anger/guilt/curiosity/satisfaction/gratitude 标签，
+  可按 emotion 添加 acknowledgement 开场并收紧节奏；边界检查仍在 humanize 之前执行。
+- 测试：`tests/unit/test_v041_humanize.py`（8 项）；全量 254 项通过。
+- 版本规则：本次为优化/修 bug，按约定只更新 `z`（0.4.0 → 0.4.1）。

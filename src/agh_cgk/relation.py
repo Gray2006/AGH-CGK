@@ -13,8 +13,18 @@ from .adapters.agh_adapter import BudgetVector, sha256_hex
 from .memory.persona import PersonaGraph
 from .user_relation.privacy import AuditMode, PrivacyPolicy
 from .user_relation.proactive import ProactiveGovernor
-from .user_relation.renderer import EmotionRenderer
+from .user_relation.renderer import EMOTION_LABELS, EmotionRenderer
 from .user_relation.style import StyleAuditor
+
+_TONE_TO_LABEL = {
+    "warm": "warm",
+    "calm": "calm",
+    "serious": "serious",
+    "caring": "caring",
+    "cared": "caring",
+    "concerned": "concerned",
+    "neutral": "neutral",
+}
 
 
 @dataclass
@@ -194,6 +204,7 @@ class RelationLayer:
         emotion_label: str = "neutral",
         style: str = "default",
         response_id: str | None = None,
+        acknowledgement: bool = False,
     ) -> dict[str, Any]:
         rid = response_id or self._next("resp")
         reservation = self.ctx.adapter.reserve(
@@ -211,6 +222,7 @@ class RelationLayer:
             style=style,
             lease_id=reservation.public_id,
             response_id=rid,
+            acknowledgement=acknowledgement,
         )
         self.ctx.adapter.settle(
             reservation,
@@ -241,6 +253,39 @@ class RelationLayer:
             "text": rendered.text,
             "boundary_check": rendered.boundary_check,
         }
+
+    def express(
+        self,
+        *,
+        semantic_content: str,
+        appraisal: Any | None = None,
+        emotion_label: str | None = None,
+        style: str = "short",
+        response_id: str | None = None,
+        persona_signals: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """One-shot expression: optional appraisal -> plan -> render.
+
+        No extra LLM call: appraisal/plan/render are local and deterministic,
+        so using CGK for tone costs no additional tokens beyond the reply itself.
+        """
+        label = emotion_label or "neutral"
+        acknowledgement = False
+        if appraisal is not None:
+            plan = self.appraise_and_plan(intent="render", appraisal=appraisal, persona_signals=persona_signals)
+            label = plan.get("emotion", {}).get("label", label)
+            acknowledgement = bool(plan.get("emotion", {}).get("policy", {}).get("acknowledgement"))
+        rid = response_id or self._next("resp")
+        out = self.render(
+            semantic_content=semantic_content,
+            emotion_label=label if label in EMOTION_LABELS else _TONE_TO_LABEL.get(label, "neutral"),
+            style=style,
+            response_id=rid,
+            acknowledgement=acknowledgement,
+        )
+        human = self.auditor.audit(rid, out["text"])
+        out["style_flags"] = [f.flag_type for f in human]
+        return out
 
     # ------------------------------------------------------------ style audit
     def audit_style(self, response_id: str, text: str) -> list[dict[str, Any]]:

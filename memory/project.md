@@ -50,3 +50,10 @@
 - 新增事件 emotion.appraised、dialogue.planned；RelationLayer.appraise_and_plan 写入。
 - 文档 docs/references.md 增 v0.4 文献索引；docs/phase4_acceptance.md 验收；测试 247 项。
 - 边界：不审计自由文本 CoT；情感只输出表达策略不评判用户；拟人评分是 AI 输出质量离线代理。
+
+## 2026-12-25 v0.4.1 优化与去 AI 味
+
+- 学习闭环去重：run_mock_learning_cycle 委托 run_learning_cycle（budget_units/wall_ms/usd 参数化）。
+- renderer 重写：去 AI 套话（EN/ZH）、更丰富情绪标签（joy/sadness/anger/guilt/curiosity/satisfaction/gratitude）、可选 acknowledgement、节奏收紧；边界检查在 humanize 前。
+- RelationLayer.express()：本地 appraisal->plan->render，不调用 LLM，不额外耗 Token，仅 rendering 租约。
+- 测试 254 项；版本 0.4.1。

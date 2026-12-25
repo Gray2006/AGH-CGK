@@ -3,6 +3,17 @@
 All notable changes are documented here. Versions follow Semantic Versioning
 (MAJOR.MINOR.PATCH) and each release has a matching git tag (`vX.Y.Z`).
 
+## 0.4.1 (2026-12-25)
+
+Optimization / bug-fix patch (only the patch digit moves):
+
+- Lighter loop: `run_mock_learning_cycle` now delegates to `run_learning_cycle` (single implementation,
+  parameterized budget); removes ~100 duplicated lines and avoids drift between demo and real path.
+- Zero extra-token expression: `RelationLayer.express()` runs appraisal/plan/render locally (no LLM call,
+  no extra budget beyond the existing rendering lease) and emits `emotion.appraised`/`dialogue.planned`/`response.rendered`.
+- More human dialogue: renderer now strips common AI-writing tells (EN + ZH), supports richer emotion labels
+  (joy/sadness/anger/guilt/curiosity/satisfaction/gratitude), optional acknowledgement openers and pace tightening.
+- Tests: 254 green, zero real tokens.
 ## 0.4.0 (2026-12-25)
 
 Literature-driven iteration on reasoning chains, emotion simulation and human-like dialogue

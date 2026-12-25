@@ -11,7 +11,7 @@ from .emotion import (
 )
 from .privacy import AuditMode, PrivacyPolicy
 from .proactive import ProactiveDecision, ProactiveGovernor
-from .renderer import EmotionRenderer, RenderedResponse
+from .renderer import EmotionRenderer, RenderedResponse, humanize, strip_ai_tells
 from .style import HumanLikenessScore, HumanLikenessScorer, StyleAuditor, StyleFlag
 
 __all__ = [
@@ -32,4 +32,6 @@ __all__ = [
     "StyleFlag",
     "emotion_from_appraisal",
     "expression_policy_for",
+    "humanize",
+    "strip_ai_tells",
 ]

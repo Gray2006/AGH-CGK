@@ -111,7 +111,14 @@ AGH-CGK/
 | 签名密钥轮换 | — | `EventStore.rotate_signing_key`，旧事件仍可验签 |
 
 版本号同步在 `pyproject.toml`、`src/agh_cgk/__init__.py`、`CHANGELOG.md`、`docs/versioning.md`，由 `tests/contract/test_version.py` 校验；
-发布标签见 `v0.1.0` / `v0.2.0` / `v0.3.0` / `v0.3.1` / `v0.4.0`。
+发布标签见 `v0.1.0` / `v0.2.0` / `v0.3.0` / `v0.3.1` / `v0.4.0` / `v0.4.1`。
+
+## v0.4.1（2026-12-25，优化与去 AI 味）
+
+- 学习闭环单一实现，去掉重复代码；
+- `RelationLayer.express()` 本地表达链路，不额外调用 LLM、不额外消耗 Token；
+- renderer 去 AI 写作腔（中英文常见套话）、新增更丰富情绪标签与可选共情开场；
+- 版本规则：优化/修 bug 只更新 `z`。
 
 ## v0.4.0（2026-12-25，逻辑思维链路、情感模拟与拟人对话）
 
