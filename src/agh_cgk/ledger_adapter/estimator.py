@@ -38,6 +38,7 @@ class Estimate:
     ci_high: int  # upper bound of total-token confidence interval
     samples: int  # history sample count in this bucket
     cold_start: bool
+    method: str = "history"  # history | cold_start | conformal(alpha=...)
 
     @property
     def total_tokens(self) -> int:
@@ -62,6 +63,7 @@ class Estimate:
             "ci_high": self.ci_high,
             "samples": self.samples,
             "cold_start": self.cold_start,
+            "method": self.method,
         }
 
 
@@ -225,6 +227,81 @@ class BudgetEstimator:
 
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         Path(path).write_text(json.dumps(self.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # ------------------------------------------------------------ conformal
+    # Split-conformal-style predictive interval (Angelopoulos & Bates 2023,
+    # arXiv:2107.07511). With n observations and target mistreatment alpha, the
+    # finite-sample quantile level is ceil((n+1)(1-alpha))/n. The interval is
+    # symmetric around the observed median of total tokens.
+    def conformal_interval(
+        self,
+        *,
+        purpose: str,
+        model: str = "",
+        task_type: str = "default",
+        alpha: float = 0.1,
+        min_samples: int = 3,
+    ) -> dict[str, Any] | None:
+        if not 0.0 < alpha < 1.0:
+            raise ValueError("alpha must be within (0, 1)")
+        key = (purpose, model, task_type)
+        ins = self._in.get(key, [])
+        outs = self._out.get(key, [])
+        n = len(ins)
+        if n < min_samples:
+            return None
+        totals = [a + b for a, b in zip(ins, outs, strict=True)]
+        point = _percentile(totals, 0.5)
+        scores = sorted(abs(y - point) for y in totals)
+        import math as _math
+
+        level = _math.ceil((n + 1) * (1.0 - alpha)) / n
+        level = min(1.0, level)
+        q_hat = _percentile(scores, level)
+        lower = max(0, point - q_hat)
+        upper = point + q_hat
+        return {
+            "point": point,
+            "q_hat": q_hat,
+            "lower": lower,
+            "upper": upper,
+            "alpha": alpha,
+            "level": level,
+            "samples": n,
+        }
+
+    def conformal_estimate(
+        self,
+        *,
+        purpose: str,
+        model: str = "",
+        task_type: str = "default",
+        alpha: float = 0.1,
+    ) -> Estimate:
+        """Conformal upper bound as the reservation; falls back to `estimate` if cold."""
+        interval = self.conformal_interval(purpose=purpose, model=model, task_type=task_type, alpha=alpha)
+        if interval is None:
+            return self.estimate(purpose=purpose, model=model, task_type=task_type)
+        key = (purpose, model, task_type)
+        ins = self._in[key]
+        outs = self._out[key]
+        total_in = max(1, sum(ins))
+        total_out = max(1, sum(outs))
+        upper = max(1, int(interval["upper"]))
+        tokens_in = max(1, round(upper * total_in / (total_in + total_out)))
+        tokens_out = max(1, upper - tokens_in)
+        return Estimate(
+            purpose=purpose,
+            model=model,
+            task_type=task_type,
+            tokens_in=tokens_in,
+            tokens_out=tokens_out,
+            ci_low=int(interval["lower"]),
+            ci_high=upper,
+            samples=int(interval["samples"]),
+            cold_start=False,
+            method=f"conformal(alpha={alpha})",
+        )
 
     @classmethod
     def load(cls, path: str) -> BudgetEstimator:

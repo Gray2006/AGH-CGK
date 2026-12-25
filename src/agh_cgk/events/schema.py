@@ -118,6 +118,8 @@ EVENT_REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
     "tool.called": ("tool_name", "args_hash", "result_hash", "lease_id", "latency_ms", "ok", "framework"),
     "tool.denied": ("tool_name", "reason", "lease_id", "framework"),
     "framework.invoked": ("framework", "entrypoint", "tool_name", "idempotency_key"),
+    "prompt_injection.blocked": ("evidence_id", "question_id", "signals", "source_hash"),
+    "lease.attenuated": ("parent_digest", "child_digest", "scopes", "depth", "candidate_refs", "required_checks"),
 }
 
 KNOWN_EVENT_TYPES = frozenset(EVENT_REQUIRED_FIELDS)

@@ -22,3 +22,13 @@
 - 蒸馏 mock 实验：学生 36 vs 教师 59 tokens → -38.98%，多样性通过。
 - 测试 182 项，ruff 全绿，CI 绿（3.12/3.13 + Windows）。
 - 预算校准：冷启动值已按真实样本重标定（execution 180 tokens），3 次真实运行 median_abs_deviation 0.20/0.26/0.02，全部 <30%；estimate 可 save/load 持久化。真实中转不返回计费 cost_usd=0。
+
+## 2026-12-25 v0.3.0 论文/项目驱动迭代
+
+- 版本统一 0.3.0（pyproject / __init__ / CHANGELOG / docs/versioning.md），新增 tests/contract/test_version.py 校验；标签 v0.1.0 / v0.2.0 / v0.3.0。
+- conformal 预算区间（Angelopoulos & Bates 2023）：BudgetEstimator.conformal_interval / conformal_estimate。
+- RFC 6962 透明日志（域分离哈希、audit path、consistency proof、STH）：federation/rfc6962.py，size 1..16 全组合测试。
+- 间接 prompt injection 防护（OWASP LLM01、Greshake 2023、Instruction Hierarchy、CaMeL）：retrieval/injection.py + loop 准入拒收。
+- 租约能力衰减（Macaroons/Biscuit 风格）：leases/attenuate.py + UpdateLeaseManager.attenuate，只缩不放。
+- Distinct-n（Li 2016）+ 签名密钥轮换（rotate_signing_key）。
+- 测试 229 项，零真实 Token；文档 docs/references.md、docs/versioning.md、docs/phase3_acceptance.md。

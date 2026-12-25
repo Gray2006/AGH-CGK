@@ -17,6 +17,7 @@ class DiversityReport:
     discourse_move_diversity: float
     passed: bool
     reasons: tuple[str, ...]
+    distinct_n: float = 0.0
 
     def to_dict(self) -> dict[str, float]:
         return {
@@ -25,6 +26,7 @@ class DiversityReport:
             "vocabulary": round(self.vocabulary, 6),
             "repetition": round(self.repetition, 6),
             "discourse_move_diversity": round(self.discourse_move_diversity, 6),
+            "distinct_n": round(self.distinct_n, 6),
         }
 
 
@@ -42,6 +44,8 @@ class DiversityGate:
     min_vocabulary: float = 0.3
     max_repetition: float = 0.35
     min_discourse_move_diversity: float = 0.0
+    min_distinct_n: float = 0.0
+    distinct_n_order: int = 3
     _cache: dict[str, DiversityReport] = field(default_factory=dict, init=False, repr=False)
     _cache_hits: int = field(default=0, init=False, repr=False)
     _cache_misses: int = field(default=0, init=False, repr=False)
@@ -74,7 +78,7 @@ class DiversityGate:
         tokens = self._tokens(candidate)
         reasons: list[str] = []
         if len(tokens) < 3:
-            return DiversityReport(0.0, 0.0, 0.0, 1.0, 0.0, False, ("too_short",))
+            return DiversityReport(0.0, 0.0, 0.0, 1.0, 0.0, False, ("too_short",), 0.0)
         counts = Counter(tokens)
         total = len(tokens)
         entropy = -sum((c / total) * math.log2(c / total) for c in counts.values())
@@ -97,6 +101,11 @@ class DiversityGate:
         if any(ch in candidate for ch in ".!?。！？"):
             markers["punct"] += 1
         move_diversity = sum(1 for v in markers.values() if v > 0) / len(markers)
+        n_order = max(1, int(self.distinct_n_order))
+        ngrams = (
+            list(zip(*(tokens[shift:] for shift in range(n_order)), strict=False)) if len(tokens) >= n_order else []
+        )
+        distinct_n = len(set(ngrams)) / len(ngrams) if ngrams else 0.0
         if entropy_rate < self.min_entropy_rate:
             reasons.append("low_entropy_rate")
         if unique_trigrams < self.min_unique_trigrams:
@@ -107,6 +116,8 @@ class DiversityGate:
             reasons.append("high_repetition")
         if move_diversity < self.min_discourse_move_diversity:
             reasons.append("low_discourse_move_diversity")
+        if distinct_n < self.min_distinct_n:
+            reasons.append("low_distinct_n")
         return DiversityReport(
             entropy_rate=entropy_rate,
             unique_trigrams=unique_trigrams,
@@ -115,4 +126,5 @@ class DiversityGate:
             discourse_move_diversity=move_diversity,
             passed=not reasons,
             reasons=tuple(reasons),
+            distinct_n=distinct_n,
         )

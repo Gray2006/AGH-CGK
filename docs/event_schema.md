@@ -61,6 +61,8 @@
 | `tool.called` | 工具声明的 purpose | `tool_name`, `args_hash`, `result_hash`, `lease_id`, `latency_ms`, `ok`, `framework` |
 | `tool.denied` | 工具声明的 purpose | `tool_name`, `reason`, `lease_id`, `framework` |
 | `framework.invoked` | execution | `framework`, `entrypoint`, `tool_name`, `idempotency_key` |
+| `prompt_injection.blocked` | execution | `evidence_id`, `question_id`, `signals`, `source_hash` |
+| `lease.attenuated` | update | `parent_digest`, `child_digest`, `scopes`, `depth`, `candidate_refs`, `required_checks` |
 
 另外实现了 `distill` 相关计划对象（`TeacherPoolCompiler`），提升学生适配器复用 `skill.candidate/verified/promoted`
 （scope=`adapter`，`source_question_id="distillation"`）。

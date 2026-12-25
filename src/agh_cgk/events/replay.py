@@ -42,6 +42,8 @@ def _initial_state() -> dict[str, Any]:
         "tool_calls": [],
         "tool_denials": [],
         "frameworks": [],
+        "injection_blocks": [],
+        "lease_attenuations": [],
         "crisis": [],
         "violations": [],
         "dependency_risks": [],
@@ -247,6 +249,23 @@ def apply_event(state: dict[str, Any], event: CognitiveEvent) -> dict[str, Any]:
     elif etype == "framework.invoked":
         state["frameworks"].append(
             {"framework": payload["framework"], "entrypoint": payload["entrypoint"], "tool_name": payload["tool_name"]}
+        )
+    elif etype == "prompt_injection.blocked":
+        state["injection_blocks"].append(
+            {
+                "evidence_id": payload["evidence_id"],
+                "question_id": payload["question_id"],
+                "signals": list(payload["signals"]),
+            }
+        )
+    elif etype == "lease.attenuated":
+        state["lease_attenuations"].append(
+            {
+                "parent_digest": payload["parent_digest"],
+                "child_digest": payload["child_digest"],
+                "scopes": list(payload["scopes"]),
+                "depth": payload["depth"],
+            }
         )
     elif etype == "budget.exceeded":
         state["budget_exceeded"].append(

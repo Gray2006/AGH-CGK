@@ -11,6 +11,8 @@ AGH-CGK 是构建在 [Gray2006/AGH](https://github.com/Gray2006/AGH) 治理契�
 - 消费方契约说明：[GOVERNANCE_CONTRACT_CONSUMER.md](GOVERNANCE_CONTRACT_CONSUMER.md)
 - 使用说明：[docs/usage.md](docs/usage.md)
 - 验收报告：[docs/acceptance.md](docs/acceptance.md)
+- 参考文献：[docs/references.md](docs/references.md)
+- 版本说明：[docs/versioning.md](docs/versioning.md)
 
 **定位明确**：AGH-CGK 不是训练框架、不是推理引擎替代品、不是 AGH 的 fork 衍生版；
 QQ 只是渠道，不决定自主性；自主性来自问题账本、检索治理、推理程序、技能图谱和 UpdateLease。
@@ -96,6 +98,20 @@ AGH-CGK/
 真实 LLM 默认关闭：CI 与本地测试使用 mock，不产生 token；真实运行命令与边界见 [docs/phase2_acceptance.md](docs/phase2_acceptance.md) 和 [docs/usage.md](docs/usage.md)。
 
 `docs/reports/` 保留真实实跑报告、吞吐基准、蒸馏实验输出。
+
+## v0.3.0（2026-12-25，论文/项目驱动迭代）
+
+| 改进 | 依据 | 落地 |
+|---|---|---|
+| Conformal 预算区间 | Angelopoulos & Bates 2023 (arXiv:2107.07511) | `BudgetEstimator.conformal_interval / conformal_estimate` |
+| RFC 6962 透明日志 | RFC 6962 | `federation/rfc6962.py`：包含证明 + 一致性证明 + 签名树头 |
+| 间接 prompt injection 防护 | OWASP LLM01:2025; Greshake 2023; Instruction Hierarchy 2024; CaMeL | `retrieval/injection.py`，检索准入拒绝 + 未信任数据包装 |
+| 租约能力衰减 | Macaroons (NDSS 2014); Biscuit | `leases/attenuate.py`，`UpdateLeaseManager.attenuate` 只减不增 |
+| Distinct-n 多样性 | Li et al. 2016 (arXiv:1510.03055) | `DiversityGate` 新增 `distinct_n` 指标与阈值 |
+| 签名密钥轮换 | — | `EventStore.rotate_signing_key`，旧事件仍可验签 |
+
+版本号同步在 `pyproject.toml`、`src/agh_cgk/__init__.py`、`CHANGELOG.md`、`docs/versioning.md`，由 `tests/contract/test_version.py` 校验；
+发布标签见 `v0.1.0` / `v0.2.0` / `v0.3.0`。
 
 ## License
 

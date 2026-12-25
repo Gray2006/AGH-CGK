@@ -90,6 +90,16 @@ class EventStore:
     def degraded(self) -> tuple[dict[str, Any], ...]:
         return tuple(self._degraded)
 
+    def rotate_signing_key(self, kid: str) -> None:
+        """Switch to a new kid for future events.
+
+        Old events stay verifiable as long as the old key remains in the ring;
+        the ring itself is never mutated here.
+        """
+        if not self.ring.has_key(kid):
+            raise SignatureError(f"unknown key: {kid}")
+        self.kid = kid
+
     def head(self) -> str:
         return self._log.head()
 

@@ -177,6 +177,72 @@ class UpdateLeaseManager:
         lease.status = "granted" if approved else "rejected"
         return lease
 
+    def attenuate(
+        self,
+        lease_id: str,
+        *,
+        child_lease_id: str,
+        agent_id: str | None = None,
+        scope: str | None = None,
+        candidate_ref: str | None = None,
+        max_artifacts: int | None = None,
+        max_diff_lines: int | None = None,
+        ttl_ms: int | None = None,
+    ) -> UpdateLease:
+        """Create a strictly narrower lease (Biscuit/macaroon-style attenuation).
+
+        Only reduces limits/expiry; never widens scope, candidate ref, or tier.
+        """
+        from .attenuate import AttenuationDenied, root_capability
+        from .attenuate import attenuate as _attenuate
+
+        parent = self.get(lease_id)
+        if parent.status != "granted":
+            raise AttenuationDenied(f"cannot attenuate lease in status {parent.status}", "not_granted")
+        if scope is not None and scope != parent.scope:
+            raise AttenuationDenied(f"scope {scope} not within parent {parent.scope}", "scope_not_allowed")
+        if candidate_ref is not None and candidate_ref != parent.candidate_ref:
+            raise AttenuationDenied("candidate_ref may not change on attenuation", "candidate_mismatch")
+        if agent_id is not None and agent_id != parent.agent_id:
+            raise AttenuationDenied("agent_id may not change on attenuation", "wrong_agent")
+        expires_at = parent.expires_at_ms
+        if ttl_ms is not None:
+            expires_at = min(parent.expires_at_ms, self.clock.now_ms() + int(ttl_ms))
+        root = root_capability(
+            scopes=(parent.scope,),
+            max_artifacts=parent.max_change.get("max_artifacts", 0),
+            max_diff_lines=parent.max_change.get("max_diff_lines", 0),
+            expires_at_ms=parent.expires_at_ms,
+            candidate_refs=(parent.candidate_ref,),
+            tier=parent.tier,
+        )
+        cap = _attenuate(
+            root,
+            max_artifacts=max_artifacts,
+            max_diff_lines=max_diff_lines,
+            expires_at_ms=expires_at,
+        )
+        if child_lease_id in self._leases:
+            raise AttenuationDenied(f"lease id already exists: {child_lease_id}", "duplicate_lease")
+        child = UpdateLease(
+            lease_id=child_lease_id,
+            agent_id=parent.agent_id,
+            scope=parent.scope,
+            candidate_ref=parent.candidate_ref,
+            max_change={"max_artifacts": cap.max_artifacts, "max_diff_lines": cap.max_diff_lines},
+            rollback_point=parent.rollback_point,
+            approver=parent.approver,
+            approved=True,
+            tier=cap.tier,
+            ttl_ms=max(0, cap.expires_at_ms - parent.issued_at_ms),
+            issued_at_ms=parent.issued_at_ms,
+            expires_at_ms=cap.expires_at_ms,
+            proof_hash=parent.proof_hash,
+            status="granted",
+        )
+        self._leases[child_lease_id] = child
+        return child
+
     def get(self, lease_id: str) -> UpdateLease:
         lease = self._leases.get(lease_id)
         if lease is None:

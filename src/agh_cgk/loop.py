@@ -59,6 +59,7 @@ class CGKContext:
     privacy: PrivacyPolicy = field(default_factory=lambda: PrivacyPolicy(AuditMode.BALANCED))
     policy: dict[str, Any] = field(default_factory=dict)
     estimator: Any = None
+    injection_guard: Any = None
     llm: Any = None
     llm_purpose: str = "execution"
 
@@ -83,6 +84,10 @@ class CGKContext:
             from .ledger_adapter.estimator import BudgetEstimator
 
             self.estimator = BudgetEstimator()
+        if self.injection_guard is None:
+            from .retrieval.injection import InjectionGuard
+
+            self.injection_guard = InjectionGuard()
 
     def call_llm(
         self,
@@ -318,6 +323,12 @@ class LearningLoop:
                 seen_content.add(content_key)
                 if item.polluted or item.license == "unknown":
                     raise ValueError("polluted_or_unlicensed")
+                # Indirect prompt-injection screen on untrusted retrieved text.
+                if (
+                    self.ctx.injection_guard.inspect(item.content).suspicious
+                    or self.ctx.injection_guard.inspect(item.claim).suspicious
+                ):
+                    raise ValueError("prompt_injection")
                 ev = self.ctx.evidence.admit(
                     evidence_id=eid,
                     question_id=question_id,
