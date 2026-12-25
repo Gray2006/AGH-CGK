@@ -1,8 +1,6 @@
-"""Real application examples: dialogue + emotion/expression applied through CGK.
+"""中文对话场景示例：通过 CGK 走完 情绪评价 → 对话计划 → 渲染 → 风格审计。
 
-These are offline, deterministic runs (no model, no token spend). Each scene shows
-what the code actually returns: semantic content in -> humanized text, emotion label,
-expression policy and whether the boundary check passed.
+全部离线确定性运行，不调用模型、不消耗 Token。输出为代码真实返回的中文文本。
 """
 
 from __future__ import annotations
@@ -20,30 +18,28 @@ SCENES = [
         "label": "用户说：又挂了，改了三遍都没好",
         "appraisal": Appraisal(goal_congruence=0.15, agency="circumstance", controllability=0.2, certainty=0.8),
         "style": "short",
-        "semantic_content": (
-            "The build fails at test_parse_empty_input because the function returns None on an empty list."
-        ),
+        "semantic_content": "构建在 test_parse_empty_input 失败，因为空列表时函数返回了 None。",
     },
     {
         "id": "s2_good_news",
         "label": "用户说：终于过了，全绿！",
         "appraisal": Appraisal(goal_congruence=0.9, agency="other", certainty=0.9),
         "style": "short",
-        "semantic_content": "All 254 tests pass. The fix also removed 120 lines of duplicated loop code.",
+        "semantic_content": "254 项测试全部通过，顺手还删掉了 120 行重复的循环代码。",
     },
     {
         "id": "s3_wrong_me",
         "label": "用户指出：你刚才判断错了",
         "appraisal": Appraisal(goal_congruence=0.2, agency="self", certainty=0.8),
         "style": "normal",
-        "semantic_content": "I read the branch wrong. The failing check was in replay, not in budget.",
+        "semantic_content": "我刚才看错了分支，真正报错的是重放检查，不是预算。",
     },
     {
         "id": "s4_uncertain",
         "label": "用户问：这个方案靠谱吗？",
         "appraisal": Appraisal(goal_congruence=0.5, certainty=0.2, controllability=0.6),
         "style": "normal",
-        "semantic_content": "I am not certain yet. I can verify it against the test suite before you decide.",
+        "semantic_content": "我现在还不能确定，可以先跑一遍测试再让你决定。",
     },
     {
         "id": "s5_cjk_concern",
@@ -57,9 +53,7 @@ SCENES = [
         "label": "直接输入一段 AI 腔回复",
         "appraisal": None,
         "style": "short",
-        "semantic_content": (
-            "As an AI language model, it is important to note that the answer is 42. I hope this helps!"
-        ),
+        "semantic_content": "作为一个 AI 助手，需要注意的是，答案是 42。希望这能帮到你！",
     },
 ]
 
@@ -67,7 +61,6 @@ SCENES = [
 def main() -> int:
     ctx = CGKContext(clock=FakeClock())
     relation = RelationLayer(ctx)
-    out: list[dict[str, object]] = []
     for scene in SCENES:
         result = relation.respond(
             semantic_content=scene["semantic_content"],
@@ -86,7 +79,6 @@ def main() -> int:
             "boundary_ok": result["boundary_check"],
             "style_flags": result.get("style_flags", []),
         }
-        out.append(record)
         print(json.dumps(record, ensure_ascii=False))
     print(json.dumps({"events": len(ctx.store.events), "verify": ctx.store.verify()}, ensure_ascii=False))
     return 0 if ctx.store.verify() else 1
