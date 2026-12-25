@@ -14,6 +14,7 @@ Optimization / bug-fix patch:
 - New `examples/relation_scenarios.py` with six offline dialogue/emotion scenarios (debug failure, good news,
   own mistake, uncertainty, layoff, AI-tell cleanup) and a runner test.
 - Tests: 261 green, zero real tokens.
+
 ## 0.4.1 (2026-12-25)
 
 Optimization / bug-fix patch (only the patch digit moves):
@@ -25,6 +26,7 @@ Optimization / bug-fix patch (only the patch digit moves):
 - More human dialogue: renderer now strips common AI-writing tells (EN + ZH), supports richer emotion labels
   (joy/sadness/anger/guilt/curiosity/satisfaction/gratitude), optional acknowledgement openers and pace tightening.
 - Tests: 254 green, zero real tokens.
+
 ## 0.4.0 (2026-12-25)
 
 Literature-driven iteration on reasoning chains, emotion simulation and human-like dialogue
@@ -40,6 +42,7 @@ Literature-driven iteration on reasoning chains, emotion simulation and human-li
   (distinct-n, length fit, personalization, engagement, sycophancy/performative penalty).
 - New events: `emotion.appraised`, `dialogue.planned`; `RelationLayer.appraise_and_plan` emits both.
 - Tests: 247 green, zero real tokens.
+
 ## 0.3.1 (2026-12-25)
 
 Optimization and bug-fix pass (per versioning policy, only the patch digit moves):
@@ -55,6 +58,7 @@ Optimization and bug-fix pass (per versioning policy, only the patch digit moves
 - Docs: versioning policy updated — patch `z` for optimization/bug fixes, minor `y` for compatible features,
   major `x` only for revolutionary breakthroughs.
 - Tests: 235 green, zero real tokens.
+
 ## 0.3.0 (2026-12-25)
 
 Research-driven iteration (see `docs/references.md`):
