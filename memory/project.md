@@ -41,3 +41,12 @@
 - prompt_injection.blocked 事件；EventStore.export 输出 v2 审计包并带链头锚点。
 - QQ 非文本消息拒绝（message_type）；EventStore.rotate_file 日志轮转。
 - 测试 235 项，标签 v0.3.1，CI 绿。
+
+## 2026-12-25 v0.4.0 文献驱动：逻辑思维链路、情感模拟与拟人对话
+
+- reasoning/chain.py：ThoughtTree（分支/评分/剪枝/最优路径，checkpoint 哈希）、StepVerifier、self_consistency、apply_rules（前向推理 trace）、LeastToMost、react_trace。
+- user_relation/emotion.py：Appraisal（OCC/Scherer 维度）→ 情绪标签 + ExpressionPolicy；EmpathyPlanner（ESConv 策略）；DialoguePlanner（结构化对话动作）。
+- user_relation/style.py：HumanLikenessScorer（distinct-n/长度/个性化/参与度/反谄媚惩罚，离线代理）。
+- 新增事件 emotion.appraised、dialogue.planned；RelationLayer.appraise_and_plan 写入。
+- 文档 docs/references.md 增 v0.4 文献索引；docs/phase4_acceptance.md 验收；测试 247 项。
+- 边界：不审计自由文本 CoT；情感只输出表达策略不评判用户；拟人评分是 AI 输出质量离线代理。

@@ -111,7 +111,21 @@ AGH-CGK/
 | 签名密钥轮换 | — | `EventStore.rotate_signing_key`，旧事件仍可验签 |
 
 版本号同步在 `pyproject.toml`、`src/agh_cgk/__init__.py`、`CHANGELOG.md`、`docs/versioning.md`，由 `tests/contract/test_version.py` 校验；
-发布标签见 `v0.1.0` / `v0.2.0` / `v0.3.0` / `v0.3.1`。
+发布标签见 `v0.1.0` / `v0.2.0` / `v0.3.0` / `v0.3.1` / `v0.4.0`。
+
+## v0.4.0（2026-12-25，逻辑思维链路、情感模拟与拟人对话）
+
+文献与落地（详见 [docs/references.md](docs/references.md)）：
+
+| 方向 | 文献依据 | 落地 |
+|---|---|---|
+| 显式逻辑推理链 | CoT (Wei 2022)、Self-Consistency (Wang 2022)、Tree/Graph of Thoughts (Yao 2023; Besta 2023)、ReAct (Yao 2022)、Least-to-Most (Zhou 2022)、Step-by-Step Verification (Lightman 2023) | `reasoning/chain.py`：`ThoughtTree`、`StepVerifier`、`self_consistency`、`apply_rules`、`LeastToMost`、`react_trace` |
+| 情感模拟与共情 | OCC 模型、Scherer CPM、ESConv (Liu 2021)、Empathetic Conversation (Rashkin 2019) | `user_relation/emotion.py`：`Appraisal` → 情绪标签 + `ExpressionPolicy`、`EmpathyPlanner`、`DialoguePlanner` |
+| 拟人对话与表达质量 | PersonaChat (Zhang 2018)、BlenderBot (Roller 2020)、LaMDA (Thoppilan 2022)、Distinct-n (Li 2016)、Sycophancy (Sharma 2023) | `user_relation/style.py`：`HumanLikenessScorer`（distinct-n/长度/个性化/参与度/反谄媚惩罚） |
+| 治理事件 | — | 新增 `emotion.appraised`、`dialogue.planned`；`RelationLayer.appraise_and_plan` 同时写事件 |
+
+边界：推理只记录结构化节点/投票/哈希（不审计自由文本 CoT）；情感只输出表达策略，不评分用户情感；
+拟人评分是 AI 输出质量的离线代理。
 
 ## v0.3.1（2026-12-25，优化与修 bug）
 

@@ -119,6 +119,8 @@ EVENT_REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
     "tool.denied": ("tool_name", "reason", "lease_id", "framework"),
     "framework.invoked": ("framework", "entrypoint", "tool_name", "idempotency_key"),
     "prompt_injection.blocked": ("evidence_id", "question_id", "signals", "source_hash"),
+    "dialogue.planned": ("plan_id", "intent", "moves", "emotion_label", "strategy", "max_sentences"),
+    "emotion.appraised": ("appraisal_hash", "emotion_label", "intensity", "policy"),
     "lease.attenuated": ("parent_digest", "child_digest", "scopes", "depth", "candidate_refs", "required_checks"),
 }
 

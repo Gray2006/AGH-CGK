@@ -81,3 +81,95 @@ class StyleAuditor:
         if score >= self.performative_threshold:
             flags.append(StyleFlag("performative_depth", response_id, tuple(hits), score))
         return flags
+
+
+@dataclass(frozen=True)
+class HumanLikenessScore:
+    """Offline proxy for human-like conversation quality (no LLM judge, no user scoring).
+
+    Dimensions follow dialogue-quality literature: distinctness/repetition (Li et al. 2016),
+    length appropriateness (BlenderBot, Roller et al. 2020), personalization usage
+    (PersonaChat, Zhang et al. 2018), and sycophancy/performative penalty
+    (Sharma et al. 2023). These are audit signals for the AI's output, never user scores.
+    """
+
+    distinct_n: float
+    length_score: float
+    personalization: float
+    engagement: float
+    penalty: float
+    total: float
+    notes: tuple[str, ...] = ()
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "distinct_n": round(self.distinct_n, 4),
+            "length_score": round(self.length_score, 4),
+            "personalization": round(self.personalization, 4),
+            "engagement": round(self.engagement, 4),
+            "penalty": round(self.penalty, 4),
+            "total": round(self.total, 4),
+            "notes": list(self.notes),
+        }
+
+
+@dataclass
+class HumanLikenessScorer:
+    """Rule-based human-likeness proxy for generated replies."""
+
+    ideal_min_words: int = 12
+    ideal_max_words: int = 90
+    persona_attributes: tuple[str, ...] = ()
+
+    def score(self, text: str, *, persona_signals: list[dict[str, Any]] | None = None) -> HumanLikenessScore:
+        from ..skills.diversity import DiversityGate
+
+        tokens = DiversityGate._tokens(text)
+        notes: list[str] = []
+        word_count = len(tokens)
+        if word_count == 0:
+            return HumanLikenessScore(0.0, 0.0, 0.0, 0.0, 1.0, 0.0, ("empty",))
+        # distinct-n (order 3)
+        trigrams = list(zip(tokens, tokens[1:], tokens[2:], strict=False)) if len(tokens) >= 3 else []
+        distinct_n = len(set(trigrams)) / len(trigrams) if trigrams else 0.0
+        # length fit: bell-shaped around [ideal_min_words, ideal_max_words]
+        if self.ideal_min_words <= word_count <= self.ideal_max_words:
+            length_score = 1.0
+        elif word_count < self.ideal_min_words:
+            length_score = max(0.0, word_count / self.ideal_min_words)
+            notes.append("too_short")
+        else:
+            length_score = max(0.0, 1.0 - (word_count - self.ideal_max_words) / 200.0)
+            notes.append("too_long")
+        # personalization: how many known persona attributes are referenced
+        attrs = set(self.persona_attributes)
+        for sig in persona_signals or []:
+            attr = sig.get("attribute") if isinstance(sig, dict) else None
+            if attr:
+                attrs.add(str(attr))
+        lowered = text.lower()
+        if attrs:
+            used = sum(1 for attr in attrs if attr.lower().replace("_", " ") in lowered)
+            personalization = used / len(attrs)
+        else:
+            personalization = 0.5  # unknown persona: neutral
+        # engagement: question or concrete follow-up signals
+        engagement = 1.0 if ("?" in text or "？" in text or any(k in lowered for k in ("what", "how", "why"))) else 0.5
+        # penalty: sycophancy + performative patterns (reuse the auditor patterns)
+        penalty = 0.0
+        for patterns in (SYCOPHANCY_PATTERNS, PERFORMATIVE_PATTERNS):
+            if any(re.search(p, text, flags=re.IGNORECASE) for p in patterns):
+                penalty += 0.5
+        penalty = min(1.0, penalty)
+        total = max(
+            0.0,
+            0.30 * distinct_n
+            + 0.20 * length_score
+            + 0.20 * personalization
+            + 0.15 * engagement
+            + 0.15
+            - 0.40 * penalty,
+        )
+        if penalty > 0:
+            notes.append("style_penalty")
+        return HumanLikenessScore(distinct_n, length_score, personalization, engagement, penalty, total, tuple(notes))

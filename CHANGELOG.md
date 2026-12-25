@@ -3,6 +3,21 @@
 All notable changes are documented here. Versions follow Semantic Versioning
 (MAJOR.MINOR.PATCH) and each release has a matching git tag (`vX.Y.Z`).
 
+## 0.4.0 (2026-12-25)
+
+Literature-driven iteration on reasoning chains, emotion simulation and human-like dialogue
+(see `docs/references.md`):
+
+- Logic chains (`reasoning/chain.py`): `ThoughtTree` (branch/score/prune/best path, checkpointed nodes),
+  `StepVerifier` (step-level verification), `self_consistency` (majority vote), `apply_rules` (symbolic
+  forward chaining with derivation trace), `LeastToMost`, `react_trace`.
+- Emotion simulation (`user_relation/emotion.py`): OCC/Scherer appraisal vector -> emotion label +
+  `ExpressionPolicy` (tone/pace/acknowledgement/avoid), `EmpathyPlanner` (ESConv-style strategies),
+  `DialoguePlanner` (structured dialogue moves).
+- Human-like dialogue (`user_relation/style.py`): `HumanLikenessScorer` offline proxy
+  (distinct-n, length fit, personalization, engagement, sycophancy/performative penalty).
+- New events: `emotion.appraised`, `dialogue.planned`; `RelationLayer.appraise_and_plan` emits both.
+- Tests: 247 green, zero real tokens.
 ## 0.3.1 (2026-12-25)
 
 Optimization and bug-fix pass (per versioning policy, only the patch digit moves):

@@ -272,6 +272,49 @@ class RelationLayer:
             purpose="proactive",
         )
 
+    def appraise_and_plan(
+        self,
+        *,
+        intent: str,
+        appraisal: Any,
+        persona_signals: list[dict[str, Any]] | None = None,
+        max_sentences: int = 4,
+    ) -> dict[str, Any]:
+        from .user_relation.emotion import DialoguePlanner, EmotionAppraiser
+
+        result = EmotionAppraiser().appraise(appraisal)
+        self._emit(
+            "emotion.appraised",
+            {
+                "appraisal_hash": __import__("agh_cgk.adapters.agh_adapter", fromlist=["sha256_hex"]).sha256_hex(
+                    appraisal.to_dict()
+                ),
+                "emotion_label": result.label,
+                "intensity": result.intensity,
+                "policy": result.policy.to_dict(),
+            },
+            purpose="execution",
+        )
+        plan = DialoguePlanner().plan(
+            intent=intent, appraisal=appraisal, persona_signals=persona_signals, max_sentences=max_sentences
+        )
+        plan_id = self._next("dp")
+        self._emit(
+            "dialogue.planned",
+            {
+                "plan_id": plan_id,
+                "intent": plan["intent"],
+                "moves": plan["moves"],
+                "emotion_label": plan.get("emotion", {}).get("label", "neutral"),
+                "strategy": next((m.get("strategy") for m in plan["moves"] if m.get("strategy")), ""),
+                "max_sentences": plan["max_sentences"],
+            },
+            purpose="execution",
+            subject_id=plan_id,
+        )
+        plan["plan_id"] = plan_id
+        return plan
+
     def privacy_should_audit(self, event_type: str) -> bool:
         return PrivacyPolicy(self.ctx.privacy.mode).should_audit(event_type)
 

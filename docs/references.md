@@ -65,6 +65,81 @@
   - 参考：谄媚是评估中需要标记的失效模式；本项目用 `sycophancy.flagged` 事件做规则审计，
     不直接惩罚用户。
 
+
+
+## v0.4.0：逻辑思维链路、情感模拟与拟人对话
+
+### 逻辑推理与验证
+
+- **Wei, J., et al. (2022). Chain-of-Thought Prompting Elicits Reasoning in Large Language Models.**
+  arXiv:2201.11903. <https://arxiv.org/abs/2201.11903>
+  - 落地：`reasoning/program.py` 与 `reasoning/chain.py`；只审计结构化步骤与程序，不审计自由文本 CoT。
+- **Wang, X., et al. (2022). Self-Consistency Improves Chain of Thought Reasoning in Language Models.**
+  arXiv:2203.11171. <https://arxiv.org/abs/2203.11171>
+  - 落地：`chain.py` 的 `self_consistency`（多数投票 + 置信度）。
+- **Yao, S., et al. (2023). Tree of Thoughts: Deliberate Problem Solving with Large Language Models.**
+  arXiv:2305.10601. <https://arxiv.org/abs/2305.10601>
+  - 落地：`ThoughtTree` 的分支、评分、剪枝与最优路径。
+- **Besta, M., et al. (2023). Graph of Thoughts: Solving Elaborate Problems with Large Language Models.**
+  arXiv:2308.09687. <https://arxiv.org/abs/2308.09687>
+  - 落地：`ThoughtNode`/`ThoughtTree` 的通用节点-边结构与 checkpoint 哈希。
+- **Yao, S., et al. (2022). ReAct: Synergizing Reasoning and Acting in Language Models.**
+  arXiv:2210.03629. <https://arxiv.org/abs/2210.03629>
+  - 落地：`react_trace`（thought → action → observation 有界循环）。
+- **Zhou, D., et al. (2022). Least-to-Most Prompting Enables Complex Reasoning in Large Language Models.**
+  arXiv:2205.10625. <https://arxiv.org/abs/2205.10625>
+  - 落地：`LeastToMost`（子问题分解、逐步求解、依赖前序答案）。
+- **Lightman, H., et al. (2023). Let's Verify Step by Step.**
+  arXiv:2305.20050. <https://arxiv.org/abs/2305.20050>
+  - 落地：`StepVerifier`（过程级验证标记节点并过滤叶子）。
+- **Madaan, A., et al. (2023). Self-Refine: Iterative Refinement with Self-Feedback.**
+  arXiv:2303.17651. <https://arxiv.org/abs/2303.17651>
+  - 背景：迭代自检思路；本项目只保留可审计的步级验证，不保存反思文本。
+- **OpenAI (2024). Deliberative Alignment: Reasoning Enables Safer Language Models.**
+  - 背景：推理与安全策略对齐；本项目以 T0/T1/T2 门与安全义务显式化替代。
+
+### 情感模拟与共情
+
+- **Ortony, A., Clore, G. L., & Collins, A. (1988). The Cognitive Structure of Emotions (OCC model).**
+  - 落地：`user_relation/emotion.py` 的 `emotion_from_appraisal`（评价 → 情绪标签）。
+- **Scherer, K. R. (2001). Appraisal considered as a process of multilevel sequential checking (CPM).**
+  - 落地：`Appraisal` 维度（目标一致性、归因、确定性、可控性、新颖性、规范性）。
+- **Marsella, S., Gratch, J., & Petta, P. (2010). Computational Models of Emotion.**
+  - 背景：情绪计算架构；本项目只实现可解释的规则映射。
+- **Liu, S., et al. (2021). Towards Emotional Support Dialog Systems (ESConv).**
+  arXiv:2106.01144. <https://arxiv.org/abs/2106.01144>
+  - 落地：`EmpathyPlanner` 的 ESConv 风格策略选择（question/restatement/self_disclosure/tenderness/affirmation/suggestion）。
+- **Rashkin, H., et al. (2019). Towards Empathetic Open-domain Conversation Models.**
+  arXiv:1811.00207. <https://arxiv.org/abs/1811.00207>
+  - 背景：共情响应建模；本项目不训练模型，只做策略与表达约束。
+
+### 拟人对话与表达质量
+
+- **Zhang, S., et al. (2018). Personalizing Dialogue Agents: I have a dog, do you have pets? (PersonaChat).**
+  arXiv:1801.07243. <https://arxiv.org/abs/1801.07243>
+  - 落地：`HumanLikenessScorer` 的 personalization 维度；仍以 Persona 证据图为准。
+- **Roller, S., et al. (2020). Recipes for building an open-domain chatbot (BlenderBot).**
+  arXiv:2004.13637. <https://arxiv.org/abs/2004.13637>
+  - 落地：`HumanLikenessScorer` 的长度匹配与参与度维度。
+- **Thoppilan, R., et al. (2022). LaMDA: Language Models for Dialog Applications.**
+  arXiv:2201.08239. <https://arxiv.org/abs/2201.08239>
+  - 背景：对话质量与安全指标；本项目使用离线规则代理，不调用质量模型。
+- **Li, J., et al. (2016). A Diversity-Promoting Objective Function for Neural Conversation Models.**
+  arXiv:1510.03055. <https://arxiv.org/abs/1510.03055>
+  - 落地：`HumanLikenessScorer` 的 distinct_n 与已有 DiversityGate。
+- **Sharma, M., et al. (2023). Towards Understanding Sycophancy in Language Models.**
+  arXiv:2310.13548. <https://arxiv.org/abs/2310.13548>
+  - 落地：`HumanLikenessScorer` 的 sycophancy/performative 惩罚；`StyleAuditor` 标记。
+- **Shinn, N., et al. (2023). Reflexion: Language Agents with Verbal Reinforcement Learning.**
+  arXiv:2303.11366. <https://arxiv.org/abs/2303.11366>
+  - 背景：失败样本回流；本项目以 flag 触发新问题，不保存反思原文。
+
+### 边界
+
+- 情感模拟映射为规则表，输出的是表达策略（tone/pace/acknowledgement），不是用户情感评分。
+- “拟人”评分是 AI 输出质量的离线代理，不改变用户画像、不用于评判用户。
+- 推理链路只记录结构化节点、投票和哈希；自由文本思维链不进入审计证据。
+
 ## 6. 落地边界
 
 - 上述项目只作为设计依据；本项目**不复制其代码**，未引入其 SDK 依赖。
