@@ -72,9 +72,9 @@ _AI_TELL_PATTERNS: tuple[tuple[str, str], ...] = (
     (r"总的来说[，,]\s*", ""),
 )
 _ACK_OPENERS = {
-    "concerned": ("That sounds heavy. ", "I hear the weight in that. ", "That's a lot to sit with. "),
-    "serious": ("Fair point. ", "I see what you mean. ", "Okay, let me be direct. "),
-    "warm": ("Yeah. ", "I get that. ", "That's a good one. "),
+    "concerned": ("That sounds heavy. ", "I hear the weight in that. ", "That's a lot to sit with. ", "听着就沉。 "),
+    "serious": ("Fair point. ", "I see what you mean. ", "Okay, let me be direct. ", "说得在理。 "),
+    "warm": ("Yeah. ", "I get that. ", "That's a good one. ", "懂。 "),
 }
 _PACE_SENTENCES = {"short": 2, "normal": 4, "gentle": 5}
 
@@ -135,12 +135,17 @@ def humanize(
             notes.append("tightened")
     if acknowledgement and not _starts_with_ack(cleaned):
         opener = _ACK_OPENERS.get(tone, ("I hear you. ",))[0]
-        cleaned = opener + cleaned[0].lower() + cleaned[1:] if cleaned else opener.strip()
+        if _contains_cjk(cleaned) and not _contains_cjk(opener):
+            opener = _ACK_OPENERS.get(tone, ("I hear you. ",))[-1]
+        cleaned = opener + cleaned if cleaned else opener.strip()
         notes.append("acknowledgement_added")
     # avoid a monotonous "Firstly... Secondly..." feel: drop leading ordinal markers
     cleaned = re.sub(r"\b(Firstly|First of all|To begin with),?\s*", "", cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r"(^|[.!?]\s+)Secondly,?\s*", r"\1Also, ", cleaned, flags=re.IGNORECASE)
-    return cleaned.strip(), {"removed": removed, "notes": notes, "tone": tone}
+    cleaned = cleaned.strip()
+    if cleaned and cleaned[0].isascii() and cleaned[0].islower():
+        cleaned = cleaned[0].upper() + cleaned[1:]
+    return cleaned, {"removed": removed, "notes": notes, "tone": tone}
 
 
 def _starts_with_ack(text: str) -> bool:
@@ -148,7 +153,11 @@ def _starts_with_ack(text: str) -> bool:
     for group in _ACK_OPENERS.values():
         if any(low.startswith(g.lower()) for g in group):
             return True
-    return low.startswith(("i hear", "that sounds", "i get", "fair point", "yeah"))
+    return low.startswith(("i hear", "that sounds", "i get", "fair point", "yeah", "听着就沉", "说得在理", "懂。"))
+
+
+def _contains_cjk(text: str) -> bool:
+    return any("\u4e00" <= ch <= "\u9fff" for ch in text)
 
 
 def _split_sentences(text: str) -> list[str]:

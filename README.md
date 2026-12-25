@@ -11,6 +11,7 @@ AGH-CGK 是构建在 [Gray2006/AGH](https://github.com/Gray2006/AGH) 治理契�
 - 消费方契约说明：[GOVERNANCE_CONTRACT_CONSUMER.md](GOVERNANCE_CONTRACT_CONSUMER.md)
 - 使用说明：[docs/usage.md](docs/usage.md)
 - 验收报告：[docs/acceptance.md](docs/acceptance.md)
+- 对话与情感表达示例：[docs/dialogue_emotion_examples.md](docs/dialogue_emotion_examples.md)
 - 参考文献：[docs/references.md](docs/references.md)
 - 版本说明：[docs/versioning.md](docs/versioning.md)
 

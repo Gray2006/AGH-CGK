@@ -263,6 +263,7 @@ class RelationLayer:
         style: str = "short",
         response_id: str | None = None,
         persona_signals: list[dict[str, Any]] | None = None,
+        max_sentences: int = 4,
     ) -> dict[str, Any]:
         """One-shot expression: optional appraisal -> plan -> render.
 
@@ -285,6 +286,45 @@ class RelationLayer:
         )
         human = self.auditor.audit(rid, out["text"])
         out["style_flags"] = [f.flag_type for f in human]
+        return out
+
+    def respond(
+        self,
+        *,
+        semantic_content: str,
+        intent: str = "reply",
+        appraisal: Any | None = None,
+        emotion_label: str | None = None,
+        style: str = "normal",
+        persona_signals: list[dict[str, Any]] | None = None,
+        max_sentences: int = 4,
+        response_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Single chat entry point: one call = plan (optional) + render + score.
+
+        Local and deterministic; no LLM call and no token spend. Use this in a chat
+        path instead of calling appraise_and_plan/render/score separately.
+        """
+        plan = None
+        if appraisal is not None:
+            plan = self.appraise_and_plan(
+                intent=intent, appraisal=appraisal, persona_signals=persona_signals, max_sentences=max_sentences
+            )
+        label = emotion_label or "neutral"
+        acknowledgement = False
+        if plan is not None:
+            label = plan.get("emotion", {}).get("label", label)
+            acknowledgement = bool(plan.get("emotion", {}).get("policy", {}).get("acknowledgement"))
+        out = self.render(
+            semantic_content=semantic_content,
+            emotion_label=label if label in EMOTION_LABELS else _TONE_TO_LABEL.get(label, "neutral"),
+            style=style,
+            response_id=response_id,
+            acknowledgement=acknowledgement,
+        )
+        out["style_flags"] = [f.flag_type for f in self.auditor.audit(out["response_id"], out["text"])]
+        out["emotion_label"] = label
+        out["plan"] = plan
         return out
 
     # ------------------------------------------------------------ style audit

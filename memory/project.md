@@ -57,3 +57,11 @@
 - renderer 重写：去 AI 套话（EN/ZH）、更丰富情绪标签（joy/sadness/anger/guilt/curiosity/satisfaction/gratitude）、可选 acknowledgement、节奏收紧；边界检查在 humanize 前。
 - RelationLayer.express()：本地 appraisal->plan->render，不调用 LLM，不额外耗 Token，仅 rendering 租约。
 - 测试 254 项；版本 0.4.1。
+
+## 2026-12-25 v0.4.2 对话入口与场景示例
+
+- 新增 RelationLayer.respond()：一次调用完成可选 appraisal→plan→render→style audit，本地确定性、无 LLM 调用、不额外耗 Token。
+- 修复中文共情开场（听着就沉/说得在理/懂），不再破坏中文大小写；去套话后首字母自动大写。
+- 新增 examples/relation_scenarios.py（6 个离线对话/情感场景）与 runner 测试。
+- 新增 docs/dialogue_emotion_examples.md（真实运行输出，中文说明）。
+- 测试 261 项；版本 0.4.2。

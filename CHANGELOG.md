@@ -3,6 +3,17 @@
 All notable changes are documented here. Versions follow Semantic Versioning
 (MAJOR.MINOR.PATCH) and each release has a matching git tag (`vX.Y.Z`).
 
+## 0.4.2 (2026-12-25)
+
+Optimization / bug-fix patch:
+
+- Chat entry point: `RelationLayer.respond()` does optional appraisal -> plan -> render -> style audit in one
+  local call (no LLM call, no extra tokens); `express()` gained `max_sentences` passthrough.
+- CJK fix: acknowledgement openers now localize (听着就沉 / 说得在理 / 懂) and no longer break or lowercase Chinese;
+  sentence capitalization fixed after stripping AI tells.
+- New `examples/relation_scenarios.py` with six offline dialogue/emotion scenarios (debug failure, good news,
+  own mistake, uncertainty, layoff, AI-tell cleanup) and a runner test.
+- Tests: 261 green, zero real tokens.
 ## 0.4.1 (2026-12-25)
 
 Optimization / bug-fix patch (only the patch digit moves):
