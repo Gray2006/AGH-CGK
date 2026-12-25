@@ -30,7 +30,15 @@ def test_respond_with_appraisal_plans_and_acknowledges():
     )
     assert out["emotion_label"] == "sadness"
     assert out["plan"] is not None and out["plan"]["moves"]
-    assert out["text"].startswith(("That sounds heavy", "I hear the weight", "That's a lot"))
+    assert out["text"].startswith(
+        (
+            "That sounds heavy",
+            "I hear the weight",
+            "That's a lot",
+            "Rough one",
+            "Yeah, that's a hard place",
+        )
+    )
     assert out["boundary_check"] is True
 
 

@@ -97,6 +97,22 @@ print(out["emotion_label"], out["text"])
 {"turn": 11, "emotion": "joy", "valence": 0.7977, "text": "终于全绿了。"}
 ```
 
+## 学习型语气与好奇心（v0.6.0）
+
+`feedback(response_id, signal, note=...)` 支持 accepted/liked/corrected/disliked/ignored：
+被喜欢的开场句权重升高，被否定的降低，note 里的“太官方/AI 套话”会提高 directness 并稍降 warmth；
+`relation.voice.save(path)` 可持久化。
+
+`curious_lookup(query=...)` 只在用户明确问“X 是什么/解释一下/不懂”时触发，
+查到的定义必须非空、有出处、有许可、无注入，否则写 `emotion.lexicon.rejected`；
+通过则入库并写 `emotion.lexicon.learned`，查一次消耗 `exploration` 预算，不自动追加。
+
+示例运行输出：
+
+```json
+{"feedback": "liked", "learned": [{"term": "情绪颗粒度", "definition": "情绪颗粒度：区分和描述细微情绪差异的能力。", "category": "emotion"}]}
+```
+
 ## 跑一遍
 
 ```bash

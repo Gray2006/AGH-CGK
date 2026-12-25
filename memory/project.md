@@ -74,3 +74,11 @@
 - renderer acknowledgement 开场句扩成多候选，按语言/语气/回合变体轮换，不再固定一句。
 - 全部本地确定性（可选 seed）；无额外 LLM 调用/Token；边界检查仍在润色之前。
 - 测试 270 项；示例新增 multi_turn；docs/references.md、docs/dialogue_emotion_examples.md 已更新。
+
+## 2026-12-25 v0.6.0 学习型语气、反馈、好奇心、多维度情绪
+
+- user_relation/voice.py：VoiceLearner 短语库（acknowledge/soften/pivot/close/self_disclose，中英）+ 权重；pick 避免最近重复、可种子；feedback(accepted/liked/corrected/disliked/ignored, note) 调权并改 verbosity/warmth/directness；save/load。
+- user_relation/curiosity.py：GapDetector（X是什么/解释一下/不懂）、LearnedLexicon（含出处与中文种子词）、CuriosityExplorer（非空/有许可/无注入才收）；retrieval/real_sources/web_lookup.py 可选维基查询。
+- RelationLayer.feedback() -> dialogue.feedback 事件；curious_lookup() 走 exploration 预留，写 emotion.lexicon.learned/rejected。
+- affect.py：blend（relief/disappointment/frustration/anticipation/tenderness/gratitude）+ rolling mood；respond 的 affect 字典现为 {state, blend, mood,...}。
+- respond/express 用学到的开场/收尾（voice 字段），tests 284 项。

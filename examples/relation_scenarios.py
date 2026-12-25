@@ -88,9 +88,9 @@ def main() -> int:
         res = relation.respond(semantic_content="构建又挂了。", appraisal=bad, style="short")
         multi.append(
             {
-                "turn": res["affect"]["turn_index"],
+                "turn": res["affect"]["state"]["turn_index"],
                 "emotion": res["emotion_label"],
-                "valence": res["affect"]["valence"],
+                "valence": res["affect"]["state"]["valence"],
                 "text": res["text"],
             }
         )
@@ -98,13 +98,32 @@ def main() -> int:
         res = relation.respond(semantic_content="终于全绿了。", appraisal=good, style="short")
         multi.append(
             {
-                "turn": res["affect"]["turn_index"],
+                "turn": res["affect"]["state"]["turn_index"],
                 "emotion": res["emotion_label"],
-                "valence": res["affect"]["valence"],
+                "valence": res["affect"]["state"]["valence"],
                 "text": res["text"],
             }
         )
     print(json.dumps({"multi_turn": multi}, ensure_ascii=False))
+    # 学习闭环：对一条回复反馈 liked，开场权重变化；再遇到不懂的词，查一次并入库
+    last = relation.respond(
+        semantic_content="构建又挂了。",
+        appraisal=bad,
+        style="short",
+    )
+    fb = relation.feedback(last["response_id"], "liked", note="就喜欢这种直接的")
+    relation.curiosity.lookup = lambda term: [
+        {
+            "term": term,
+            "definition": "情绪颗粒度：区分和描述细微情绪差异的能力。",
+            "category": "emotion",
+            "source_uri": "mock://dict/granularity",
+            "license": "cc0",
+            "confidence": 0.8,
+        }
+    ]
+    learned2 = relation.curious_lookup(query="情绪颗粒度是什么意思")
+    print(json.dumps({"feedback": fb["signal"], "learned": learned2["learned"]}, ensure_ascii=False))
     print(json.dumps({"events": len(ctx.store.events), "verify": ctx.store.verify()}, ensure_ascii=False))
     return 0 if ctx.store.verify() else 1
 

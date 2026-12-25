@@ -170,6 +170,27 @@
 - 惯性/衰减/漂移是启发式参数，不是生理模型；可控种子保证可复现。
 - 固定开局句的多样性只来自有限候选池与回合变体，未引入随机生成模型。
 
+
+
+## v0.6.0：可学习的情感表达与好奇心
+
+- **Sharma, M., et al. (2023). Towards Understanding Sycophancy in Language Models.** arXiv:2310.13548
+  - 落地：反馈信号 disliked/corrected 会降低对应措辞权重，避免谄媚式开场。
+- **Greshake, K., et al. (2023). Not what you've signed up for: Indirect Prompt Injection.** arXiv:2302.12173
+  - 落地：好奇心查到的定义同样过 `InjectionGuard` 才会入库。
+- **OWASP LLM01:2025 Prompt Injection.** <https://genai.owasp.org/llmrisk/llm01-prompt-injection/>
+  - 落地：`emotion.lexicon.learned` 只收非空、有出处、有许可、无注入的定义。
+- **Wikipedia REST API (CC BY-SA 4.0).** <https://www.mediawiki.org/wiki/API:REST_API>
+  - 落地：`retrieval/real_sources/web_lookup.py` 的可选真实查询（需显式注入，CI 不用）。
+- **EmotionIC（arXiv:2303.11117）** 与 **PAD（Mehrabian & Russell 1974）**：v0.5.0 已有，本版本在其上
+  增加过渡混合（relief/disappointment 等）与滚动心境。
+
+### 边界
+
+- 好奇心只在用户明确问“X 是什么/解释一下/不懂”或显式传 terms 时触发，不主动猜词。
+- 查到的定义只作为该词条的解释入库，不自动改情感参数或预算。
+- 反馈调权只影响措辞权重与表达风格参数，不改治理门、上限或安全边界。
+
 ## 6. 落地边界
 
 - 上述项目只作为设计依据；本项目**不复制其代码**，未引入其 SDK 依赖。

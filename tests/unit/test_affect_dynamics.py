@@ -76,10 +76,10 @@ def test_dialogue_gets_more_negative_after_repeated_bad_news_then_recovers():
         labels.append(out["emotion_label"])
     assert labels[0] == "sadness"
     assert labels[-1] in ("concerned", "sadness")
-    assert out["affect"]["valence"] < -0.3
+    assert out["affect"]["state"]["valence"] < -0.3
     for _ in range(4):
         out = relation.respond(semantic_content="终于过了。", appraisal=good, style="short")
-    assert out["affect"]["valence"] > 0.4
+    assert out["affect"]["state"]["valence"] > 0.4
     assert out["emotion_label"] in ("joy", "gratitude", "satisfaction", "warm")
 
 

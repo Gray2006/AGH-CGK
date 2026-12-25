@@ -222,9 +222,31 @@ class AffectDynamics:
     def acknowledgement_needed(self) -> bool:
         return self.state.valence < 0.15 and self.state.intensity >= 0.2
 
+    def mood(self) -> dict[str, Any]:
+        """Rolling mood over recent turns (exponentially weighted mean of valence)."""
+        recent = self.history[-6:]
+        if not recent:
+            return {"mood_label": self.state.label, "mood_valence": self.state.valence, "samples": 0}
+        weights = [0.5 ** (len(recent) - 1 - i) for i in range(len(recent))]
+        total = sum(weights)
+        raw = sum(w * s.valence for w, s in zip(weights, recent, strict=False)) / total
+        prev = AffectState(
+            valence=raw, arousal=self.persona.baseline_arousal, dominance=self.persona.baseline_dominance
+        )
+        label = "positive" if raw > 0.25 else ("negative" if raw < -0.25 else "neutral")
+        return {
+            "mood_label": label,
+            "mood_valence": round(raw, 4),
+            "samples": len(recent),
+            "mood_emotion": label_for(prev),
+        }
+
     def to_dict(self) -> dict[str, Any]:
+        prev = self.history[-2] if len(self.history) >= 2 else None
         return {
             "state": self.state.to_dict(),
+            "blend": blend(self.state, prev),
+            "mood": self.mood(),
             "baseline": {
                 "valence": self.persona.baseline_valence,
                 "arousal": self.persona.baseline_arousal,
@@ -232,6 +254,26 @@ class AffectDynamics:
             },
             "turns": len(self.history),
         }
+
+
+def blend(state: AffectState, previous: AffectState | None = None) -> dict[str, float]:
+    """Multi-dimensional emotion blend from PAD + transition (secondary emotions).
+
+    Returns a dict of weights in [0, 1] for a few secondary/relational emotions that
+    sit alongside the primary label: relief (negative -> positive), disappointment
+    (positive -> negative), frustration (stuck low-control negative), anticipation
+    (uncertain positive), tenderness (warmth with low arousal).
+    """
+    out: dict[str, float] = {}
+    v, a, d = state.valence, state.arousal, state.dominance
+    prev = previous.valence if previous else v
+    out["relief"] = _clamp((v - 0.2) * 2.0, 0, 1) * _clamp(prev * -2.0, 0, 1)
+    out["disappointment"] = _clamp((-v - 0.2) * 2.0, 0, 1) * _clamp(prev * 2.0, 0, 1)
+    out["frustration"] = _clamp(-v, 0, 1) * _clamp(1.0 - d, 0, 1) * _clamp(a * 1.5, 0, 1)
+    out["anticipation"] = _clamp(state.uncertainty, 0, 1) * _clamp(v * 2.0 + 0.3, 0, 1)
+    out["tenderness"] = _clamp(v * 1.5 + 0.3, 0, 1) * _clamp(1.0 - a, 0, 1)
+    out["gratitude"] = _clamp(v * 1.5, 0, 1) * _clamp(1.0 - d * 0.5, 0, 1)
+    return {k: round(_clamp(val, 0, 1), 4) for k, val in out.items() if val > 0.05}
 
 
 def _seeded_noise(key: str, scale: float) -> list[float]:

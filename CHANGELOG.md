@@ -3,6 +3,23 @@
 All notable changes are documented here. Versions follow Semantic Versioning
 (MAJOR.MINOR.PATCH) and each release has a matching git tag (`vX.Y.Z`).
 
+## 0.6.0 (2026-12-25)
+
+Learned emotion/voice + curiosity: less templated replies, feedback-driven adaptation:
+
+- `user_relation/voice.py`: `VoiceLearner` weighted phrase bank (acknowledge / soften / pivot /
+  close / self_disclose, zh+en), pick avoids recent phrases and is seeded; `feedback(signal)`
+  raises/shrinks phrase weights and adjusts verbosity/warmth/directness from notes; JSON save/load.
+- `user_relation/curiosity.py`: `GapDetector` (what is X / 解释一下 / 不懂 ...), `LearnedLexicon`
+  with provenance and JSON persistence, `CuriosityExplorer` admitting only non-empty, licensed,
+  unsuspicious definitions; `retrieval/real_sources/web_lookup.py` provides an opt-in Wikipedia lookup.
+- `RelationLayer`: `feedback(response_id, signal, note=...)` emits `dialogue.feedback`;
+  `curious_lookup(query/terms)` reserves `exploration` budget, emits `emotion.lexicon.learned` or
+  `emotion.lexicon.rejected`; `respond()`/`express()` use learned openings/closings and report `voice`.
+- `user_relation/affect.py`: multi-dimensional `blend` (relief / disappointment / frustration /
+  anticipation / tenderness / gratitude) and rolling `mood`; affect dict now includes both.
+- All local and deterministic (optional seed); zero extra LLM calls/tokens.
+- Tests: 284 green, zero real tokens.
 ## 0.5.0 (2026-12-25)
 
 Affect dynamics for more lifelike, less templated emotion expression:

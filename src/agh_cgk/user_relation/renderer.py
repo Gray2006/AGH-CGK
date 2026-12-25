@@ -142,6 +142,8 @@ def humanize(
     style: str = "default",
     acknowledgement: bool = False,
     variant: int = 0,
+    opening: str | None = None,
+    closing: str = "",
 ) -> tuple[str, dict[str, Any]]:
     """Local, deterministic polish: removes AI tells, varies rhythm, softens lists.
 
@@ -158,10 +160,16 @@ def humanize(
         if len(sentences) > limit:
             cleaned = " ".join(sentences[:limit])
             notes.append("tightened")
-    if acknowledgement and not _starts_with_ack(cleaned):
+    if acknowledgement and opening is not None and opening and not _starts_with_ack(cleaned):
+        cleaned = opening + cleaned if cleaned else opening.strip()
+        notes.append("acknowledgement_added")
+    elif acknowledgement and closing == "" and not _starts_with_ack(cleaned):
         opener = _pick_opener(tone, _contains_cjk(cleaned), variant)
         cleaned = opener + cleaned if cleaned else opener.strip()
         notes.append("acknowledgement_added")
+    if closing and cleaned:
+        cleaned = cleaned.rstrip() + " " + closing
+        notes.append("closer_added")
     # avoid a monotonous "Firstly... Secondly..." feel: drop leading ordinal markers
     cleaned = re.sub(r"\b(Firstly|First of all|To begin with),?\s*", "", cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r"(^|[.!?]\s+)Secondly,?\s*", r"\1Also, ", cleaned, flags=re.IGNORECASE)
@@ -237,6 +245,8 @@ class EmotionRenderer:
         response_id: str,
         acknowledgement: bool = False,
         variant: int = 0,
+        opening: str | None = None,
+        closing: str = "",
     ) -> RenderedResponse:
         if emotion_label not in EMOTION_LABELS:
             raise ValueError(f"unknown emotion_label: {emotion_label}")
@@ -248,7 +258,15 @@ class EmotionRenderer:
             text = "[boundary_blocked]"
         else:
             tone = _TONE_FOR_LABEL.get(emotion_label, "neutral")
-            text, _meta = humanize(text, tone=tone, style=style, acknowledgement=acknowledgement, variant=variant)
+            text, _meta = humanize(
+                text,
+                tone=tone,
+                style=style,
+                acknowledgement=acknowledgement,
+                variant=variant,
+                opening=opening,
+                closing=closing,
+            )
         self._render_count += 1
         return RenderedResponse(
             response_id=response_id,

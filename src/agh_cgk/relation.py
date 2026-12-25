@@ -12,10 +12,12 @@ from typing import Any
 from .adapters.agh_adapter import BudgetVector, sha256_hex
 from .memory.persona import PersonaGraph
 from .user_relation.affect import AffectDynamics
+from .user_relation.curiosity import CuriosityExplorer, GapDetector, LearnedLexicon
 from .user_relation.privacy import AuditMode, PrivacyPolicy
 from .user_relation.proactive import ProactiveGovernor
 from .user_relation.renderer import EMOTION_LABELS, EmotionRenderer
 from .user_relation.style import StyleAuditor
+from .user_relation.voice import VoiceLearner
 
 _TONE_TO_LABEL = {
     "warm": "warm",
@@ -42,6 +44,11 @@ class RelationLayer:
     renderer: EmotionRenderer = field(init=False)
     auditor: StyleAuditor = field(init=False)
     affect: AffectDynamics = field(init=False)
+    voice: VoiceLearner = field(init=False)
+    lexicon: LearnedLexicon = field(init=False)
+    curiosity: CuriosityExplorer = field(init=False)
+    _last_emotion: dict[str, Any] = field(default_factory=dict, init=False, repr=False)
+    _respond_counter: int = field(default=0, init=False, repr=False)
     _counter: int = field(default=0, init=False, repr=False)
     _render_counter: int = field(default=0, init=False, repr=False)
 
@@ -51,6 +58,12 @@ class RelationLayer:
         self.renderer = EmotionRenderer()
         self.auditor = StyleAuditor()
         self.affect = AffectDynamics()
+        self.voice = VoiceLearner()
+        self.lexicon = LearnedLexicon()
+        self.curiosity = CuriosityExplorer(
+            lexicon=self.lexicon,
+            injection_guard=self.ctx.injection_guard if hasattr(self.ctx, "injection_guard") else None,
+        )
 
     def _next(self, prefix: str) -> str:
         self._counter += 1
@@ -210,6 +223,8 @@ class RelationLayer:
         response_id: str | None = None,
         acknowledgement: bool = False,
         variant: int = 0,
+        opening: str | None = None,
+        closing: str = "",
     ) -> dict[str, Any]:
         rid = response_id or self._next("resp")
         reservation = self.ctx.adapter.reserve(
@@ -229,6 +244,8 @@ class RelationLayer:
             response_id=rid,
             acknowledgement=acknowledgement,
             variant=variant,
+            opening=opening,
+            closing=closing,
         )
         self.ctx.adapter.settle(
             reservation,
@@ -280,6 +297,33 @@ class RelationLayer:
         )
         return state
 
+    def _voice_parts(self, *, state: Any, semantic_content: str, style: str) -> tuple[str | None, str, str, bool]:
+        """Pick learned opening/closing; acknowledgement only when it adds something."""
+        self._respond_counter += 1
+        turn = self._respond_counter
+        cjk = any("\u4e00" <= ch <= "\u9fff" for ch in semantic_content)
+        tone = self.affect.tone() if state is not None else "neutral"
+        want_ack = bool(state is not None and self.affect.acknowledgement_needed())
+        opening: str | None = None
+        if want_ack and tone in ("concerned", "serious", "warm"):
+            opening = self.voice.pick("acknowledge", cjk=cjk, turn=turn)
+        closing = self.voice.choose_closer(cjk=cjk, turn=turn) if style != "short" else ""
+        if opening:
+            self.voice.mark_used("", "acknowledge", "zh" if cjk else "en", opening, turn)
+            self._mark_used_pending("acknowledge", opening, cjk, turn)
+        if closing:
+            self._mark_used_pending("close", closing, cjk, turn)
+        return opening, closing, tone, want_ack
+
+    def _mark_used_pending(self, function: str, phrase: str, cjk: bool, turn: int) -> None:
+        self._pending_voice = [*getattr(self, "_pending_voice", []), (function, phrase, cjk, turn)]
+
+    def _commit_voice_marks(self, response_id: str) -> None:
+        pending = getattr(self, "_pending_voice", [])
+        for function, phrase, cjk, turn in pending:
+            self.voice.mark_used(response_id, function, "zh" if cjk else "en", phrase, turn)
+        self._pending_voice = []
+
     def express(
         self,
         *,
@@ -294,8 +338,8 @@ class RelationLayer:
         """One-shot expression: optional appraisal -> affect step -> plan -> render.
 
         Local and deterministic; no LLM call and no token spend. The AI's own
-        affect state carries over turns (inertia/decay/contagion), so the same
-        appraisal does not always yield the same wording.
+        affect state carries over turns (inertia/decay/contagion), and learned
+        voice weights shape openings so wording varies and adapts to feedback.
         """
         state = None
         if appraisal is not None:
@@ -305,19 +349,24 @@ class RelationLayer:
             )
         label = emotion_label or (state.label if state is not None else "neutral")
         acknowledgement = bool(state is not None and self.affect.acknowledgement_needed())
+        opening, closing, _tone, _want = self._voice_parts(state=state, semantic_content=semantic_content, style=style)
         rid = response_id or self._next("resp")
-        variant = self._render_counter
         out = self.render(
             semantic_content=semantic_content,
             emotion_label=label if label in EMOTION_LABELS else _TONE_TO_LABEL.get(label, "neutral"),
             style=style,
             response_id=rid,
             acknowledgement=acknowledgement,
-            variant=variant,
+            variant=self._render_counter,
+            opening=opening,
+            closing=closing,
         )
+        self._commit_voice_marks(rid)
         if state is not None:
-            out["affect"] = state.to_dict()
+            out["affect"] = self.affect.to_dict()
         out["style_flags"] = [f.flag_type for f in self.auditor.audit(rid, out["text"])]
+        out["emotion_label"] = label
+        out["voice"] = {"opening": opening or "", "closing": closing}
         return out
 
     def respond(
@@ -335,8 +384,9 @@ class RelationLayer:
         """Single chat entry point: optional appraisal -> affect -> plan -> render -> audit.
 
         Local and deterministic; no LLM call and no token spend. Affect persists
-        across `respond()` calls on the same RelationLayer (inertia, decay, and
-        seeded drift), so repeated turns vary instead of repeating one template.
+        across calls (inertia/decay/seeded drift); learned voice weights pick
+        openings and closings. Call `feedback(response_id, signal)` after the user
+        reacts to make future wording adapt.
         """
         plan = None
         state = None
@@ -347,6 +397,7 @@ class RelationLayer:
             )
         label = emotion_label or (state.label if state is not None else "neutral")
         acknowledgement = bool(state is not None and self.affect.acknowledgement_needed())
+        opening, closing, _tone, _want = self._voice_parts(state=state, semantic_content=semantic_content, style=style)
         out = self.render(
             semantic_content=semantic_content,
             emotion_label=label if label in EMOTION_LABELS else _TONE_TO_LABEL.get(label, "neutral"),
@@ -354,13 +405,87 @@ class RelationLayer:
             response_id=response_id,
             acknowledgement=acknowledgement,
             variant=self._render_counter,
+            opening=opening,
+            closing=closing,
         )
+        self._commit_voice_marks(out["response_id"])
         out["style_flags"] = [f.flag_type for f in self.auditor.audit(out["response_id"], out["text"])]
         out["emotion_label"] = label
         out["plan"] = plan
+        out["voice"] = {"opening": opening or "", "closing": closing}
         if state is not None:
-            out["affect"] = state.to_dict()
+            out["affect"] = self.affect.to_dict()
         return out
+
+    def feedback(self, response_id: str, signal: str, *, note: str = "") -> dict[str, Any]:
+        """Learn from the user's reaction to a response (accepted|liked|corrected|disliked|ignored)."""
+        result = self.voice.feedback(response_id, signal, note=note)
+        self._emit(
+            "dialogue.feedback",
+            {"response_id": response_id, "signal": signal, "profile": result["profile"]},
+            purpose="execution",
+            subject_id=response_id,
+        )
+        self.voice_saved = getattr(self, "voice_saved", None)
+        return result
+
+    def curious_lookup(
+        self,
+        *,
+        query: str = "",
+        terms: list[str] | None = None,
+        max_terms: int = 3,
+    ) -> dict[str, Any]:
+        """Detect unknown emotion words/concepts and learn them under governance.
+
+        Uses the `exploration` purpose reservation when something is actually looked
+        up, and emits `emotion.lexicon.learned` for admitted entries.
+        """
+        gaps = GapDetector().detect(query, self.lexicon, extra_terms=terms)[:max_terms]
+        learned: list[dict[str, Any]] = []
+        if not gaps:
+            return {"gaps": [], "learned": learned, "skipped": True}
+        reservation = self.ctx.adapter.reserve(
+            purpose="exploration",
+            principal="cgk/agent",
+            operation="curious_lookup",
+            estimate=BudgetVector(compute_units=float(len(gaps)), wall_ms=10, usd=0.001),
+            max_tokens=16,
+            idempotency_key=f"curious:{self._counter}:{gaps[0].term}",
+            session_id=self.ctx.session_id,
+        )
+        for gap in gaps:
+            result = self.curiosity.explore(gap)
+            if not result["admitted"]:
+                self._emit(
+                    "emotion.lexicon.rejected",
+                    {"term": gap.term, "reasons": list(result["rejected"])},
+                    purpose="exploration",
+                    subject_id=f"lex-{gap.term}",
+                )
+                continue
+            entry = result["entry"]
+            self._emit(
+                "emotion.lexicon.learned",
+                {
+                    "term": entry["term"],
+                    "definition_hash": sha256_hex(entry["definition"]),
+                    "category": entry["category"],
+                    "source_uri": entry["source_uri"],
+                    "license": entry["license"],
+                    "confidence": entry["confidence"],
+                },
+                purpose="exploration",
+                subject_id=f"lex-{entry['term']}",
+            )
+            learned.append({"term": entry["term"], "definition": entry["definition"], "category": entry["category"]})
+        self.ctx.adapter.settle(
+            reservation,
+            BudgetVector(compute_units=float(len(gaps)), wall_ms=10, usd=0.001),
+            idempotency_key=f"curious:{self._counter}:settle",
+            session_id=self.ctx.session_id,
+        )
+        return {"gaps": [g.term for g in gaps], "learned": learned, "skipped": False}
 
     # ------------------------------------------------------------ style audit
     def audit_style(self, response_id: str, text: str) -> list[dict[str, Any]]:
