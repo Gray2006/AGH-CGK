@@ -12,16 +12,16 @@ class MockLLM:
         self.responses = dict(responses or {})
         self.calls: list[dict[str, Any]] = []
 
-    def complete(self, prompt: str, *, max_tokens: int = 64) -> str:
-        self.calls.append({"prompt": prompt, "max_tokens": max_tokens})
+    def complete(self, prompt: str, *, max_tokens: int = 64, system: str | None = None) -> str:
+        self.calls.append({"prompt": prompt, "max_tokens": max_tokens, "system": system})
         return self.responses.get(prompt, "")
 
 
 class RuleLLM(MockLLM):
     """Rules: responses matched by substring prefix."""
 
-    def complete(self, prompt: str, *, max_tokens: int = 64) -> str:
-        self.calls.append({"prompt": prompt, "max_tokens": max_tokens})
+    def complete(self, prompt: str, *, max_tokens: int = 64, system: str | None = None) -> str:
+        self.calls.append({"prompt": prompt, "max_tokens": max_tokens, "system": system})
         for key, value in self.responses.items():
             if prompt.startswith(key):
                 return value

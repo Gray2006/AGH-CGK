@@ -113,6 +113,26 @@ print(out["emotion_label"], out["text"])
 {"feedback": "liked", "learned": [{"term": "情绪颗粒度", "definition": "情绪颗粒度：区分和描述细微情绪差异的能力。", "category": "emotion"}]}
 ```
 
+## 接入 LLM 的对话：converse（v0.6.1）
+
+```python
+from agh_cgk.adapters.llm import RuleLLM
+from agh_cgk.events.clock import FakeClock
+from agh_cgk.loop import CGKContext
+from agh_cgk.relation import RelationLayer
+
+ctx = CGKContext(clock=FakeClock())
+ctx.llm = RuleLLM({"又挂了": "构建挂在解析那步，先看空输入分支。"})
+out = RelationLayer(ctx).converse(user_message="又挂了，改了三遍都没好", style="short")
+print(out["emotion_label"], out["text"])
+# sadness 这确实不好受。 构建挂在解析那步，先看空输入分支。
+```
+
+- `converse()` 先用 `infer_appraisal` 从消息里读情绪线索，再按 `exploration` 预算查不懂的词，
+  然后让 LLM 在带当前情绪状态与语气偏好的 system prompt 下写语义内容，最后由 CGK 润色与审计。
+- `reply_with_llm()` 才会走 `execution` 预算并消耗 Token；`respond(reply_text=...)` 保持纯本地零 Token。
+- `persist_state()` / `load_state()` 可保存学到的语气权重、词库与情绪状态，不改治理配置。
+
 ## 跑一遍
 
 ```bash

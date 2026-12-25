@@ -218,3 +218,54 @@ class DialoguePlanner:
         if empathy is not None:
             plan["emotion"] = empathy["emotion"]
         return plan
+
+
+_NEG_WORDS = (
+    "难过",
+    "难受",
+    "崩溃",
+    "烦",
+    "气死",
+    "绝望",
+    "焦虑",
+    "害怕",
+    "委屈",
+    "孤独",
+    "累了",
+    "撑不住",
+    "失败了",
+    "挂了",
+    "被裁",
+    "吵",
+    "哭",
+    "糟",
+)
+_POS_WORDS = ("开心", "高兴", "太好了", "成功", "通过了", "全绿", "搞定", "谢谢", "喜欢", "期待", "爽", "棒")
+_HIGH_AROUSAL = ("气死", "崩溃", "炸", "吵", "急", "慌", "兴奋")
+_LOW_CONTROL = ("没办法", "只能", "被迫", "不得不", "无助", "控制不了")
+
+
+def infer_appraisal(text: str) -> Appraisal:
+    """Cheap, deterministic reading of the user's message for affect cues.
+
+    This is only a heuristic for how the AI should respond (goal congruence and
+    urgency), not a diagnosis or a stored judgement about the user.
+    """
+    body = text or ""
+    neg = sum(1 for w in _NEG_WORDS if w in body)
+    pos = sum(1 for w in _POS_WORDS if w in body)
+    if neg > pos:
+        g = 0.2 if neg == 1 else 0.1
+    elif pos > neg:
+        g = 0.8 if pos == 1 else 0.9
+    else:
+        g = 0.5
+    high_arousal = any(w in body for w in _HIGH_AROUSAL)
+    control = 0.2 if any(w in body for w in _LOW_CONTROL) else 0.5
+    return Appraisal(
+        goal_congruence=g,
+        agency="other",
+        certainty=0.7 if (neg or pos) else 0.4,
+        controllability=control,
+        novelty=0.35 if high_arousal else 0.2,
+    )

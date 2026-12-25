@@ -420,6 +420,16 @@ class RelationLayer:
     def feedback(self, response_id: str, signal: str, *, note: str = "") -> dict[str, Any]:
         """Learn from the user's reaction to a response (accepted|liked|corrected|disliked|ignored)."""
         result = self.voice.feedback(response_id, signal, note=note)
+        nudge_map = {
+            "accepted": (0.06, 0.0, 0.02),
+            "liked": (0.10, 0.05, 0.03),
+            "corrected": (-0.06, 0.04, -0.03),
+            "disliked": (-0.10, 0.06, -0.04),
+            "ignored": (-0.02, 0.0, 0.0),
+        }
+        dv, da, dd = nudge_map.get(signal, (0.0, 0.0, 0.0))
+        self.affect.nudge(valence=dv, arousal=da, dominance=dd, reason=signal)
+        result["affect"] = self.affect.to_dict()
         self._emit(
             "dialogue.feedback",
             {"response_id": response_id, "signal": signal, "profile": result["profile"]},
@@ -486,6 +496,153 @@ class RelationLayer:
             session_id=self.ctx.session_id,
         )
         return {"gaps": [g.term for g in gaps], "learned": learned, "skipped": False}
+
+    def persist_state(self, path: str) -> dict[str, Any]:
+        """Save learned voice, lexicon and affect state; never touches governance config."""
+        import json
+        from pathlib import Path
+
+        target = Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        data = {
+            "voice": self.voice.export(),
+            "lexicon": self.lexicon.to_dict(),
+            "affect": self.affect.export_state(),
+        }
+        target.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        return {"path": str(target), "voice_turns": self.voice.profile.turns, "lexicon": len(self.lexicon.entries)}
+
+    def load_state(self, path: str) -> dict[str, Any]:
+        import json
+        from pathlib import Path
+
+        target = Path(path)
+        if not target.exists():
+            return {"loaded": False, "path": str(target)}
+        data = json.loads(target.read_text(encoding="utf-8"))
+        if data.get("voice"):
+            from .user_relation.voice import VoiceLearner, VoiceProfile
+
+            learner = VoiceLearner(profile=VoiceProfile.from_dict((data["voice"] or {}).get("profile") or {}))
+            learner._recent = list((data["voice"] or {}).get("recent") or [])
+            self.voice = learner
+        if data.get("lexicon"):
+            from .user_relation.curiosity import LearnedLexicon
+
+            self.lexicon = LearnedLexicon()
+            for term, entry in ((data["lexicon"] or {}).get("entries") or {}).items():
+                self.lexicon.entries[str(term).lower()] = entry
+            self.curiosity = CuriosityExplorer(lexicon=self.lexicon, injection_guard=self.curiosity.injection_guard)
+        if data.get("affect"):
+            self.affect = AffectDynamics.from_state(data["affect"])
+        return {"loaded": True, "path": str(target)}
+
+    def reply_with_llm(
+        self,
+        *,
+        user_message: str,
+        appraisal: Any | None = None,
+        style: str = "normal",
+        intent: str = "reply",
+        max_tokens: int = 256,
+        response_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Chat turn with a real/mock LLM, still using CGK's appraisal, voice and audit.
+
+        The LLM writes the semantic content under a system prompt that encodes the
+        appraisal/affect state and the user's learned tone preferences; CGK then
+        humanizes it and records events. Tokens are spent only by this explicit call
+        (through `ctx.call_llm`, which reserves `execution` budget first).
+        """
+        if getattr(self.ctx, "llm", None) is None:
+            raise RuntimeError("reply_with_llm requires ctx.llm (RealLLM or MockLLM)")
+        state = self._step_affect(appraisal) if appraisal is not None else None
+        plan = (
+            self.appraise_and_plan(intent=intent, appraisal=appraisal, max_sentences=4)
+            if appraisal is not None
+            else None
+        )
+        tone = self.affect.tone()
+        profile = self.voice.profile
+        system = (
+            "你是一个有自己情绪和判断的中文对话者。"
+            f"当前内在状态：{self.affect.state.label}（valence={self.affect.state.valence:.2f}, "
+            f"arousal={self.affect.state.arousal:.2f}, dominance={self.affect.state.dominance:.2f}）。"
+            f"语气倾向：{tone}；偏好更直接：{profile.directness:.2f}；偏好更暖：{profile.warmth:.2f}；"
+            f"偏好更简短：{1.0 - profile.verbosity:.2f}。"
+            "只回应对方真正问的事，不做客套，不说'作为一个AI'，不列'首先其次'，"
+            "不重复对方原话，不为了说话而说话；不确定就直说并给出验证方式。"
+        )
+        prompt = user_message if not plan else f"{user_message}\n（意图：{intent}）"
+        llm_record = self.ctx.call_llm(
+            prompt,
+            max_tokens=max_tokens,
+            operation="reply_llm",
+            task_type="dialogue_reply",
+            idempotency_key=f"reply:{response_id or self._counter}:llm",
+            system=system,
+        )
+        text = str(llm_record.get("text") or "").strip()
+        if not text:
+            text = "（模型没有返回内容，我暂时说不上来。）"
+        out = self.respond(
+            semantic_content=text,
+            intent=intent,
+            appraisal=appraisal,
+            emotion_label=state.label if state is not None else None,
+            style=style,
+            response_id=response_id,
+        )
+        out["llm_tokens"] = {"in": llm_record.get("tokens_in"), "out": llm_record.get("tokens_out")}
+        out["system_prompt_hash"] = sha256_hex(system)
+        return out
+
+    def converse(
+        self,
+        *,
+        user_message: str,
+        reply_text: str | None = None,
+        appraisal: Any | None = None,
+        style: str = "normal",
+        max_tokens: int = 256,
+        learn_unknown: bool = True,
+        response_id: str | None = None,
+    ) -> dict[str, Any]:
+        """One chat turn over a user message: infer appraisal, optionally look up unknowns, reply.
+
+        - If `reply_text` is given, it is the semantic content (local, no LLM).
+        - Otherwise `ctx.llm` must be configured; the model writes under CGK's system prompt.
+        - Unknown emotion terms in the message are looked up under `exploration` budget.
+        """
+        from .user_relation.emotion import infer_appraisal
+
+        learned: list[dict[str, Any]] = []
+        if learn_unknown:
+            try:
+                lookup = self.curious_lookup(query=user_message, max_terms=2)
+                learned = lookup.get("learned", [])
+            except Exception:
+                learned = []
+        resolved_appraisal = appraisal if appraisal is not None else infer_appraisal(user_message)
+        if reply_text is None:
+            out = self.reply_with_llm(
+                user_message=user_message,
+                appraisal=resolved_appraisal,
+                style=style,
+                max_tokens=max_tokens,
+                response_id=response_id,
+            )
+        else:
+            out = self.respond(
+                semantic_content=reply_text,
+                intent="reply",
+                appraisal=resolved_appraisal,
+                style=style,
+                response_id=response_id,
+            )
+        out["inferred_appraisal"] = resolved_appraisal.to_dict()
+        out["learned_terms"] = learned
+        return out
 
     # ------------------------------------------------------------ style audit
     def audit_style(self, response_id: str, text: str) -> list[dict[str, Any]]:

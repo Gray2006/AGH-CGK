@@ -203,6 +203,103 @@ class AffectDynamics:
         self.history.append(new_state)
         return new_state
 
+    def nudge(
+        self, *, valence: float = 0.0, arousal: float = 0.0, dominance: float = 0.0, reason: str = ""
+    ) -> AffectState:
+        """Small direct push from social feedback (e.g. praise or correction)."""
+        s = self.state
+        val = _clamp(s.valence + valence, -1, 1)
+        aro = _clamp(s.arousal + arousal, 0, 1)
+        dom = _clamp(s.dominance + dominance, 0, 1)
+        unc = s.uncertainty
+        intensity = _clamp(max(abs(val), abs(aro - 0.5) * 1.4, abs(dom - 0.5) * 1.2), 0.0, 1.0)
+        new_state = AffectState(
+            valence=val,
+            arousal=aro,
+            dominance=dom,
+            turn_index=s.turn_index,
+            intensity=intensity,
+            uncertainty=unc,
+        )
+        new_state = AffectState(
+            valence=new_state.valence,
+            arousal=new_state.arousal,
+            dominance=new_state.dominance,
+            turn_index=s.turn_index,
+            intensity=intensity,
+            uncertainty=unc,
+            label=label_for(new_state),
+        )
+        self.state = new_state
+        self.history.append(new_state)
+        return new_state
+
+    def export_state(self) -> dict[str, Any]:
+        return {
+            "persona": {
+                "baseline_valence": self.persona.baseline_valence,
+                "baseline_arousal": self.persona.baseline_arousal,
+                "baseline_dominance": self.persona.baseline_dominance,
+                "inertia": self.persona.inertia,
+                "contagion": self.persona.contagion,
+                "decay": self.persona.decay,
+                "expressiveness": self.persona.expressiveness,
+                "drift": self.persona.drift,
+                "warmth": self.persona.warmth,
+            },
+            "state": {
+                "valence": self.state.valence,
+                "arousal": self.state.arousal,
+                "dominance": self.state.dominance,
+                "turn_index": self.state.turn_index,
+                "label": self.state.label,
+                "intensity": self.state.intensity,
+                "uncertainty": self.state.uncertainty,
+            },
+            "history": [
+                {
+                    "valence": h.valence,
+                    "arousal": h.arousal,
+                    "dominance": h.dominance,
+                    "turn_index": h.turn_index,
+                    "label": h.label,
+                    "intensity": h.intensity,
+                    "uncertainty": h.uncertainty,
+                }
+                for h in self.history[-12:]
+            ],
+        }
+
+    @classmethod
+    def from_state(cls, data: dict[str, Any], *, seed: int | None = None) -> AffectDynamics:
+        persona = PersonaAffect(**(data.get("persona") or {}))
+        dyn = cls(persona=persona, seed=seed)
+        raw = data.get("state") or {}
+        if raw:
+            state = AffectState(
+                valence=float(raw.get("valence", persona.baseline_valence)),
+                arousal=float(raw.get("arousal", persona.baseline_arousal)),
+                dominance=float(raw.get("dominance", persona.baseline_dominance)),
+                turn_index=int(raw.get("turn_index", 0)),
+                label=str(raw.get("label", "calm")),
+                intensity=float(raw.get("intensity", 0.0)),
+                uncertainty=float(raw.get("uncertainty", 0.2)),
+            )
+            dyn.state = state
+        dyn.history = [
+            AffectState(
+                valence=float(h.get("valence", 0.0)),
+                arousal=float(h.get("arousal", 0.45)),
+                dominance=float(h.get("dominance", 0.5)),
+                turn_index=int(h.get("turn_index", 0)),
+                label=str(h.get("label", "calm")),
+                intensity=float(h.get("intensity", 0.0)),
+                uncertainty=float(h.get("uncertainty", 0.2)),
+            )
+            for h in (data.get("history") or [])
+        ]
+        return dyn
+
     def tone(self) -> str:
         label = self.state.label
         return {

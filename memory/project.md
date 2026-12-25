@@ -82,3 +82,11 @@
 - RelationLayer.feedback() -> dialogue.feedback 事件；curious_lookup() 走 exploration 预留，写 emotion.lexicon.learned/rejected。
 - affect.py：blend（relief/disappointment/frustration/anticipation/tenderness/gratitude）+ rolling mood；respond 的 affect 字典现为 {state, blend, mood,...}。
 - respond/express 用学到的开场/收尾（voice 字段），tests 284 项。
+
+## 2026-12-25 v0.6.1 接入对话与学习闭环
+
+- RelationLayer.converse(user_message, reply_text=None)：推断情绪(infer_appraisal) -> 可查不懂词(exploration 预算) -> 本地回复或 reply_with_llm。
+- reply_with_llm：ctx.llm 在带当前情绪状态/语气偏好的 system prompt 下写语义，走 execution 预算、记 tokens 与 system_prompt_hash。
+- feedback() 推动 affect（liked/accepted 提 valence，corrected/disliked 降 valence 升 arousal）。
+- persist_state/load_state 保存与恢复 voice/lexicon/affect；ctx.call_llm 与 MockLLM 支持 system。
+- infer_appraisal 在 user_relation/emotion.py；测试 291 项；版本 0.6.1。

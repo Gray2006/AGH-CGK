@@ -7,8 +7,8 @@
 [![CI](https://github.com/Gray2006/AGH-CGK/actions/workflows/ci.yml/badge.svg)](https://github.com/Gray2006/AGH-CGK/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-%3E%3D3.11-blue)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.6.0-orange)](https://github.com/Gray2006/AGH-CGK/releases)
-[![Tests](https://img.shields.io/badge/tests-284%20passing-brightgreen)](https://github.com/Gray2006/AGH-CGK/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/badge/version-0.6.1-orange)](https://github.com/Gray2006/AGH-CGK/releases)
+[![Tests](https://img.shields.io/badge/tests-291%20passing-brightgreen)](https://github.com/Gray2006/AGH-CGK/actions/workflows/ci.yml)
 
 </div>
 
@@ -32,7 +32,7 @@ AGH-CGK 把这一切做成治理原语，而不是事后日志。
 - **用户关系与表达**：Persona 证据图、主动触达治理、情感动力学（PAD 连续状态 + 惯性/传染/衰减）、反谄媚审计、隐私分级。
 - **对话单入口**：`RelationLayer.respond()` 一次完成 情绪评价 → 状态更新 → 计划 → 渲染 → 风格审计；`feedback()` 按用户反馈调措辞权重，`curious_lookup()` 对不懂的情绪词按治理流程查询入库；本地确定性、零额外 Token。
 - **可验证审计**：签名事件链、审计包 v2、RFC 6962 透明日志包含/一致性证明。
-- **零真实 Token 的 CI**：284 项测试全部离线 mock，外部模型/检索/QQ 均可替换。
+- **零真实 Token 的 CI**：291 项测试全部离线 mock，外部模型/检索/QQ 均可替换。
 
 ## 架构一览
 
@@ -62,7 +62,7 @@ cd AGH-CGK
 python -m venv .venv && . .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
 
-python -m pytest -q                 # 284 项测试，零真实 Token
+python -m pytest -q                 # 291 项测试，零真实 Token
 python examples/e2e_learning_loop.py   # 学习闭环离线演示
 python examples/relation_scenarios.py  # 中文对话 + 情感动力学场景
 ```

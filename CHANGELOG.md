@@ -3,6 +3,22 @@
 All notable changes are documented here. Versions follow Semantic Versioning
 (MAJOR.MINOR.PATCH) and each release has a matching git tag (`vX.Y.Z`).
 
+## 0.6.1 (2026-12-25)
+
+Chat integration and learning loop:
+
+- `RelationLayer.converse(user_message, reply_text=None, ...)`: one chat turn over a user message;
+  infers appraisal from simple affect cues (`infer_appraisal`), optionally looks up unknown terms
+  under `exploration` budget, then replies locally or via `reply_with_llm`.
+- `RelationLayer.reply_with_llm(...)`: calls `ctx.llm` (MockLLM/RealLLM) under an explicit `execution`
+  reservation with a system prompt encoding the AI's current affect and learned tone preferences;
+  records tokens and `system_prompt_hash`.
+- `feedback()` now nudges the AI's affect state (liked/accepted raise valence, corrected/disliked lower it
+  and raise arousal).
+- `persist_state(path)` / `load_state(path)`: save/restore learned voice, lexicon and affect;
+  never touches governance config.
+- `ctx.call_llm` / MockLLM accept an optional `system` prompt.
+- Tests: 291 green, zero real tokens.
 ## 0.6.0 (2026-12-25)
 
 Learned emotion/voice + curiosity: less templated replies, feedback-driven adaptation:

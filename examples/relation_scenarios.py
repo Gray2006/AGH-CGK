@@ -124,6 +124,19 @@ def main() -> int:
     ]
     learned2 = relation.curious_lookup(query="情绪颗粒度是什么意思")
     print(json.dumps({"feedback": fb["signal"], "learned": learned2["learned"]}, ensure_ascii=False))
+    # 接入 LLM 的一轮对话：用户消息 -> 推断情绪 -> 可查询不懂的词 -> LLM 按 CGK 状态写语义 -> 润色与审计
+    from agh_cgk.adapters.llm import RuleLLM
+
+    ctx2 = CGKContext(clock=FakeClock())
+    ctx2.llm = RuleLLM({"又挂了": "构建挂在解析那步，先看空输入分支。"})
+    chat = RelationLayer(ctx2)
+    reply = chat.converse(user_message="又挂了，改了三遍都没好", style="short")
+    print(
+        json.dumps(
+            {"converse": {"emotion": reply["emotion_label"], "text": reply["text"], "tokens": reply["llm_tokens"]}},
+            ensure_ascii=False,
+        )
+    )
     print(json.dumps({"events": len(ctx.store.events), "verify": ctx.store.verify()}, ensure_ascii=False))
     return 0 if ctx.store.verify() else 1
 

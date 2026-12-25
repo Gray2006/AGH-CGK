@@ -97,6 +97,7 @@ class CGKContext:
         operation: str = "llm",
         task_type: str = "default",
         idempotency_key: str,
+        system: str | None = None,
     ) -> dict[str, Any]:
         """Call the configured LLM under a pre-authorised reservation.
 
@@ -118,7 +119,10 @@ class CGKContext:
             session_id=self.session_id,
         )
         try:
-            text = self.llm.complete(prompt, max_tokens=max_tokens)
+            try:
+                text = self.llm.complete(prompt, max_tokens=max_tokens, system=system)
+            except TypeError:
+                text = self.llm.complete(prompt, max_tokens=max_tokens)
         except Exception:
             self.adapter.release(reservation)
             raise
