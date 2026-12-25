@@ -65,3 +65,12 @@
 - 新增 examples/relation_scenarios.py（6 个离线对话/情感场景）与 runner 测试。
 - 新增 docs/dialogue_emotion_examples.md（真实运行输出，中文说明）。
 - 测试 261 项；版本 0.4.2。
+
+## 2026-12-25 v0.5.0 情感动力学（更拟真、不固定句式）
+
+- 文献：PAD（Mehrabian & Russell 1974）、Russell 1980 环形模型、EmotionIC（arXiv:2303.11117）惯性/传染、Gross 1998 调节、Picard 1997、ECM 2017、CPM-MultiAgent 2026、情绪传染 2026。
+- user_relation/affect.py：AffectState(valence/arousal/dominance/uncertainty)、PersonaAffect(惯性/传染/衰减/漂移)、AffectDynamics.step 状态递进、PAD 标签映射（dominance 区分 anger/concern/sadness）。
+- RelationLayer.respond()/express() 每回合推进 affect 并写 emotion.state 事件；重复坏消息从 sadness→concerned，valence 继续变负；好新闻把状态拉回 joy。
+- renderer acknowledgement 开场句扩成多候选，按语言/语气/回合变体轮换，不再固定一句。
+- 全部本地确定性（可选 seed）；无额外 LLM 调用/Token；边界检查仍在润色之前。
+- 测试 270 项；示例新增 multi_turn；docs/references.md、docs/dialogue_emotion_examples.md 已更新。

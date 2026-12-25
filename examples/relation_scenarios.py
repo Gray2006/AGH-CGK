@@ -1,4 +1,4 @@
-"""中文对话场景示例：通过 CGK 走完 情绪评价 → 对话计划 → 渲染 → 风格审计。
+"""中文对话场景示例：通过 CGK 走完 情绪评价 → 情感状态更新 → 对话计划 → 渲染 → 风格审计。
 
 全部离线确定性运行，不调用模型、不消耗 Token。输出为代码真实返回的中文文本。
 """
@@ -80,6 +80,31 @@ def main() -> int:
             "style_flags": result.get("style_flags", []),
         }
         print(json.dumps(record, ensure_ascii=False))
+    # 多轮：同一句坏消息重复三次，再看情绪状态如何递进；然后好新闻把状态拉回来
+    multi = []
+    bad = Appraisal(goal_congruence=0.1, agency="circumstance", controllability=0.2, certainty=0.8)
+    good = Appraisal(goal_congruence=0.9, agency="other", certainty=0.9)
+    for _ in range(3):
+        res = relation.respond(semantic_content="构建又挂了。", appraisal=bad, style="short")
+        multi.append(
+            {
+                "turn": res["affect"]["turn_index"],
+                "emotion": res["emotion_label"],
+                "valence": res["affect"]["valence"],
+                "text": res["text"],
+            }
+        )
+    for _ in range(3):
+        res = relation.respond(semantic_content="终于全绿了。", appraisal=good, style="short")
+        multi.append(
+            {
+                "turn": res["affect"]["turn_index"],
+                "emotion": res["emotion_label"],
+                "valence": res["affect"]["valence"],
+                "text": res["text"],
+            }
+        )
+    print(json.dumps({"multi_turn": multi}, ensure_ascii=False))
     print(json.dumps({"events": len(ctx.store.events), "verify": ctx.store.verify()}, ensure_ascii=False))
     return 0 if ctx.store.verify() else 1
 

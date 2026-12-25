@@ -72,9 +72,33 @@ _AI_TELL_PATTERNS: tuple[tuple[str, str], ...] = (
     (r"总的来说[，,]\s*", ""),
 )
 _ACK_OPENERS = {
-    "concerned": ("That sounds heavy. ", "I hear the weight in that. ", "That's a lot to sit with. ", "听着就沉。 "),
-    "serious": ("Fair point. ", "I see what you mean. ", "Okay, let me be direct. ", "说得在理。 "),
-    "warm": ("Yeah. ", "I get that. ", "That's a good one. ", "懂。 "),
+    "concerned": (
+        "That sounds heavy. ",
+        "I hear the weight in that. ",
+        "That's a lot to sit with. ",
+        "Rough one. ",
+        "Yeah, that's a hard place to be. ",
+        "听着就沉。 ",
+        "这确实不好受。 ",
+        "换我也有点顶不住。 ",
+    ),
+    "serious": (
+        "Fair point. ",
+        "I see what you mean. ",
+        "Okay, let me be direct. ",
+        "Right, let's be straight. ",
+        "说得在理。 ",
+        "我直说吧。 ",
+    ),
+    "warm": (
+        "Yeah. ",
+        "I get that. ",
+        "That's a good one. ",
+        "Nice. ",
+        "Ha, okay. ",
+        "懂。 ",
+        "可以啊。 ",
+    ),
 }
 _PACE_SENTENCES = {"short": 2, "normal": 4, "gentle": 5}
 
@@ -117,6 +141,7 @@ def humanize(
     tone: str = "neutral",
     style: str = "default",
     acknowledgement: bool = False,
+    variant: int = 0,
 ) -> tuple[str, dict[str, Any]]:
     """Local, deterministic polish: removes AI tells, varies rhythm, softens lists.
 
@@ -134,9 +159,7 @@ def humanize(
             cleaned = " ".join(sentences[:limit])
             notes.append("tightened")
     if acknowledgement and not _starts_with_ack(cleaned):
-        opener = _ACK_OPENERS.get(tone, ("I hear you. ",))[0]
-        if _contains_cjk(cleaned) and not _contains_cjk(opener):
-            opener = _ACK_OPENERS.get(tone, ("I hear you. ",))[-1]
+        opener = _pick_opener(tone, _contains_cjk(cleaned), variant)
         cleaned = opener + cleaned if cleaned else opener.strip()
         notes.append("acknowledgement_added")
     # avoid a monotonous "Firstly... Secondly..." feel: drop leading ordinal markers
@@ -148,12 +171,39 @@ def humanize(
     return cleaned, {"removed": removed, "notes": notes, "tone": tone}
 
 
+def _pick_opener(tone: str, cjk: bool, variant: int = 0) -> str:
+    group = _ACK_OPENERS.get(tone, ("I hear you. ", "我听着呢。 "))
+    same_language = [g for g in group if _contains_cjk(g) == cjk]
+    candidates = same_language or list(group)
+    return candidates[variant % len(candidates)]
+
+
 def _starts_with_ack(text: str) -> bool:
     low = text.lower()
     for group in _ACK_OPENERS.values():
         if any(low.startswith(g.lower()) for g in group):
             return True
-    return low.startswith(("i hear", "that sounds", "i get", "fair point", "yeah", "听着就沉", "说得在理", "懂。"))
+    return low.startswith(
+        (
+            "i hear",
+            "that sounds",
+            "i get",
+            "fair point",
+            "yeah",
+            "that's a good one",
+            "rough one",
+            "right, let",
+            "nice.",
+            "ha, okay",
+            "听着就沉",
+            "说得在理",
+            "懂。",
+            "这确实不好受",
+            "换我也有点",
+            "我直说吧",
+            "可以啊",
+        )
+    )
 
 
 def _contains_cjk(text: str) -> bool:
@@ -186,6 +236,7 @@ class EmotionRenderer:
         lease_id: str,
         response_id: str,
         acknowledgement: bool = False,
+        variant: int = 0,
     ) -> RenderedResponse:
         if emotion_label not in EMOTION_LABELS:
             raise ValueError(f"unknown emotion_label: {emotion_label}")
@@ -197,7 +248,7 @@ class EmotionRenderer:
             text = "[boundary_blocked]"
         else:
             tone = _TONE_FOR_LABEL.get(emotion_label, "neutral")
-            text, _meta = humanize(text, tone=tone, style=style, acknowledgement=acknowledgement)
+            text, _meta = humanize(text, tone=tone, style=style, acknowledgement=acknowledgement, variant=variant)
         self._render_count += 1
         return RenderedResponse(
             response_id=response_id,

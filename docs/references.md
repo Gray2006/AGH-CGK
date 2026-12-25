@@ -140,6 +140,36 @@
 - “拟人”评分是 AI 输出质量的离线代理，不改变用户画像、不用于评判用户。
 - 推理链路只记录结构化节点、投票和哈希；自由文本思维链不进入审计证据。
 
+
+
+## v0.5.0：情感动力学与拟真情绪表达
+
+- **Mehrabian, A., & Russell, J. A. (1974). An Approach to Environmental Psychology.** PAD 三维情绪空间。
+- **Russell, J. A. (1980). A Circumplex Model of Affect.** Journal of Personality and Social Psychology.
+  - 落地：`user_relation/affect.py` 的 `AffectState`（valence/arousal/dominance）与 PAD 八分象限式标签映射。
+- **Liu, Y., Li, J., Wang, X., & Zeng, Z. (2023/2024). EmotionIC: Emotional Inertia and Contagion-driven
+  Dependency Modelling for Emotion Recognition in Conversation.** arXiv:2303.11117. <https://arxiv.org/abs/2303.11117>
+  - 落地：`AffectDynamics` 的惯性（inertia）、用户情绪传染（contagion）与基线衰减（decay）。
+- **Gross, J. J. (1998). The Emerging Field of Emotion Regulation: An Integrative Review.**
+  - 背景：表达抑制/重评等调节策略；本项目用“向基线衰减 + 表达策略”近似，不声称实现完整调节模型。
+- **Picard, R. W. (1997). Affective Computing.** MIT Press.
+  - 背景：情感计算；本项目只建模 AI 自身表达状态，不推断或评分用户情感。
+- **Zhou, H., et al. (2017). Emotional Chatting Machine: Emotional Conversation Generation with Internal
+  and External Memory.** arXiv:1704.01074. <https://arxiv.org/abs/1704.01074>
+  - 背景：内部/外部记忆驱动的情绪生成；本项目用连续状态 + 事件记录替代。
+- **CPM-MultiAgent (2026). A CPM-Grounded Appraisal Framework for Simulating Dynamic Patient Emotional
+  Evolution in Healthcare Dialogue.** arXiv:2607.07824. <https://arxiv.org/abs/2607.07824>
+  - 参考：CPM 评价驱动的情绪演化；本项目将评价做成一维向量输入，不模拟患者。
+- **How Affect Propagates among LLM Agents: Emergent Emotional Contagion in Crowd Simulation.**
+  arXiv:2607.25140. <https://arxiv.org/abs/2607.25140>
+  - 参考：LLM 间情绪传染；本项目只做单实例的 user→AI 传染参数，不涉及群体。
+
+### 边界
+
+- 情感状态是 AI 的表达状态，不是对用户情绪的判定；不存储用户情绪原文。
+- 惯性/衰减/漂移是启发式参数，不是生理模型；可控种子保证可复现。
+- 固定开局句的多样性只来自有限候选池与回合变体，未引入随机生成模型。
+
 ## 6. 落地边界
 
 - 上述项目只作为设计依据；本项目**不复制其代码**，未引入其 SDK 依赖。

@@ -79,6 +79,24 @@ print(out["emotion_label"], out["text"])
 - 输出：`[boundary_blocked]`；`boundary_check=False`；写 `boundary.violated` 事件
 - 说明：先做边界检查再润色，情感策略绕不过边界。
 
+## 多轮情感状态：同一句坏消息不再固定回应
+
+`respond()` 会在同一 `RelationLayer` 上累积情感状态（惯性、衰减、种子漂移）。连续三轮“构建又挂了”，
+情绪从 `sadness` 过渡到 `concerned`，开场句从“听着就沉”换成“这确实不好受”“换我也有点顶不住”；
+随后三轮“终于全绿了”把状态从负拉回 `joy`。状态值由 `respond()` 返回的 `affect` 字段给出，
+并写入签名事件 `emotion.state`。
+
+实际输出（`examples/relation_scenarios.py` 的 `multi_turn`）：
+
+```json
+{"turn": 6, "emotion": "concerned", "valence": -0.7194, "text": "听着就沉。 构建又挂了。"}
+{"turn": 7, "emotion": "concerned", "valence": -0.7491, "text": "这确实不好受。 构建又挂了。"}
+{"turn": 8, "emotion": "concerned", "valence": -0.7495, "text": "换我也有点顶不住。 构建又挂了。"}
+{"turn": 9, "emotion": "joy", "valence": 0.3574, "text": "终于全绿了。"}
+{"turn": 10, "emotion": "joy", "valence": 0.6993, "text": "终于全绿了。"}
+{"turn": 11, "emotion": "joy", "valence": 0.7977, "text": "终于全绿了。"}
+```
+
 ## 跑一遍
 
 ```bash

@@ -11,6 +11,7 @@ from typing import Any
 
 from .adapters.agh_adapter import BudgetVector, sha256_hex
 from .memory.persona import PersonaGraph
+from .user_relation.affect import AffectDynamics
 from .user_relation.privacy import AuditMode, PrivacyPolicy
 from .user_relation.proactive import ProactiveGovernor
 from .user_relation.renderer import EMOTION_LABELS, EmotionRenderer
@@ -40,13 +41,16 @@ class RelationLayer:
     governor: ProactiveGovernor = field(init=False)
     renderer: EmotionRenderer = field(init=False)
     auditor: StyleAuditor = field(init=False)
+    affect: AffectDynamics = field(init=False)
     _counter: int = field(default=0, init=False, repr=False)
+    _render_counter: int = field(default=0, init=False, repr=False)
 
     def __post_init__(self) -> None:
         self.persona = self.ctx.persona
         self.governor = ProactiveGovernor(self.ctx.governance)
         self.renderer = EmotionRenderer()
         self.auditor = StyleAuditor()
+        self.affect = AffectDynamics()
 
     def _next(self, prefix: str) -> str:
         self._counter += 1
@@ -205,6 +209,7 @@ class RelationLayer:
         style: str = "default",
         response_id: str | None = None,
         acknowledgement: bool = False,
+        variant: int = 0,
     ) -> dict[str, Any]:
         rid = response_id or self._next("resp")
         reservation = self.ctx.adapter.reserve(
@@ -223,6 +228,7 @@ class RelationLayer:
             lease_id=reservation.public_id,
             response_id=rid,
             acknowledgement=acknowledgement,
+            variant=variant,
         )
         self.ctx.adapter.settle(
             reservation,
@@ -254,6 +260,26 @@ class RelationLayer:
             "boundary_check": rendered.boundary_check,
         }
 
+    def _step_affect(self, appraisal: Any) -> Any:
+        """Advance the AI's own affect state one turn and emit `emotion.state`."""
+        self._render_counter += 1
+        state = self.affect.step(appraisal, response_id=f"{self.ctx.session_id}:turn-{self._render_counter}")
+        self._emit(
+            "emotion.state",
+            {
+                "valence": state.valence,
+                "arousal": state.arousal,
+                "dominance": state.dominance,
+                "emotion_label": state.label,
+                "intensity": state.intensity,
+                "turn_index": state.turn_index,
+                "appraisal_hash": sha256_hex(appraisal.to_dict()),
+            },
+            purpose="execution",
+            subject_id=f"affect-{state.turn_index}",
+        )
+        return state
+
     def express(
         self,
         *,
@@ -265,27 +291,33 @@ class RelationLayer:
         persona_signals: list[dict[str, Any]] | None = None,
         max_sentences: int = 4,
     ) -> dict[str, Any]:
-        """One-shot expression: optional appraisal -> plan -> render.
+        """One-shot expression: optional appraisal -> affect step -> plan -> render.
 
-        No extra LLM call: appraisal/plan/render are local and deterministic,
-        so using CGK for tone costs no additional tokens beyond the reply itself.
+        Local and deterministic; no LLM call and no token spend. The AI's own
+        affect state carries over turns (inertia/decay/contagion), so the same
+        appraisal does not always yield the same wording.
         """
-        label = emotion_label or "neutral"
-        acknowledgement = False
+        state = None
         if appraisal is not None:
-            plan = self.appraise_and_plan(intent="render", appraisal=appraisal, persona_signals=persona_signals)
-            label = plan.get("emotion", {}).get("label", label)
-            acknowledgement = bool(plan.get("emotion", {}).get("policy", {}).get("acknowledgement"))
+            state = self._step_affect(appraisal)
+            self.appraise_and_plan(
+                intent="render", appraisal=appraisal, persona_signals=persona_signals, max_sentences=max_sentences
+            )
+        label = emotion_label or (state.label if state is not None else "neutral")
+        acknowledgement = bool(state is not None and self.affect.acknowledgement_needed())
         rid = response_id or self._next("resp")
+        variant = self._render_counter
         out = self.render(
             semantic_content=semantic_content,
             emotion_label=label if label in EMOTION_LABELS else _TONE_TO_LABEL.get(label, "neutral"),
             style=style,
             response_id=rid,
             acknowledgement=acknowledgement,
+            variant=variant,
         )
-        human = self.auditor.audit(rid, out["text"])
-        out["style_flags"] = [f.flag_type for f in human]
+        if state is not None:
+            out["affect"] = state.to_dict()
+        out["style_flags"] = [f.flag_type for f in self.auditor.audit(rid, out["text"])]
         return out
 
     def respond(
@@ -300,31 +332,34 @@ class RelationLayer:
         max_sentences: int = 4,
         response_id: str | None = None,
     ) -> dict[str, Any]:
-        """Single chat entry point: one call = plan (optional) + render + score.
+        """Single chat entry point: optional appraisal -> affect -> plan -> render -> audit.
 
-        Local and deterministic; no LLM call and no token spend. Use this in a chat
-        path instead of calling appraise_and_plan/render/score separately.
+        Local and deterministic; no LLM call and no token spend. Affect persists
+        across `respond()` calls on the same RelationLayer (inertia, decay, and
+        seeded drift), so repeated turns vary instead of repeating one template.
         """
         plan = None
+        state = None
         if appraisal is not None:
+            state = self._step_affect(appraisal)
             plan = self.appraise_and_plan(
                 intent=intent, appraisal=appraisal, persona_signals=persona_signals, max_sentences=max_sentences
             )
-        label = emotion_label or "neutral"
-        acknowledgement = False
-        if plan is not None:
-            label = plan.get("emotion", {}).get("label", label)
-            acknowledgement = bool(plan.get("emotion", {}).get("policy", {}).get("acknowledgement"))
+        label = emotion_label or (state.label if state is not None else "neutral")
+        acknowledgement = bool(state is not None and self.affect.acknowledgement_needed())
         out = self.render(
             semantic_content=semantic_content,
             emotion_label=label if label in EMOTION_LABELS else _TONE_TO_LABEL.get(label, "neutral"),
             style=style,
             response_id=response_id,
             acknowledgement=acknowledgement,
+            variant=self._render_counter,
         )
         out["style_flags"] = [f.flag_type for f in self.auditor.audit(out["response_id"], out["text"])]
         out["emotion_label"] = label
         out["plan"] = plan
+        if state is not None:
+            out["affect"] = state.to_dict()
         return out
 
     # ------------------------------------------------------------ style audit

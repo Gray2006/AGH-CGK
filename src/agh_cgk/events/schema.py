@@ -121,6 +121,7 @@ EVENT_REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
     "prompt_injection.blocked": ("evidence_id", "question_id", "signals", "source_hash"),
     "dialogue.planned": ("plan_id", "intent", "moves", "emotion_label", "strategy", "max_sentences"),
     "emotion.appraised": ("appraisal_hash", "emotion_label", "intensity", "policy"),
+    "emotion.state": ("valence", "arousal", "dominance", "emotion_label", "intensity", "turn_index", "appraisal_hash"),
     "lease.attenuated": ("parent_digest", "child_digest", "scopes", "depth", "candidate_refs", "required_checks"),
 }
 

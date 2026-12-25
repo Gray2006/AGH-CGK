@@ -46,6 +46,7 @@ def _initial_state() -> dict[str, Any]:
         "lease_attenuations": [],
         "dialogue_plans": [],
         "emotion_appraisals": [],
+        "affect_states": [],
         "crisis": [],
         "violations": [],
         "dependency_risks": [],
@@ -251,6 +252,17 @@ def apply_event(state: dict[str, Any], event: CognitiveEvent) -> dict[str, Any]:
     elif etype == "framework.invoked":
         state["frameworks"].append(
             {"framework": payload["framework"], "entrypoint": payload["entrypoint"], "tool_name": payload["tool_name"]}
+        )
+    elif etype == "emotion.state":
+        state["affect_states"].append(
+            {
+                "valence": payload["valence"],
+                "arousal": payload["arousal"],
+                "dominance": payload["dominance"],
+                "emotion_label": payload["emotion_label"],
+                "intensity": payload["intensity"],
+                "turn_index": payload["turn_index"],
+            }
         )
     elif etype == "dialogue.planned":
         state["dialogue_plans"].append(

@@ -3,6 +3,21 @@
 All notable changes are documented here. Versions follow Semantic Versioning
 (MAJOR.MINOR.PATCH) and each release has a matching git tag (`vX.Y.Z`).
 
+## 0.5.0 (2026-12-25)
+
+Affect dynamics for more lifelike, less templated emotion expression:
+
+- `user_relation/affect.py`: PAD-style continuous affect state with emotional inertia, contagion
+  from the user's valence, decay toward a persona baseline, and bounded seeded drift; PAD-consistent
+  label mapping (anger vs concern vs sadness by dominance/arousal) per Mehrabian & Russell / Russell 1980
+  and EmotionIC (Liu et al. 2023, arXiv:2303.11117).
+- `RelationLayer.respond()`/`express()` now advance affect per turn and emit a signed `emotion.state` event
+  (valence/arousal/dominance/label/intensity/uncertainty/turn_index); repeated turns evolve instead of
+  repeating a fixed sentence.
+- Renderer acknowledgement openers expanded and selected by language, tone and turn variant, so the same
+  situation does not always produce the same opening.
+- All local/deterministic with an optional seed; zero extra LLM calls/tokens.
+- Tests: 270 green, zero real tokens.
 ## 0.4.2 (2026-12-25)
 
 Optimization / bug-fix patch:
