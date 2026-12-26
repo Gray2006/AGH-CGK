@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Protocol
 
 
 @dataclass
@@ -14,6 +14,10 @@ class RetrievalResult:
     claim: str
     license: str = "cc0"
     polluted: bool = False
+
+
+class Retriever(Protocol):
+    def search(self, query: str, *, sources: list[str] | tuple[str, ...], max_tokens: int) -> list[RetrievalResult]: ...
 
 
 @dataclass

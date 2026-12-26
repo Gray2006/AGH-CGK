@@ -130,6 +130,33 @@ def overlap_with_previous(reply: str, previous: list[str] | None) -> float:
     return round(worst, 4)
 
 
+_FRAMES = {
+    "contrast": r"不是.{1,60}而是",
+    "sequence": r"^(?:我们|你可以|可以|不妨)?先.{1,60}[，。]\s*再",
+    "offer": r"如果你愿意.{1,40}(?:可以|帮你)",
+    "reflection": r"^(?:听起来|听上去|看起来|我能感受到|我能理解)",
+    "validation": r"^.{1,24}(?:很正常|可以理解|并不容易)[，。]",
+    "listing": r"首先.{1,80}其次",
+}
+
+
+def repetition(reply: str, recent: list[str]) -> list[str]:
+    """Look at syntax and sentence edges as well as literal content."""
+    if not recent or len(reply.strip()) < 6:
+        return []
+    reasons = []
+    if overlap_with_previous(reply.lower(), [r.lower() for r in recent]) > 0.72:
+        reasons.append("content")
+    for name, pattern in _FRAMES.items():
+        if re.search(pattern, reply) and any(re.search(pattern, old) for old in recent[-2:]):
+            reasons.append(name)
+    if any(reply[:6] == old[:6] for old in recent[-3:]):
+        reasons.append("opening")
+    if reply.endswith(("?", "？")) and any(reply[-6:] == old[-6:] for old in recent[-3:]):
+        reasons.append("closing")
+    return reasons
+
+
 @dataclass(frozen=True)
 class QualityReport:
     echo: float
@@ -161,7 +188,12 @@ class DialogueQualityChecker:
     _recent_replies: list[str] = field(default_factory=list, init=False, repr=False)
     _recent_openers: list[str] = field(default_factory=list, init=False, repr=False)
 
-    def check(self, *, query: str, reply: str, previous: list[str] | None = None) -> QualityReport:
+    def repeats(self, reply: str) -> list[str]:
+        return repetition(reply, self._recent_replies)
+
+    def check(
+        self, *, query: str, reply: str, previous: list[str] | None = None, remember: bool = True
+    ) -> QualityReport:
         warnings: list[str] = []
         echo = echo_rate(query, reply) if query else 1.0
         if query and echo < self.min_echo:
@@ -170,6 +202,9 @@ class DialogueQualityChecker:
         overlap = overlap_with_previous(reply, recent)
         if overlap > self.max_overlap:
             warnings.append(f"repeat: {overlap:.0%} overlap with a recent reply")
+        frames = [name for name in repetition(reply, recent) if name != "content"]
+        if frames:
+            warnings.append("repeat_form: " + ", ".join(frames))
         length = len(reply.strip())
         if length > self.max_length:
             warnings.append(f"long: {length} chars")
@@ -178,14 +213,14 @@ class DialogueQualityChecker:
         if len(openers) >= 3:
             top = max(openers.count(o) for o in set(openers))
             concentration = top / len(openers)
-            if concentration > self.max_opener_concentration:
+            if opener and openers.count(opener) / len(openers) > self.max_opener_concentration:
                 warnings.append(f"repetitive_opener: {opener!r} starts {concentration:.0%} of recent replies")
         else:
             concentration = 0.0
         if re.search(r"(?i)(as an ai|作为一个\s*ai|综上所述|首先[，,].*其次)", reply):
             warnings.append("ai_tell: stiff phrase survived")
-        if reply.strip():
-            self._recent_replies.append(reply.strip())
+        if remember and reply.strip():
+            self._recent_replies.append(reply.strip()[:800])
             self._recent_replies = self._recent_replies[-6:]
             self._recent_openers.append(reply.strip()[:1])
             self._recent_openers = self._recent_openers[-8:]

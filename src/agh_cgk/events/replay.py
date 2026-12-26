@@ -255,6 +255,8 @@ def apply_event(state: dict[str, Any], event: CognitiveEvent) -> dict[str, Any]:
         state["frameworks"].append(
             {"framework": payload["framework"], "entrypoint": payload["entrypoint"], "tool_name": payload["tool_name"]}
         )
+    elif etype == "dialogue.adapted":
+        state.setdefault("dialogue_updates", []).append(dict(payload))
     elif etype == "dialogue.feedback":
         state["dialogue_feedback"].append(
             {"response_id": payload["response_id"], "signal": payload["signal"], "profile": payload["profile"]}

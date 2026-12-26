@@ -2,157 +2,148 @@
 
 # AGH-CGK
 
-**受治理的 AGI 认知与学习底座** —— 建模、推理、检索、记忆、技能提升都在 AGH 治理契约下变成可预授权、可验签、可重放、可回滚的事件。
+**让 AI 智能体从反馈中学习，让每次技能更新都有据可查、可以回滚。**
+
+A Python framework for AI agents that learn from feedback, track evidence, and roll back skill updates.
 
 [![CI](https://github.com/Gray2006/AGH-CGK/actions/workflows/ci.yml/badge.svg)](https://github.com/Gray2006/AGH-CGK/actions/workflows/ci.yml)
-[![Python](https://img.shields.io/badge/python-%3E%3D3.11-blue)](https://www.python.org/)
-[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.8.0-orange)](https://github.com/Gray2006/AGH-CGK/releases)
-[![Tests](https://img.shields.io/badge/tests-314%20passing-brightgreen)](https://github.com/Gray2006/AGH-CGK/actions/workflows/ci.yml)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB)](pyproject.toml)
+[![MIT License](https://img.shields.io/badge/License-MIT-16856A)](LICENSE)
+
+[快速开始](#快速开始) · [对话与反馈](#对话与反馈) · [技能如何更新](#技能如何更新) · [自适应对话](docs/adaptive_dialogue.md) · [接入指南](docs/usage.md) · [更新记录](CHANGELOG.md)
 
 </div>
 
-AGH-CGK 是构建在 [Gray2006/AGH](https://github.com/Gray2006/AGH) 治理契约之上的 **AGI 受治理认知与学习底座**。
-它不修改 AGH 核心、不是 fork，只依赖 AGH 公开契约。（AGH-CGK is built on the governance contract of Gray2006/AGH. It is not a fork and does not modify AGH core.）
+AGH-CGK 是一个面向智能体开发者的 Python 库。它把**对话偏好、知识检索、技能版本和审计记录**接到同一个会话里。你可以沿用现有模型和工具，逐步接入需要的能力。
 
-> [!NOTE]
-> 只需最小治理内核？直接用 AGH。想要「好奇心求知 + 技能学习 + 用户关系 + 可审计对话」整套闭环，用 AGH-CGK。
+用户说“以后尽量简短点”，应用就能把这条反馈记入用户偏好，指导后续回复。新技能上线后表现变差，开发者可以查到更新时用过哪些证据、当时允许改什么，并恢复到上一个可用版本。
 
-## 为什么需要它
-
-自主智能体真正缺的不是更强的模型，而是**可审计的行为边界**：
-花多少预算、改了什么技能、为什么主动联系用户、情绪表达是否越界，都应当有签名事件可查、可重放、可回滚。
-AGH-CGK 把这一切做成治理原语，而不是事后日志。
-
-## 核心特性
-
-- **治理优先**：每个外部动作先预授权、按 purpose 结算、写签名事件；可重放、可审计、可回滚。
-- **自主自发学习闭环**：问题账本 → 检索与证据 → 出处记忆 → 推理与仲裁 → 技能提升 → 监控与新问题。
-- **技能与租约**：SkillGraph、UpdateLease、T0/T1/T2 治理门、版本链与回滚、能力衰减。
-- **用户关系与表达**：Persona 证据图、主动触达治理、情感动力学（PAD 连续状态 + 惯性/传染/衰减）、反谄媚审计、隐私分级。
-- **对话单入口**：`RelationLayer.respond()` 一次完成 情绪评价 → 状态更新 → 计划 → 口语化渲染 → 质量自查与风格审计；`feedback()` 按用户反馈调措辞权重，`converse()` 从用户话里吸收短表达并组合新开场，`curious_lookup()` 对不懂的情绪词按治理流程查询入库；本地确定性、零额外 Token。
-- **可验证审计**：签名事件链、审计包 v2、RFC 6962 透明日志包含/一致性证明。
-- **零真实 Token 的 CI**：314 项测试全部离线 mock，外部模型/检索/QQ 均可替换。
-
-## 架构一览
-
-```
-                    ┌─────────────────────────────────────────┐
-                    │             AGH 治理契约                │
-                    │  预算账本 · 出处签名 · T0/T1/T2 · Arena  │
-                    └───────────────────┬─────────────────────┘
-                                        │ 仅在 adapters/agh_adapter.py 隔离
-┌───────────────────────────────────────┴───────────────────────────────────────┐
-│                               AGH-CGK 认知层                                  │
-│                                                                               │
-│  问题账本 ──▶ 检索/证据 ──▶ 出处记忆 ──▶ 推理链 ──▶ Arena ──▶ 技能图谱/租约  │
-│       ▲                                                │                      │
-│       └──────────── 监控/新问题 ◀── 回滚/多样性门 ◀────┘                      │
-│                                                                               │
-│  用户关系：Persona · 主动触达 · 情感动力学 · 对话计划 · 风格审计              │
-│  审计：事件链 · 重放 · 审计包 v2 · RFC 6962 透明日志 · 成本洞察               │
-└───────────────────────────────────────────────────────────────────────────────┘
-```
+| 想解决的问题 | 从这里开始 |
+| --- | --- |
+| 怎样让助手记住沟通偏好？ | 用 [RelationLayer](src/agh_cgk/relation.py) 处理对话、接收反馈、保存个人状态。 |
+| 一条新知识从哪里来？ | 用 [LearningLoop](src/agh_cgk/loop.py) 记录问题、检索来源和证据，再把通过检查的结果写入记忆。 |
+| 智能体能改什么、花多少？ | 用 [预算账本](src/agh_cgk/ledger_adapter/) 分配额度，用 [更新租约](src/agh_cgk/leases/) 限定变更对象、范围和有效期。 |
+| 怎样复查一次更新？ | 用 [事件存储](src/agh_cgk/events/store.py) 验签、重放并比对状态摘要，用 [技能图谱](src/agh_cgk/skills/) 回滚版本。 |
 
 ## 快速开始
 
-```bash
-git clone https://github.com/Gray2006/AGH-CGK.git
-cd AGH-CGK
-python -m venv .venv && . .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -e ".[dev]"
+需要 Python 3.11 及以上版本和 Git。请在包含 `examples/adaptive_chat.py` 的源码根目录运行命令。首次安装会下载依赖，包括 [项目锁定的 AGH 提交](pyproject.toml)。安装完成后，下面的演示可以离线运行，无需模型密钥。
 
-python -m pytest -q                 # 314 项测试，零真实 Token
-python examples/e2e_learning_loop.py   # 学习闭环离线演示
-python examples/relation_scenarios.py  # 中文对话 + 情感动力学场景
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -e ".[dev]"
+python examples/e2e_learning_loop.py
 ```
 
-一行调用对话表达（不消耗额外 Token）：
+Windows PowerShell 请用 `.\.venv\Scripts\Activate.ps1` 激活虚拟环境。
+
+**第一次运行，先看这两行。** [离线演示](examples/e2e_learning_loop.py) 用“天空为什么是蓝色的？”作为样例，比较两种预设解释，依次启用两个技能版本，再主动回滚一次。
+
+```text
+promoted: True rolled_back_version: 1.0.0
+replay check mismatches: []
+```
+
+第一行表示技能已启用并回到 `1.0.0`。第二行的空列表表示重放得到的状态摘要与记录一致。你可以用这个例子验证自己的环境，再替换检索器或模型。
+
+## 对话与反馈
+
+已有模型或应用负责生成答案时，把回答草稿传给 `converse()`。下面的示例会去掉草稿开头的“需要注意的是”和结尾的客套话，再记录用户对回复长度的反馈。
 
 ```python
-from agh_cgk.events.clock import FakeClock
 from agh_cgk.loop import CGKContext
 from agh_cgk.relation import RelationLayer
-from agh_cgk.user_relation import Appraisal
 
-relation = RelationLayer(CGKContext(clock=FakeClock()))
-out = relation.respond(
-    semantic_content="构建在 test_parse_empty_input 失败，空列表时返回了 None。",
-    appraisal=Appraisal(goal_congruence=0.15, agency="circumstance", controllability=0.2, certainty=0.8),
+ctx = CGKContext()
+chat = RelationLayer(ctx)
+
+reply = chat.converse(
+    user_message="构建为什么失败？",
+    reply_text="需要注意的是，解析器遇到空列表时返回了 None，导致测试失败。希望这能帮到你！",
+    style="short",
 )
-print(out["emotion_label"], out["text"])
-# sadness 这确实不好受。 构建在 test_parse_empty_input 失败，空列表时返回了 None。
+print(reply["text"])
+# 解析器遇到空列表时返回了 None，导致测试失败。
+
+feedback = chat.feedback(reply["response_id"], "corrected", note="以后尽量简短点")
+print(feedback["profile"]["verbosity"])  # 0.42，初始值为 0.50
+assert ctx.store.verify()
+assert ctx.store.check_recorded_digests() == []
 ```
 
-依赖锁定：`agh-gestalt` 指向 `Gray2006/AGH` 固定 commit（见 `pyproject.toml`），不跟 PyPI 浮版本。
+`verbosity` 越低，后续回复越倾向于简短。跨进程保留偏好时，调用 `chat.persist_state(path)`，下次用 `chat.load_state(path)` 恢复。每位用户应有独立的会话和状态文件。
 
-## 实际效果：多轮对话的情感状态
+### 一段对话里，助手学到了什么？
 
-同一句坏消息连说三轮，情绪不是一句固定套话：
+运行 `python examples/adaptive_chat.py`。演示使用预设的模型草稿，程序实际执行语境判断、资料查阅、偏好更新和撤销。
 
-| 回合 | 情绪 | valence | 输出 |
-|---|---|---|---|
-| 1 | concerned | -0.72 | 听着就沉。 构建又挂了。 |
-| 2 | concerned | -0.75 | 这确实不好受。 构建又挂了。 |
-| 3 | concerned | -0.75 | 换我也有点顶不住。 构建又挂了。 |
-| 4 | joy | 0.36 | 终于全绿了。 |
+| 用户说 | 程序如何处理 |
+| --- | --- |
+| 我说的「没电」就是好累。 | 记下这个用户对“没电”的个人用法。 |
+| 今天又没电了，只想说两句。 | 结合上文选择倾听，去掉草稿中的客套和例行反问，留下“你说，我听着。” |
+| 我分不清自己是委屈还是难过。 | 生成内部问题“「情绪颗粒度」通常指什么？”，从本地词典取得释义，供本轮模型参考。 |
+| 以后直接点，别总反问我。 | 更新表达偏好。调用 `chat.rollback_learning()` 可撤销最近一次偏好更新。 |
 
-情感状态（PAD：valence/arousal/dominance）带惯性、用户情绪传染、向基线衰减与有界种子漂移，
-每回合写签名事件 `emotion.state`。详见 [对话与情感表达示例](docs/dialogue_emotion_examples.md)。
+自动查阅由新消息触发，每轮最多查一个词。模型草稿重复时，系统最多额外调用一次模型尝试改写。可用 `learn_unknown=False` 和 `retry_repetition=False` 分别关闭这两项行为。
 
-## 不可违反的边界
+[自适应对话指南](docs/adaptive_dialogue.md) 介绍了真实模型配置、查阅范围、个人状态保存和最近五次偏好更新的回退方法。
 
-1. 只依赖 AGH 公开契约；所有 `agh.*` import 隔离在 `adapters/agh_adapter.py`，契约测试兜底。
-2. 所有外部动作先预授权：检索、记忆写入、推理原语、技能提升、主动触达、情感渲染、蒸馏提升，
-   全部走 `Ledger.reserve/settle` 并以 `purpose:<purpose>:<principal>:<operation>` 标注用途。
-3. 学习只允许更新：提示、工作流、阈值、技能、适配器；禁止权重、代码、安全边界、预算上限；预算上限不自动追加。
-4. T0 低风险自动（且需复验）；T1 需验证或人工；T2 拒绝或正式验证/人工；AI 不能自批 T1/T2，不能自批预算追加。
-5. 事件不可变、幂等键幂等、未知事件拒绝或降级记录、全部可 L1 重放（逐位一致）。
-6. 审计对象是 **AI 行为与治理合规**，不是用户情感内容；危机升级、边界违规、自批更新、预算越界是不可关闭的硬审计。
+## 技能如何更新
 
-## 目录结构
+[AGH](https://github.com/Gray2006/AGH) 提供账本、签名、事件日志和治理状态机。AGH-CGK 通过[公开契约适配层](src/agh_cgk/adapters/agh_adapter.py) 使用这些能力，负责编排从问题到技能更新的过程。
 
-```
-src/agh_cgk/
-  events/          # 事件信封、schema、签名、重放
-  ledger_adapter/  # 包装 AGH Ledger，分用途预算上限
-  questions/       # 问题账本、好奇心策略、状态机
-  retrieval/       # 检索计划、预授权、证据签名、注入防护
-  memory/          # 带出处记忆、验签检索、Persona 子图
-  reasoning/       # 推理程序、步级检查点、推理链（树/自一致性/验证）
-  skills/          # 技能图谱、提升、回滚、多样性门
-  leases/          # UpdateLease 申请/结算/回滚点/TTL/能力衰减
-  governance/      # T0/T1/T2 路由、Arena 仲裁适配
-  global_ledger/   # 全局因果账本、聚合越界检测
-  user_relation/   # Persona、主动触达、情感动力学、渲染、反谄媚、隐私
-  federation/      # Merkle 包含证明、RFC 6962 透明日志
-  insights/        # 成本归因、表达质量趋势、HTML 报告
-  adapters/        # 唯一的 AGH 依赖隔离层 + mock/真实适配器
-  loop.py          # 学习闭环编排
-tests/             # unit / contract / replay / tamper / budget / governance / e2e_mock
-examples/          # 可离线运行的端到端示例
-docs/              # 架构、事件契约、威胁模型、验收、文献、示例
+AGH-CGK uses the public AGH contract. It is not a fork and does not modify AGH core.
+
+```mermaid
+flowchart TD
+    Q["登记问题与探索预算"] --> B{"额度足够？"}
+    B -->|否| Stop["停止检索并记录原因"]
+    B -->|是| E["检索并核验来源"]
+    E --> M["写入带出处的记忆"]
+    M --> H["比较假设，提出技能候选"]
+    H --> G{"验证与授权通过？"}
+    G -->|否| Keep["保留当前版本"]
+    G -->|是| V["在租约内启用新版本"]
+    V --> R["监控效果"]
+    R -->|出现退步| Back["回滚并登记失败样本"]
+    Back --> Q
 ```
 
-## 文档
+**更新权限按风险分级。** T0 低风险变更可自动执行并复验。T1 需要通过验证或人工批准。T2 需要人工批准或满足形式化验证要求。智能体不能自行批准自己的更新或追加预算。
 
-| 想了解 | 看这里 |
-|---|---|
-| 上手与接口 | [docs/usage.md](docs/usage.md) |
-| 架构设计 | [docs/architecture.md](docs/architecture.md) |
-| 事件契约 | [docs/event_schema.md](docs/event_schema.md) |
-| 威胁模型 | [docs/threat_model.md](docs/threat_model.md) |
-| 对话与情感表达 | [docs/dialogue_emotion_examples.md](docs/dialogue_emotion_examples.md) |
-| 参考文献 | [docs/references.md](docs/references.md) |
-| 验收与里程碑 | [docs/acceptance.md](docs/acceptance.md) · [phase2](docs/phase2_acceptance.md) · [phase3](docs/phase3_acceptance.md) · [phase4](docs/phase4_acceptance.md) |
-| 版本与发布 | [CHANGELOG.md](CHANGELOG.md) · [docs/versioning.md](docs/versioning.md) · [Releases](https://github.com/Gray2006/AGH-CGK/releases) |
-| 上游 AGH 契约 | [GOVERNANCE_CONTRACT.md](https://github.com/Gray2006/AGH/blob/main/GOVERNANCE_CONTRACT.md) · [CONSUMER](GOVERNANCE_CONTRACT_CONSUMER.md) |
+这里的学习发生在应用层，涉及提示、工作流、阈值、技能和适配器。框架不会自行训练模型权重或改写项目源码。签名和重放能帮助核对记录，来源本身是否可信仍需结合业务判断。
 
-## 贡献
+## 接入现有项目
 
-欢迎 issue / PR。提交前确保 `ruff check .`、`ruff format --check .`、`python -m pytest -q` 通过，
-并且不要在测试或 CI 中引入真实 Token 或网络调用。
+- **接入模型**　将模型适配器传给 `CGKContext(llm=...)`，调用 `converse(user_message=...)` 时省略 `reply_text`。项目提供 [OpenAI 兼容接口和 Anthropic Messages 适配器](src/agh_cgk/adapters/llm_real/)，可查看[配置项](src/agh_cgk/adapters/llm_real/config.py)。
+- **接入知识源**　先用[本地 JSONL 语料](src/agh_cgk/retrieval/real_sources/sources.py)测试检索。需要外部词义时，再显式配置[联网查阅](src/agh_cgk/retrieval/real_sources/web_lookup.py)。
+- **接入工具**　用 [GovernedTool](src/agh_cgk/adapters/frameworks/) 包装已有 Python 函数，再接入 LangGraph、CrewAI 或 AutoGen 风格的工作流。
 
-## License
+> [!IMPORTANT]
+> 默认配置使用内存事件存储和演示签名密钥。部署前请配置独立密钥、持久化存储和预算，并限制个人状态文件的访问权限。启用外部模型或联网检索后，调用可能产生费用，数据也可能发送给服务提供方。
 
-[MIT](LICENSE)
+## 示例与文档
+
+| 任务 | 可运行示例 | 进一步阅读 |
+| --- | --- | --- |
+| 观察多轮语气变化 | [relation_scenarios.py](examples/relation_scenarios.py) | [对话与情感表达](docs/dialogue_emotion_examples.md) |
+| 检查探索预算耗尽时的行为 | [budget_refusal.py](examples/budget_refusal.py) | [架构与数据流](docs/architecture.md) |
+| 比较完整与脱敏的审计包 | [audit_bundle.py](examples/audit_bundle.py) | [事件契约](docs/event_schema.md) · [隐私分级](docs/privacy_audit.md) |
+| 了解用户画像与主动触达 | [e2e_relation_layer.py](examples/e2e_relation_layer.py) | [威胁模型](docs/threat_model.md) |
+
+更多资料见 [AGH 契约说明](GOVERNANCE_CONTRACT_CONSUMER.md)、[参考文献](docs/references.md)、[版本说明](docs/versioning.md) 和 [Releases](https://github.com/Gray2006/AGH-CGK/releases)。
+
+验收记录涵盖[基础能力](docs/acceptance.md)、[第二阶段](docs/phase2_acceptance.md)、[第三阶段](docs/phase3_acceptance.md)和[第四阶段](docs/phase4_acceptance.md)。
+
+## 参与贡献
+
+欢迎提交 [Issue](https://github.com/Gray2006/AGH-CGK/issues) 或 Pull Request。修复对话问题时，请附上脱敏的输入、实际回复和预期行为。测试使用离线数据和模拟适配器，提交前运行以下检查。
+
+```bash
+python -m ruff check .
+python -m ruff format --check .
+python -m pytest -q
+```
+
+本项目采用 [MIT 许可证](LICENSE)。

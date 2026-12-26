@@ -8,6 +8,7 @@ scoring or judging the user's feelings; user emotion content is not stored raw.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -220,90 +221,128 @@ class DialoguePlanner:
         return plan
 
 
-_NEG_WORDS = (
+# Match longest cues first so "不开心" is not counted again as "开心".
+_NEGATIVE = (
     "难过",
     "难受",
     "崩溃",
-    "烦",
+    "好烦",
+    "烦躁",
+    "烦了",
+    "心累",
+    "疲惫",
+    "难熬",
+    "撑不下去",
+    "压抑",
+    "失眠",
+    "烦死",
+    "很烦",
+    "心烦",
     "气死",
+    "生气",
     "绝望",
     "焦虑",
     "害怕",
     "委屈",
     "孤独",
+    "好累",
+    "很累",
     "累了",
+    "累死",
     "撑不住",
-    "失败了",
+    "失败",
     "挂了",
     "被裁",
-    "吵",
-    "哭",
-    "糟",
+    "吵架",
+    "哭了",
+    "糟糕",
+    "失落",
+    "失望",
+    "内耗",
+    "紧张",
+    "担心",
+    "沮丧",
+    "还是不行",
 )
-_POS_WORDS = ("开心", "高兴", "太好了", "成功", "通过了", "全绿", "搞定", "谢谢", "喜欢", "期待", "爽", "棒")
-_HIGH_AROUSAL = ("气死", "崩溃", "炸", "吵", "急", "慌", "兴奋")
+_POSITIVE = (
+    "开心",
+    "高兴",
+    "满意",
+    "兴奋",
+    "轻松多了",
+    "太好了",
+    "成功",
+    "通过了",
+    "全绿",
+    "搞定",
+    "谢谢",
+    "喜欢",
+    "期待",
+    "爽",
+    "真棒",
+    "不错",
+    "松了口气",
+    "松了一口气",
+    "终于好了",
+    "终于过了",
+)
+_HIGH_AROUSAL = ("气死", "崩溃", "吵架", "着急", "慌", "兴奋")
 _LOW_CONTROL = ("没办法", "只能", "被迫", "不得不", "无助", "控制不了")
+_CUES = re.compile("|".join(sorted((*_NEGATIVE, *_POSITIVE), key=len, reverse=True)))
+_NEGATION = re.compile(r"(?:并不|不是|不再|没有|没|不|(?<!特)别)(?:那么|怎么|太|很|再|真|觉得|感到)?$")
+_DEFINITION = re.compile(r"^(?:请问|我想知道)?(?:什么是|解释一下|.{1,16}(?:是什么意思|什么意思|是什么|怎么理解|是啥))")
+
+
+def _cues(text: str) -> list[float]:
+    values: list[float] = []
+    for clause in re.split(r"[，。！？,!?；;\n]|但是|不过|其实|而是|可是|但", text or ""):
+        clause = clause.strip()
+        if not clause or _DEFINITION.match(clause):
+            continue
+        current = []
+        negated = False
+        for match in _CUES.finditer(clause):
+            positive = match[0] in _POSITIVE
+            before = clause[: match.start()]
+            if _NEGATION.search(before):
+                # Absence of distress needn't imply joy.
+                if not positive or before.endswith(("不是不", "没有不")):
+                    negated = True
+                    continue
+                positive = False
+            if match[0] == "谢谢" and (values or current):
+                continue
+            strength = 0.75
+            if re.search(r"(?:有点|有些|一点点|稍微|略微)$", before):
+                strength = 0.5
+            elif match[0] in ("崩溃", "绝望", "撑不下去", "太好了") or re.search(
+                r"(?:非常|特别|超级|极其|太)$", before
+            ):
+                strength = 0.95
+            current.append(strength if positive else -strength)
+        if current or negated:
+            # Later evidence, especially after a contrast, describes the present.
+            values = current
+    return values
 
 
 def infer_appraisal(text: str) -> Appraisal:
-    """Cheap, deterministic reading of the user's message for affect cues.
-
-    This is only a heuristic for how the AI should respond (goal congruence and
-    urgency), not a diagnosis or a stored judgement about the user.
-    """
-    body = text or ""
-    neg = sum(1 for w in _NEG_WORDS if w in body)
-    pos = sum(1 for w in _POS_WORDS if w in body)
-    if neg > pos:
-        g = 0.2 if neg == 1 else 0.1
-    elif pos > neg:
-        g = 0.8 if pos == 1 else 0.9
-    else:
-        g = 0.5
-    high_arousal = any(w in body for w in _HIGH_AROUSAL)
-    control = 0.2 if any(w in body for w in _LOW_CONTROL) else 0.5
+    """A conversational cue, not a diagnosis. Avoid attributing blame by default."""
+    values = _cues(text)
+    score = sum(values)
+    g = 0.5
+    if score:
+        g += max(-0.4, min(0.4, 0.4 * score))
     return Appraisal(
         goal_congruence=g,
-        agency="other",
-        certainty=0.7 if (neg or pos) else 0.4,
-        controllability=control,
-        novelty=0.35 if high_arousal else 0.2,
+        agency="circumstance",
+        certainty=0.7 if values else 0.4,
+        controllability=0.2 if any(w in text for w in _LOW_CONTROL) else 0.5,
+        novelty=0.35 if values and any(w in text for w in _HIGH_AROUSAL) else 0.2,
     )
 
 
-_VALENCE_HINTS: tuple[tuple[str, float], ...] = (
-    ("崩溃", -0.9),
-    ("绝望", -0.9),
-    ("气死", -0.8),
-    ("被裁", -0.8),
-    ("难过多", -0.7),
-    ("好烦", -0.6),
-    ("烦死", -0.7),
-    ("累死", -0.6),
-    ("挂了", -0.5),
-    ("失败", -0.5),
-    ("难过", -0.7),
-    ("焦虑", -0.6),
-    ("委屈", -0.7),
-    ("开心", 0.8),
-    ("太好了", 0.9),
-    ("全绿", 0.7),
-    ("搞定", 0.6),
-    ("谢谢", 0.6),
-    ("不错", 0.5),
-    ("喜欢", 0.6),
-)
-
-
 def infer_user_valence(text: str) -> float:
-    """Rough valence cue from the user's message for affect contagion (-1..1, 0 = neutral)."""
-    body = text or ""
-    total = 0.0
-    count = 0
-    for word, value in _VALENCE_HINTS:
-        if word in body:
-            total += value
-            count += 1
-    if count == 0:
-        return 0.0
-    return max(-1.0, min(1.0, total / count))
+    """Rough valence cue for affect contagion (-1..1, 0 = neutral)."""
+    values = _cues(text)
+    return sum(values) / len(values) if values else 0.0

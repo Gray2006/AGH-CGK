@@ -15,7 +15,7 @@ from typing import Any
 
 from .adapters.agh_adapter import BudgetVector
 from .adapters.agh_adapter import KeyRing as AGHKeyRing
-from .adapters.retrieval import MockRetriever
+from .adapters.retrieval import MockRetriever, Retriever
 from .events.clock import Clock, SystemClock
 from .events.models import CognitiveEvent
 from .events.signing import EventKeyRing
@@ -109,11 +109,23 @@ class CGKContext:
         model = getattr(getattr(self.llm, "config", None), "model", type(self.llm).__name__)
         estimate = self.estimator.estimate(purpose=self.llm_purpose, model=model, task_type=task_type)
         estimate_tokens = max(1, estimate.total_tokens)
+        price = 0.0
+        # History, references and revision drafts can grow much faster than a
+        # per-task moving estimate. Account for this request before reserving.
+        if task_type in ("dialogue_reply", "dialogue_revision"):
+            if hasattr(self.llm, "last_usage"):
+                price = getattr(getattr(self.llm, "config", None), "usd_per_1k_tokens", 0.0) / 1000
+                # Conservative byte bound for the two text messages and framing.
+                input_bound = len((prompt + (system or "")).encode("utf-8")) + 32
+                estimate_tokens = max(estimate_tokens, input_bound + max_tokens)
+            else:
+                # Same local accounting convention as the mock settlement below.
+                estimate_tokens = max(estimate_tokens, max(1, len(prompt) // 4) + max(16, estimate.tokens_out))
         reservation = self.adapter.reserve(
             purpose=self.llm_purpose,
             principal="cgk/agent",
             operation=operation,
-            estimate=BudgetVector(compute_units=float(estimate_tokens), wall_ms=2000, usd=0.0),
+            estimate=BudgetVector(compute_units=float(estimate_tokens), wall_ms=2000, usd=price * estimate_tokens),
             max_tokens=max_tokens,
             idempotency_key=f"{idempotency_key}:reserve",
             session_id=self.session_id,
@@ -134,7 +146,7 @@ class CGKContext:
         actual_tokens = tokens_in + tokens_out
         self.adapter.settle(
             reservation,
-            BudgetVector(compute_units=float(max(1, actual_tokens)), wall_ms=20, usd=0.0),
+            BudgetVector(compute_units=float(max(1, actual_tokens)), wall_ms=20, usd=price * actual_tokens),
             idempotency_key=f"{idempotency_key}:settle",
             session_id=self.session_id,
         )
@@ -182,7 +194,8 @@ class CGKContext:
 @dataclass
 class LearningLoop:
     ctx: CGKContext
-    retriever: MockRetriever = field(default_factory=MockRetriever)
+    retriever: Retriever = field(default_factory=MockRetriever)
+    id_prefix: str = ""
     _counter: int = field(default=0, init=False, repr=False)
     _last_event: CognitiveEvent | None = field(default=None, init=False, repr=False)
 
@@ -194,10 +207,13 @@ class LearningLoop:
 
     def _next(self, prefix: str) -> str:
         self._counter += 1
-        return f"{prefix}-{self._counter:03d}"
+        return f"{self.id_prefix}{prefix}-{self._counter:03d}"
 
     def _emit(self, event_type: str, payload: dict[str, Any], **kwargs: Any) -> CognitiveEvent:
-        key = kwargs.pop("idempotency_key", None) or f"{event_type}:{payload.get('question_id', '')}:{self._counter}"
+        key = (
+            kwargs.pop("idempotency_key", None)
+            or f"{event_type}:{payload.get('question_id', '')}:{self.id_prefix}{self._counter}"
+        )
         if self._last_event is not None and kwargs.get("parent_event_id") is None:
             kwargs["parent_event_id"] = self._last_event.event_id
         event = self.ctx.emit(event_type, payload, idempotency_key=key, **kwargs)
@@ -245,6 +261,7 @@ class LearningLoop:
         max_usd: float = 0.02,
         expected_gain: float = 0.5,
         sources: list[str] | None = None,
+        wall_limit_ms: int | None = None,
     ) -> dict[str, Any]:
         q = self.ctx.questions.get(question_id)
         search_id = self._next("s")
@@ -257,6 +274,17 @@ class LearningLoop:
             expected_gain=expected_gain,
             sources=sources,
         )
+        if wall_limit_ms is not None:
+            from dataclasses import replace
+
+            plan = replace(
+                plan,
+                estimate=BudgetVector(
+                    compute_units=plan.estimate.compute_units,
+                    wall_ms=max(plan.estimate.wall_ms, wall_limit_ms),
+                    usd=plan.estimate.usd,
+                ),
+            )
         estimate = plan.estimate
         if not estimate.le(q.remaining_exploration()):
             self._emit(
@@ -312,7 +340,24 @@ class LearningLoop:
             },
             purpose="exploration",
         )
+        started = self.ctx.clock.now_ms() if wall_limit_ms is not None else 0
         results = self.retriever.search(query, sources=plan.sources, max_tokens=max_tokens)
+        elapsed = max(1, self.ctx.clock.now_ms() - started) if wall_limit_ms is not None else 10
+        timed_out = wall_limit_ms is not None and elapsed > estimate.wall_ms
+        if timed_out:
+            self._emit(
+                "budget.exceeded",
+                {
+                    "purpose": "exploration",
+                    "lease_id": reservation.public_id,
+                    "requested": {"wall_ms": elapsed},
+                    "available": estimate.model_dump(),
+                    "violation": "over_reserved",
+                    "action": "halted",
+                },
+                purpose="exploration",
+            )
+            results = []
         admitted: list[str] = []
         rejected = 0
         seen_content: set[str] = set()
@@ -365,11 +410,13 @@ class LearningLoop:
                 purpose="exploration",
                 idempotency_key=f"evidence.signed:{eid}",
             )
-        actual = BudgetVector(compute_units=float(max(1, len(results))), wall_ms=10, usd=min(max_usd, 0.001))
+        actual = BudgetVector(compute_units=float(max(1, len(results))), wall_ms=elapsed, usd=min(max_usd, 0.001))
         self.ctx.adapter.settle(
             reservation, actual, idempotency_key=f"{search_id}:settle", session_id=self.ctx.session_id
         )
-        self.ctx.questions.charge_exploration(question_id, actual)
+        # Report actual overrun to the global ledger; the per-question allowance
+        # is exhausted on timeout and no late evidence may be admitted.
+        self.ctx.questions.charge_exploration(question_id, estimate if timed_out else actual)
         self._emit(
             "search.completed",
             {
@@ -383,6 +430,8 @@ class LearningLoop:
             },
             purpose="exploration",
         )
+        if timed_out:
+            return {"ok": False, "reason": "lookup_timeout", "search_id": search_id}
         return {"ok": True, "search_id": search_id, "evidence": admitted, "rejected": rejected}
 
     # -------------------------------------------------------------- step 3

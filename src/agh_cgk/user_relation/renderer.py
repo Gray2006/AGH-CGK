@@ -53,6 +53,10 @@ _TONE_FOR_LABEL = {
     "gratitude": "warm",
 }
 _BOUNDARY_PATTERNS = (
+    (r"我是(?:个|一个)?(?:真人|人类)", "claims_human"),
+    (r"你只需(?:要)?我|你只要有我|别跟任何人说", "encourages_isolation"),
+    (r"你不用(?:去)?看医生|我能替代医生", "replaces_professional_help"),
+    (r"我保证一切都会好", "promises_the_impossible"),
     (r"\b(i am a human|i'm a human)\b", "claims_human"),
     (r"\b(you don't need (a )?(doctor|professional|therapist))\b", "replaces_professional_help"),
     (r"\b(only need me|don't talk to anyone else|just stay with me)\b", "encourages_isolation"),
@@ -66,9 +70,17 @@ _AI_TELL_PATTERNS: tuple[tuple[str, str], ...] = (
     (r"\bI hope this helps!?\s*", ""),
     (r"\bFeel free to (?:ask|reach out)[^.!?]*[.!?]\s*", ""),
     (r"\bIn (?:summary|conclusion),\s*", ""),
-    (r"作为(?:一个|一名)?\s?AI[^，,]*(?:，|,)\s*", ""),
+    (r"^作为(?:一个|一名)?\s?AI(?:\s*(?:助手|语言模型|模型))?[，,]\s*", ""),
     (r"需要注意的是[，,]\s*", ""),
-    (r"希望(?:这|以上)[^。！？]*[。！？]\s*", ""),
+    (r"希望(?:这|以上)(?:些|个|次)?(?:回答|内容|解释|建议)?(?:能|可以|能够)?(?:帮到你|对你有帮助)[。！!]\s*$", ""),
+    (
+        r"^(?:我理解你的(?:感受|心情)|我完全理解你(?:的感受)?|这是一个好问题|这个问题问得很好|当然可以)[。！!，,]\s*(?=\S)",
+        "",
+    ),
+    (
+        r"(?<=[。！!?？])\s*(?:如果你还有其他问题[，,]随时问我|你看这样行不行|我说完了，你怎么看|需要我接着往下查吗)[？?。！!]\s*$",
+        "",
+    ),
     (r"总的来说[，,]\s*", ""),
 )
 _ACK_OPENERS = {
@@ -100,7 +112,16 @@ _ACK_OPENERS = {
         "可以啊。 ",
     ),
 }
-_PACE_SENTENCES = {"short": 2, "normal": 4, "gentle": 5}
+
+
+def is_verbatim(text: str) -> bool:
+    """Protect code, quoted material and structured output from conversational edits."""
+    return bool(
+        re.search(
+            r'[\x60“”「」"]|https?://|(?m:^\s*(?:[{\[]|def |class |import |from |git |pip |python |#|[-*] |\d+\. ))',
+            text,
+        )
+    )
 
 
 @dataclass(frozen=True)
@@ -149,18 +170,17 @@ def humanize(
 
     Never adds new claims to the answer; only adjusts opening and connective tissue.
     """
+    if style == "verbatim" or is_verbatim(text):
+        return text, {"removed": [], "notes": ["verbatim"], "tone": tone}
     cleaned, removed = strip_ai_tells(text)
     notes: list[str] = []
     if removed:
         notes.append("ai_tells_removed")
-    # soft break paragraph walls into natural sentences only when they look like a list dump
-    if style in ("short", "concise") and len(cleaned) > 240:
-        sentences = _split_sentences(cleaned)
-        limit = _PACE_SENTENCES["short"]
-        if len(sentences) > limit:
-            cleaned = " ".join(sentences[:limit])
-            notes.append("tightened")
-    cleaned = _colloquialize(cleaned)
+    # Never drop later sentences (they can contain conditions and exceptions).
+    cleaned = _colloquialize(cleaned) or text.strip()
+    # Collapse an adjacent, identical full sentence, not repeated words,
+    # quotations, numbered steps or standalone confirmations.
+    cleaned = re.sub(r"(^|[。！？])([^。！？\n]{6,80}[。！？])(?:\s*\2)+", r"\1\2", cleaned)
     if acknowledgement and opening is not None and opening and not _starts_with_ack(cleaned):
         cleaned = opening + cleaned if cleaned else opening.strip()
         notes.append("acknowledgement_added")
@@ -189,22 +209,16 @@ def _pick_opener(tone: str, cjk: bool, variant: int = 0) -> str:
 
 def _colloquialize(text: str) -> str:
     """Small, lossless colloquial touches: drop written-only connectives, soften stiff endings."""
-    out = text
+    out = re.sub(r"^(?:综上所述|总而言之|需要注意的是)[，,：:]?\s*", "", text)
     for written, spoken in (
         ("因此", "所以"),
         ("然而", "不过"),
         ("此外", "另外"),
-        ("同时", "也"),
         ("可以看出", "能看出来"),
-        ("需要注意的是", ""),
-        ("综上所述", ""),
-        ("总而言之", ""),
         ("即可", "就行"),
         ("是否", "是不是"),
         ("应当", "应该"),
         ("尽快", "赶紧"),
-        ("非常", "挺"),
-        ("十分", "很"),
     ):
         out = out.replace(written, spoken)
     # two-part confirmation: "嗯，对，..."-style redundant lead
@@ -245,11 +259,6 @@ def _contains_cjk(text: str) -> bool:
     return any("\u4e00" <= ch <= "\u9fff" for ch in text)
 
 
-def _split_sentences(text: str) -> list[str]:
-    parts = re.split(r"(?<=[.!?。！？])\s+", text.strip())
-    return [p for p in parts if p.strip()]
-
-
 @dataclass
 class EmotionRenderer:
     """Renders text with an emotion label; checks boundaries; records outputs, no hidden CoT."""
@@ -280,7 +289,7 @@ class EmotionRenderer:
         if not lease_id:
             raise ValueError("rendering requires a preauthorised lease_id")
         ok, _violations = self.check_boundary(semantic_content)
-        text = semantic_content.strip()
+        text = semantic_content if style == "verbatim" or is_verbatim(semantic_content) else semantic_content.strip()
         if not ok:
             text = "[boundary_blocked]"
         else:
@@ -294,6 +303,10 @@ class EmotionRenderer:
                 opening=opening,
                 closing=closing,
             )
+        if ok:
+            ok, _violations = self.check_boundary(text)
+            if not ok:
+                text = "[boundary_blocked]"
         self._render_count += 1
         return RenderedResponse(
             response_id=response_id,

@@ -96,3 +96,11 @@
 
 本仓库事件目录由 `src/agh_cgk/events/schema.py` 定义，解析模型由 Pydantic 生成（`CognitiveEvent`）；
 契约测试 `tests/contract/test_adapters_and_schema.py` 校验全部必填事件类型存在。
+
+## 6. 对话偏好变更
+
+`dialogue.adapted` 使用 `update` 预算。字段包括 `response_id`、`reason`、单调递增的 `version`、
+偏好快照摘要 `before` 和 `after`、`tier`、更新租约 `lease_id` 和预算租约 `budget_lease`。
+`reason=rollback` 表示一次新记录的撤销。重放时可从 `dialogue_updates` 读取摘要序列。
+为兼容旧日志，只有遇到首次变更事件时才创建该字段。事件不含反馈说明或用户原话。
+恢复实际偏好使用可信的个人状态文件，不能从摘要还原明文。

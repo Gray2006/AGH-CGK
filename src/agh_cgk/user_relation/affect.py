@@ -201,6 +201,7 @@ class AffectDynamics:
         )
         self.state = new_state
         self.history.append(new_state)
+        del self.history[:-12]
         return new_state
 
     def nudge(
@@ -232,6 +233,7 @@ class AffectDynamics:
         )
         self.state = new_state
         self.history.append(new_state)
+        del self.history[:-12]
         return new_state
 
     def export_state(self) -> dict[str, Any]:
@@ -349,7 +351,7 @@ class AffectDynamics:
                 "arousal": self.persona.baseline_arousal,
                 "dominance": self.persona.baseline_dominance,
             },
-            "turns": len(self.history),
+            "turns": self.state.turn_index,
         }
 
 

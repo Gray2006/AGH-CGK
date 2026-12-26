@@ -1,5 +1,7 @@
 # 对话场景与情感情绪语言表达：实际应用示例
 
+> 下文保留 0.8.0 历史输出。当前多轮对话入口、学习范围与查阅行为见 [自适应对话](adaptive_dialogue.md)。
+>
 > 版本 0.8.0 · 全部离线确定性运行，不调用模型、不消耗 Token（`RelationLayer.respond()` / `express()`）。
 > 这些输出由 `examples/relation_scenarios.py` 真实产生，可直接复跑核对。
 

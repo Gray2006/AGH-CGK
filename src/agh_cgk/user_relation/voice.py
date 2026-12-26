@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 import random
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -26,10 +27,10 @@ DEFAULT_PHRASES: dict[str, dict[str, tuple[str, ...]]] = {
         "zh": (
             "听着就沉。 ",
             "这确实不好受。 ",
-            "换我也有点顶不住。 ",
-            "嗯，这事儿搁谁身上都堵。 ",
+            "卡在这里挺磨人的。 ",
+            "确实有点挫败。 ",
             "够呛。 ",
-            "我懂那种卡住的感觉。 ",
+            "这事挺费神的。 ",
         ),
         "en": (
             "That sounds heavy. ",
@@ -52,8 +53,8 @@ DEFAULT_PHRASES: dict[str, dict[str, tuple[str, ...]]] = {
         "en": ("Does that fit?", "Want to try that small step?", "What do you think?"),
     },
     "self_disclose": {
-        "zh": ("我以前也踩过类似的坑。", "我自己碰到这种也会烦。", "说实话这题我也拿不准。"),
-        "en": ("I've hit something similar before.", "This would annoy me too.", "Honestly, I'm not sure either."),
+        "zh": ("我可能漏看了一个细节。", "我对这个判断还没把握。", "说实话这题我也拿不准。"),
+        "en": ("I may have missed a detail.", "Honestly, I'm not sure either."),
     },
 }
 
@@ -101,6 +102,16 @@ class VoiceProfile:
             ignored=int(data.get("ignored", 0)),
         )
 
+    def valid(self) -> bool:
+        return (
+            all(0 <= value <= 1 for value in (self.verbosity, self.warmth, self.directness))
+            and all(0.05 <= weight <= 5 for weight in self.phrase_weights.values())
+            and all(
+                len(phrases) <= 24 and all(0 < len(p) <= 12 for p in phrases)
+                for phrases in self.learned_phrases.values()
+            )
+        )
+
     def weight(self, key: str) -> float:
         return self.phrase_weights.get(key, 1.0)
 
@@ -110,8 +121,8 @@ _COMPOSE_ZH = {
         "clauses": (
             "这可真够呛",
             "听着就挺熬人的",
-            "换我也得难受一阵",
-            "搁谁身上都堵得慌",
+            "一下子确实很难受",
+            "心里堵得慌吧",
             "这事儿真够折腾的",
             "真不容易",
             "这也太磨人了",
@@ -119,8 +130,8 @@ _COMPOSE_ZH = {
             "够呛",
             "这可不好办",
         ),
-        "particles": ("", "", "唉，", "啧，", "嗯，", "诶，", "哎哟，", "好家伙，"),
-        "tags": ("", "换我也烦", "慢慢来吧", "先缓缓", "谁碰上都一样", "真替你觉得堵"),
+        "particles": ("", "", "唉，", "", "嗯，"),
+        "tags": ("", "", "慢慢来吧", "", "先缓缓", ""),
         "ends": ("。", "。", "。", "！"),
     },
     "serious": {
@@ -256,8 +267,9 @@ class VoiceLearner:
             return False
         learned.append(phrase)
         if len(learned) > 24:
-            learned.pop(0)
-        self.profile.phrase_weights[f"{function}:{'zh' if _cjk(phrase) else 'en'}:{phrase}"] = weight
+            old = learned.pop(0)
+            self.profile.phrase_weights.pop(f"{function}:{'zh' if _cjk(old) else 'en'}:{old}", None)
+        self.profile.phrase_weights[f"{function}:{'zh' if _cjk(phrase) else 'en'}:{phrase}"] = _clamp(weight, 0.05, 5.0)
         return True
 
     def composition(self, *, tone: str, cjk: bool, turn: int, intensity: float = 0.0) -> str:
@@ -278,7 +290,7 @@ class VoiceLearner:
             # avoid an interjection directly followed by "真" or a duplicated lead
             if particle and clause.startswith(particle[:1]):
                 particle = ""
-            end = "！" if intensity >= 0.7 else spec["ends"][turn % len(spec["ends"])]
+            end = "。" if key == "concerned" else ("！" if intensity >= 0.7 else spec["ends"][turn % len(spec["ends"])])
             if end == "！" and tag:
                 end = "。"
             if tag and _shares_two_chars(clause, tag):
@@ -303,8 +315,6 @@ class VoiceLearner:
 
     def observe_user_text(self, text: str) -> list[str]:
         """Pull short, reusable expressions from what the user wrote (particles, short clauses)."""
-        import re
-
         found: list[str] = []
         for piece in re.split(r"[，,。.!！？?；;\n]+", text or ""):
             piece = piece.strip()
@@ -329,20 +339,20 @@ class VoiceLearner:
         return adopted
 
     def learn_from_dialogue(self, user_message: str, *, tone: str = "neutral") -> list[str]:
-        """Adopt short user expressions under a function inferred from the current tone.
-
-        Negative/concerned tone -> acknowledge; serious -> pivot; warm -> close.
-        """
-        function = {"concerned": "acknowledge", "serious": "pivot", "warm": "close"}.get(tone, "acknowledge")
-        adopted = self.learn_from_user_text(user_message, function=function)
-        # intent-level cues: short spans like "谢谢"/"辛苦了" are usable as closers, "烦死" as acknowledgements
+        """Learn a restricted vocabulary of conversational markers."""
+        # Don't turn private snippets, instructions or first-person disclosures into
+        # future assistant utterances. Only adopt standalone conversational markers.
+        adopted = []
+        for piece in self.observe_user_text(user_message):
+            if re.fullmatch(
+                r"(?:确实|真的|好|懂了|可以|嗯{1,3}|行|对|是啊|有道理)[啊呀呢嘛哦吧啦]?", piece
+            ) and self.learn_phrase("acknowledge", piece):
+                adopted.append(piece)
         for cue, target in _INTENT_CUES:
-            if cue in (user_message or ""):
-                if self.learn_phrase(target, cue):
+            if cue in user_message:
+                # Keep venting cues as observations, never as an assistant opener.
+                if self.learn_phrase("expression" if target == "acknowledge" else target, cue):
                     adopted.append(cue)
-                for piece in self.observe_user_text(user_message):
-                    if cue in piece and self.learn_phrase(target, piece):
-                        adopted.append(piece)
                 break
         return adopted
 
@@ -360,11 +370,11 @@ class VoiceLearner:
         return ""
 
     def mark_used(self, response_id: str, function: str, lang: str, phrase: str, turn: int) -> None:
-        key = f"{function}:{lang}:{phrase}"
-        self.profile.phrase_weights[key] = min(5.0, self.profile.weight(key) * 1.02)
         self._recent.append(phrase)
         self._recent = self._recent[-8:]
         self._chosen_by_response.setdefault(response_id, []).append((function, phrase))
+        if len(self._chosen_by_response) > 64:
+            del self._chosen_by_response[next(iter(self._chosen_by_response))]
         self._last_turn = turn
 
     def feedback(self, response_id: str, signal: str, *, note: str = "") -> dict[str, Any]:
@@ -392,9 +402,9 @@ class VoiceLearner:
             profile.warmth = _clamp(profile.warmth - 0.02)
         if note:
             lower = note.lower()
-            if any(k in lower for k in ("太短", "简短", "short", "direct", "直接")):
+            if any(k in lower for k in ("太长", "简短", "简明", "简洁", "精简", "shorter", "direct", "直接")):
                 profile.verbosity = _clamp(profile.verbosity - 0.08)
-            if any(k in lower for k in ("再详细", "展开", "detail", "more")):
+            if any(k in lower for k in ("太短", "太简略", "详细", "展开", "detail", "too short", "more")):
                 profile.verbosity = _clamp(profile.verbosity + 0.08)
             if any(k in lower for k in ("太官方", "ai", "套话", "机械")):
                 profile.directness = _clamp(profile.directness + 0.06)
@@ -406,7 +416,14 @@ class VoiceLearner:
         }
 
     def export(self) -> dict[str, Any]:
-        return {"profile": self.profile.to_dict(), "recent": list(self._recent)}
+        return {"profile": self.profile.to_dict(), "recent": list(self._recent), "chosen": self._chosen_by_response}
+
+    @classmethod
+    def from_export(cls, data: dict[str, Any], *, seed: int | None = None) -> VoiceLearner:
+        learner = cls(profile=VoiceProfile.from_dict(data.get("profile") or {}), seed=seed)
+        learner._recent = list(data.get("recent") or [])[-8:]
+        learner._chosen_by_response = dict(list(data.get("chosen", {}).items())[-64:])
+        return learner
 
     def save(self, path: str | Path) -> None:
         target = Path(path)
@@ -419,9 +436,7 @@ class VoiceLearner:
         if not target.exists():
             return cls(seed=seed)
         data = json.loads(target.read_text(encoding="utf-8"))
-        learner = cls(profile=VoiceProfile.from_dict(data.get("profile") or {}), seed=seed)
-        learner._recent = list(data.get("recent") or [])
-        return learner
+        return cls.from_export(data, seed=seed)
 
 
 def _clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
