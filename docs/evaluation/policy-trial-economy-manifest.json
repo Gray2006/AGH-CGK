@@ -1,0 +1,20 @@
+{
+  "identity": {
+    "model_sha256": "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d",
+    "application_sha256": "a5a341fbba2388265dbd420f5748e7de596fb545816a303e7c31ea70c8102b8d",
+    "settings_sha256": "418686c2de1dd47df4e1e65f7b7b7290b88caf7bcc5d68500aa085faa0018745"
+  },
+  "policy": {
+    "sampling_enabled": false,
+    "economy_enabled": true,
+    "expressive_temperature": 0.55,
+    "gentle_temperature": 0.35,
+    "playful_temperature": 0.65,
+    "guarded_temperature": 0.1,
+    "revision_temperature": 0.2,
+    "optional_window": 16,
+    "max_optional_revisions": 1,
+    "max_optional_share": 0.12
+  },
+  "log_sha256": "8b8ecb702a91546fa182b8cdfbc4a6297511668c7061eb7119e72ff983546a23"
+}

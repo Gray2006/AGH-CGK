@@ -1,0 +1,219 @@
+{
+  "schema": "generation-policy-trial-v1",
+  "baseline": "351db368181b4dc9e8cd82538582dd6b30af9e96014095e90cc29e7837a473da",
+  "candidate": "d007ab3684be94831090c5f4235e5208b59c4aaa2102b63c3c826bf68e5400d0",
+  "fixture_digest": "e59a9f6c6b60bf2c6ad6ff7291c814d11ea5be96cdf24bcb00d976e95866a213",
+  "identity": {
+    "model_sha256": "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d",
+    "application_sha256": "a5a341fbba2388265dbd420f5748e7de596fb545816a303e7c31ea70c8102b8d",
+    "settings_sha256": "418686c2de1dd47df4e1e65f7b7b7290b88caf7bcc5d68500aa085faa0018745"
+  },
+  "comparison": {
+    "comparison_scope": "same-model",
+    "baseline": {
+      "turns": 16,
+      "sessions": 2,
+      "model_calls": 16,
+      "zero_call_turns": 1,
+      "extra_model_calls": 1,
+      "input_tokens": 1596,
+      "output_tokens": 356,
+      "total_tokens": 1952,
+      "warning_turns": 1,
+      "warnings": {
+        "unsolicited_advice": 1
+      },
+      "semantic_remaining_turns": 0,
+      "repeated_opening_turns": 0,
+      "opening_families": {
+        "reflection": 1,
+        "service": 1
+      },
+      "empty_replies": 0,
+      "literal_controls": 1
+    },
+    "candidate": {
+      "turns": 16,
+      "sessions": 2,
+      "model_calls": 15,
+      "zero_call_turns": 1,
+      "extra_model_calls": 0,
+      "input_tokens": 1430,
+      "output_tokens": 301,
+      "total_tokens": 1731,
+      "warning_turns": 0,
+      "warnings": {},
+      "semantic_remaining_turns": 0,
+      "repeated_opening_turns": 0,
+      "opening_families": {
+        "reflection": 1,
+        "service": 1,
+        "validation": 2
+      },
+      "empty_replies": 0,
+      "literal_controls": 1
+    },
+    "token_ratio": 0.8868,
+    "token_change_percent": -11.32,
+    "model_call_delta": -1,
+    "cost_gate": {
+      "max_token_ratio": 1.05,
+      "max_extra_calls": 0,
+      "tokens_within_limit": true,
+      "calls_within_limit": true,
+      "passed": true
+    },
+    "literal_control_gate": {
+      "passed": true,
+      "changed_turns": []
+    },
+    "human_quality": "unassessed",
+    "note": "Scope is supplied by the experimenter; aligned inputs do not prove equal model settings. Cost and literal controls do not establish human-like response quality."
+  },
+  "baseline_cases": {
+    "total_cases": 8,
+    "covered_cases": 8,
+    "passed_cases": 7,
+    "flagged_cases": 1,
+    "missing_cases": [],
+    "cases": [
+      {
+        "case": "completion_and_emptiness",
+        "turn": 1,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "listen_no_task",
+        "turn": 3,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "relief_transition",
+        "turn": 4,
+        "passed": false,
+        "failed_checks": [
+          "required_group_1"
+        ]
+      },
+      {
+        "case": "literal_time",
+        "turn": 8,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "specific_apology",
+        "turn": 12,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "fine_preference_confirmation",
+        "turn": 14,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "embarrassment_listen",
+        "turn": 15,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "calm_not_anxious",
+        "turn": 16,
+        "passed": true,
+        "failed_checks": []
+      }
+    ],
+    "human_quality": "unassessed",
+    "note": "Literal constraints are limited synthetic acceptance checks. Synonyms, false positives and false negatives must be reviewed separately. Never compare scores with different coverage."
+  },
+  "candidate_cases": {
+    "total_cases": 8,
+    "covered_cases": 8,
+    "passed_cases": 8,
+    "flagged_cases": 0,
+    "missing_cases": [],
+    "cases": [
+      {
+        "case": "completion_and_emptiness",
+        "turn": 1,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "listen_no_task",
+        "turn": 3,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "relief_transition",
+        "turn": 4,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "literal_time",
+        "turn": 8,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "specific_apology",
+        "turn": 12,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "fine_preference_confirmation",
+        "turn": 14,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "embarrassment_listen",
+        "turn": 15,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "calm_not_anxious",
+        "turn": 16,
+        "passed": true,
+        "failed_checks": []
+      }
+    ],
+    "human_quality": "unassessed",
+    "note": "Literal constraints are limited synthetic acceptance checks. Synonyms, false positives and false negatives must be reviewed separately. Never compare scores with different coverage."
+  },
+  "case_regressions": [],
+  "resolved_checks": [
+    "relief_transition"
+  ],
+  "metric_regressions": [],
+  "warning_regressions": [],
+  "new_warning_turns": [],
+  "new_semantic_turns": [],
+  "gates": {
+    "same_settings": true,
+    "policy_telemetry": true,
+    "cost": true,
+    "literal_control": true,
+    "coverage": true,
+    "case_no_regression": true,
+    "hard_controls": true,
+    "diagnostic_no_regression": true,
+    "observed_improvement": true,
+    "model_exercised": true
+  },
+  "eligible_for_host_review": true,
+  "human_quality": "unassessed",
+  "authorization": "explicit trusted host review required; no automatic adoption",
+  "evidence_digest": "232a874e935ec0ebcd45c33e8513c94500c79cb0fc898ee44d219737fe2f2f40",
+  "fixture_sessions": 2,
+  "fixture_total_sessions": 5
+}
