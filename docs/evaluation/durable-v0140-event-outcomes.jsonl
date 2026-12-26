@@ -1,0 +1,6 @@
+{"day": 0, "query": "我上次面试没通过，很失落，这件事对我很重要。", "reply": "我能理解你现在的心情，面试没通过确实会让人感到失落。遇到这样的事情确实挺不容易的。", "revision": "none", "event_outcome_recall": null, "model_calls": 1, "input_tokens": 108, "output_tokens": 22}
+{"day": 40, "query": "还记得我上次面试结果吗？", "reply": "你之前告诉我，面试没有通过。这是当时记录的结果。", "revision": "event_outcome_recall", "event_outcome_recall": {"topic": "interview", "category": "面试", "outcome": "没有通过"}, "model_calls": 0, "input_tokens": 0, "output_tokens": 0}
+{"day": 41, "query": "我这次面试通过了。", "reply": "太棒了！恭喜你通过面试，希望你能在新的工作中表现得更好！", "revision": "none", "event_outcome_recall": null, "model_calls": 1, "input_tokens": 67, "output_tokens": 18}
+{"day": 42, "query": "还记得我之前面试的结果吗？", "reply": "你之前告诉我，面试通过了。这是当时记录的结果。", "revision": "event_outcome_recall", "event_outcome_recall": {"topic": "interview", "category": "面试", "outcome": "通过了"}, "model_calls": 0, "input_tokens": 0, "output_tokens": 0}
+{"day": 42, "query": "还记得我之前考试的结果吗？", "reply": "我没有可用的事件结果记录，不能确定。", "revision": "event_outcome_miss", "event_outcome_recall": null, "model_calls": 0, "input_tokens": 0, "output_tokens": 0}
+{"day": 222, "query": "还记得我上次面试结果吗？", "reply": "我没有可用的事件结果记录，不能确定。", "revision": "event_outcome_miss", "event_outcome_recall": null, "model_calls": 0, "input_tokens": 0, "output_tokens": 0}

@@ -17,6 +17,7 @@ from ..ledger_adapter import PurposeCapExceeded
 from ..retrieval.injection import wrap_untrusted
 from .continuity import SCENES, STYLE_KEYS, STYLES, OutcomeWindow, contextual_style, valid_topics
 from .emotion import Appraisal
+from .event_memory import valid_outcomes
 from .expression import EXPRESSION_KEYS, REPAIR_KEYS
 
 # The alternatives describe communicative goals, not sentence templates.
@@ -146,6 +147,8 @@ class Preferences:
     repair_counts: dict[str, int] = field(default_factory=dict)
     expression_scores: dict[str, int] = field(default_factory=dict)
     emotion_topics: dict[str, dict[str, Any]] = field(default_factory=dict)
+    emotion_milestones: dict[str, dict[str, Any]] = field(default_factory=dict)
+    event_outcomes: dict[str, dict[str, Any]] = field(default_factory=dict)
     style_by_scene: dict[str, str] = field(default_factory=dict)
     style_scores: dict[str, int] = field(default_factory=dict)
 
@@ -158,6 +161,8 @@ class Preferences:
             and -4 <= self.register <= 4
             and self.emotional_style in ("natural", "gentle")
             and valid_topics(self.emotion_topics)
+            and valid_topics(self.emotion_milestones)
+            and valid_outcomes(self.event_outcomes)
             and all(scene in SCENES and style in STYLES for scene, style in self.style_by_scene.items())
             and all(
                 key in STYLE_KEYS and type(value) is int and -4 <= value <= 4
@@ -326,6 +331,8 @@ class Preferences:
             return self.style_by_scene[scene]
         default = self.emotional_style
         options = [default, "gentle", "natural", "concise", "listening"]
+        if self.style_scores.get(f"{scene}.plain", 0) >= 2:
+            options.append("plain")
         if scene in ("joy", "relief"):
             options.append("playful")
         if scene not in SCENES:
@@ -335,6 +342,24 @@ class Preferences:
             return best
         if self.style_scores.get(f"{scene}.{default}", 0) <= -2:
             return best if best != default else "gentle" if default != "gentle" else "concise"
+        # Conservative transfer only across related emotional scenes, and only
+        # after positive feedback in at least two distinct source scenes. A
+        # negative signal in the destination or sources vetoes the transfer.
+        group = (
+            {"anxiety", "hurt", "anger", "fatigue", "mixed"}
+            if scene in {"anxiety", "hurt", "anger", "fatigue", "mixed"}
+            else {"joy", "relief"}
+        )
+        for candidate in ("gentle", "concise", "natural"):
+            if candidate == default:
+                continue
+            evidence = [self.style_scores.get(f"{other}.{candidate}", 0) for other in group - {scene}]
+            if (
+                self.style_scores.get(f"{scene}.{candidate}", 0) >= 0
+                and sum(score >= 2 for score in evidence) >= 2
+                and not any(score < 0 for score in evidence)
+            ):
+                return candidate
         return default
 
     def choose(self, mode: str, recent: list[str]) -> str:
@@ -343,10 +368,10 @@ class Preferences:
         available = [m for m in options if m not in recent[-1:]]
         return max(available, key=lambda m: self.scores.get(m, 0) - recent[-3:].count(m))
 
-    def guidance(self, move: str, *, style: str) -> str:
+    def guidance(self, move: str, *, style: str, preferred_style: str = "") -> str:
         mode, action = move.split(".")
         parts = [_MOVES[mode][action]]
-        if style in ("short", "concise") or self.length == "short":
+        if style in ("short", "concise") or preferred_style == "concise" or self.length == "short":
             parts.append("尽量一两句，保留关键条件。")
         elif self.length == "full":
             parts.append("把原因和例子讲清楚。")
@@ -356,7 +381,9 @@ class Preferences:
             parts.append("用克制、礼貌的书面表达。")
         if not self.followups:
             parts.append("不要在结尾追问。")
-        if self.direct:
+        if preferred_style in ("plain", "direct") or (
+            self.direct and preferred_style not in ("gentle", "listening", "playful")
+        ):
             parts.append("直接说内容，省去安慰式开场。")
         return "".join(parts)
 

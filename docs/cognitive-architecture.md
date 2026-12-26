@@ -1,6 +1,6 @@
 # CGK：面向 AGI 的实验性认知架构（v0.12.0 基础）
 
-后续 v0.13.0 新增 [情境事件与内部动机驱动的主动交流](contextual-initiative.md)，原有认知、记忆、技能和治理模块保持兼容。
+主动交流与分层记忆见 [情境事件与内部动机](contextual-initiative.md) 和 [长期记忆与风格学习](durable-memory-style.md)；原有认知、技能和治理接口保持兼容。
 
 CGK 的定位是可嵌入语言模型或其他智能体宿主的认知内核，不是一款新的基础模型，也不是已达到 AGI 的系统。这里的“情感”“好奇”指由目标、信息缺口、核验结果与时间共同驱动的可观察计算状态，不主张系统有主观感受、意识、欲望或人类经历。
 
@@ -84,7 +84,9 @@ result = chat.autonomous_tick()
 | [Soar cognitive architecture](https://soar.eecs.umich.edu/home/About/)；[LIDA framework](https://ccrg.cs.memphis.edu/assets/papers/2013/franklin-ieee-tamd11.pdf) | 认知周期、工作记忆/语义记忆/技能记忆、行动选择及学习；当前认知循环不是完整 Soar 或 LIDA 的复现。 |
 | [Voyager (2023)](https://arxiv.org/abs/2305.16291) | 自主课程、持久技能与环境反馈；这里仅使用有限的授权课程和公共资料。 |
 | [Reflexion (NeurIPS 2023)](https://proceedings.neurips.cc/paper_files/paper/2023/hash/1b44b878bb782e6954cd888628510e90-Abstract-Conference.html) | 反馈导致后续行为选择调整；验证器独立于生成，不允许自评单独批准升级，更不训练模型权重。 |
-| [Generative Agents (2023)](https://arxiv.org/abs/2304.03442) | 观察、记忆、反思与规划；不复制完整私人聊天日志。 |
+| [Generative Agents (2023)](https://arxiv.org/abs/2304.03442) | 观察、相关性和重要性；以受限事实、情感摘要替代完整私人聊天日志。 |
+| [MemGPT (2023)](https://arxiv.org/abs/2310.08560)；[MemoryBank (AAAI 2024)](https://arxiv.org/abs/2305.10250) | 有界近期记忆与较长期重要摘要、时间衰减；CGK 不需要额外模型总结或自动延长读取过的记忆。 |
+| [LongMemEval (ICLR 2025)](https://proceedings.iclr.cc/paper_files/paper/2025/hash/d813d324dbf0598bbdc9c8e79740ed01-Abstract-Conference.html) | 跨会话、更新、时间和拒猜测试；当前自建合成实验不是官方基准成绩。 |
 | [Horvitz (CHI 1999), Principles of Mixed-Initiative User Interfaces](https://www.microsoft.com/en-us/research/publication/principles-mixed-initiative-user-interfaces/)；[Amershi et al. (CHI 2019)](https://www.microsoft.com/en-us/research/publication/guidelines-for-human-ai-interaction/) | 主动行动考虑收益与干扰、用户控制及撤回；主动交流不是无条件越多越好。 |
 | [EmpatheticDialogues (ACL 2019)](https://aclanthology.org/P19-1534/)；[ESConv (ACL 2021)](https://aclanthology.org/2021.acl-long.269/) | 语境适配、倾听、确认、提问、建议，后续需人工盲评，不能等同于临床效果或人类心理状态。 |
 
