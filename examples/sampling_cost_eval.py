@@ -44,6 +44,7 @@ def main():
     parser.add_argument("--embedding-cache")
     parser.add_argument("--mode", choices=("control", "economy", "adaptive"), required=True)
     parser.add_argument("--max-tokens", type=int, default=64)
+    parser.add_argument("--sessions", type=int, choices=range(1, len(SESSIONS) + 1), default=len(SESSIONS))
     args = parser.parse_args()
     model = SamplingLocalModel(args.model, args.threads)
     encoder = None
@@ -56,15 +57,16 @@ def main():
         if args.mode == "control"
         else DialogueGenerationPolicy(sampling_enabled=(args.mode == "adaptive"), economy_enabled=True)
     )
+    sessions = SESSIONS[: args.sessions]
     turn = 0
     with TemporaryDirectory() as tmp:
         path = str(Path(tmp) / "profile.json")
-        for session, queries in enumerate(SESSIONS, 1):
+        for session, queries in enumerate(sessions, 1):
             chat = RelationLayer(
                 CGKContext(llm=model, budget=BudgetVector(compute_units=1000000, wall_ms=3600000, usd=1)),
                 focused_context=True,
                 semantic_encoder=encoder,
-                generation_policy=policy,
+                **({"generation_policy": policy} if policy is not None else {}),
             )
             chat.load_state(path)
             for query in queries:
@@ -94,7 +96,7 @@ def main():
                 {
                     "mode": args.mode,
                     "turns": turn,
-                    "sessions": len(SESSIONS),
+                    "sessions": len(sessions),
                     "model_calls": model.calls,
                     "input_tokens": model.total_in,
                     "output_tokens": model.total_out,
