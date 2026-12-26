@@ -4,6 +4,14 @@ All notable changes are documented here. Version policy: X = major breakthrough,
 Y = feature addition, Z = optimization and fixes. Published releases use immutable
 git tags (vX.Y.Z); the source version and package metadata remain in sync.
 
+## 0.13.0 (2026-12-27)
+
+- Add opt-in contextual proactive dialogue: bounded recent event categories, open topics, relative due times, host-approved catalog extensions and public-update signals. Never store verbatim chat or arbitrary retrieved instructions in event memory.
+- Compete locally between fresh event follow-ups, verified research updates and functional curiosity/positive task evaluations. Curiosity may arise automatically from unresolved autonomous research without a successful skill update; idle silence never creates emotional pressure.
+- Respect per-topic muting, explicit outreach withdrawal (including privacy-only control), temporary distress-related quiet periods, event expiry, quiet hours, persistent contact pacing and crash-safe at-most-one attempt. Old schema-1 state migrates lazily and old policy behavior remains available.
+- Reject or locally extract unambiguous draft scaffolding, never call a second model to repair proactive prose. Preserve proactive body checks and host transport consent enforcement.
+- Add 21 new targeted regression cases and real Qwen/DeepSeek initiative scenarios with raw safe draft and simulated transport records; no new required dependencies or routine model calls.
+
 ## 0.12.0 (2026-12-27)
 
 - After additional local DeepSeek-R1-Distill-Qwen-1.5B testing, fix an observed first-person interview-role confusion, update retired official DeepSeek model aliases to `deepseek-flash`, default ordinary official requests to non-thinking mode and permit explicit thinking configuration. Retain the full raw final-answer and Token comparison, including the failed low-budget reasoning and proactive probes; no cloud API claims.

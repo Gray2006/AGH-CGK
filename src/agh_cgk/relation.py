@@ -1337,9 +1337,12 @@ class RelationLayer:
         private = self.ctx.privacy.mode == AuditMode.PRIVACY_ONLY
         prior_topics = deepcopy(memory.prefs.emotion_topics) if not private and self.remember_emotions else {}
 
-        if self.cognitive_kernel is not None and not private:
+        if self.cognitive_kernel is not None:
             with contextlib.suppress(OSError, ValueError):
-                self.cognitive_kernel.note_user_activity(self.ctx)
+                if hasattr(self.cognitive_kernel, "note_user_message"):
+                    self.cognitive_kernel.note_user_message(self.ctx, user_message)
+                elif not private:  # compatibility with earlier host adapters
+                    self.cognitive_kernel.note_user_activity(self.ctx)
         if self.skill_store is not None and not private:
             self.skill_store.refresh(self.ctx)
         adopted = []

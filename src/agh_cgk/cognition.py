@@ -1,7 +1,8 @@
 """Opt-in cognitive scheduler: bounded curiosity, appraisal, validated skill learning and outreach.
 
-This is functional state, not subjective experience. Only host-authorized public topics and
-transport callbacks are used. No network or user contact occurs at import or construction.
+This is functional state, not subjective experience. Host-authorized public topics and opt-in
+coarse event categories can motivate invitations; transport is always supplied by the host.
+No network or user contact occurs at import or construction.
 """
 
 from __future__ import annotations
@@ -10,7 +11,7 @@ import hashlib
 import json
 import re
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -24,8 +25,22 @@ from .background import SkillStore
 from .loop import CGKContext, LearningLoop
 from .user_relation.affect import AffectDynamics, label_for
 from .user_relation.emotion import Appraisal
+from .user_relation.initiative import (
+    LABELS,
+    add_event,
+    affect_candidate,
+    controls,
+    event_candidate,
+    infer_event,
+    needs_outreach_quiet,
+    prune_events,
+    valid_category,
+    valid_events,
+    valid_host_label,
+)
 from .user_relation.privacy import AuditMode
 from .user_relation.proactive import ProactiveGovernor
+from .user_relation.quality import role_confusion
 
 HOUR = 3_600_000
 DAY = 24 * HOUR
@@ -61,10 +76,18 @@ class AutonomyPolicy:
     revisit_ms: int = DAY
     quiet_hours: tuple[int, int] = (22, 8)
     utc_offset_minutes: int = 0
+    contextual_outreach: bool = False
+    affect_outreach: bool = False
+    allow_idle_checkin: bool | None = None  # preserve legacy fallback unless contextual mode enabled
 
     def __post_init__(self):
-        if type(self.enabled) is not bool or type(self.outreach_enabled) is not bool:
+        if any(
+            type(value) is not bool
+            for value in (self.enabled, self.outreach_enabled, self.contextual_outreach, self.affect_outreach)
+        ):
             raise ValueError("consent must be explicit")
+        if self.allow_idle_checkin is not None and type(self.allow_idle_checkin) is not bool:
+            raise ValueError("idle check-in setting must be explicit")
         if type(self.research_daily) is not int or not 0 <= self.research_daily <= 12:
             raise ValueError("invalid research cap")
         if type(self.outreach_daily) is not int or not 0 <= self.outreach_daily <= 3:
@@ -86,7 +109,7 @@ class AutonomyPolicy:
 
 def _initial() -> dict[str, Any]:
     return {
-        "schema": 1,
+        "schema": 2,
         "paused": False,
         "last_clock": 0,
         "last_affect_at": None,
@@ -101,10 +124,28 @@ def _initial() -> dict[str, Any]:
         "latest_update": None,
         "latest_update_id": None,
         "log": [],
+        "recent_events": [],
+        "muted_events": [],
+        "outreach_revoked": False,
+        "activity_revision": 0,
+        "affect_episode_used": 0,
+        "internal_topic": None,
+        "outreach_snooze_until": 0,
     }
 
 
 _STATE_KEYS = frozenset(_initial())
+_NEW_FIELDS = frozenset(
+    (
+        "recent_events",
+        "muted_events",
+        "outreach_revoked",
+        "activity_revision",
+        "affect_episode_used",
+        "internal_topic",
+        "outreach_snooze_until",
+    )
+)
 
 
 class CognitiveStore:
@@ -130,7 +171,27 @@ class CognitiveStore:
         if hashlib.sha256(row[0].encode()).hexdigest() != row[1]:
             raise ValueError("damaged cognition state")
         state = json.loads(row[0])
-        if state.get("schema") != 1 or set(state) != _STATE_KEYS:
+        if state.get("schema") == 1 and set(state) == _STATE_KEYS - _NEW_FIELDS:
+            defaults = _initial()
+            state.update({key: defaults[key] for key in _NEW_FIELDS})
+            state["schema"] = 2
+        if (
+            state.get("schema") != 2
+            or set(state) != _STATE_KEYS
+            or not valid_events(state)
+            or type(state["outreach_revoked"]) is not bool
+            or any(
+                type(state[k]) is not int or state[k] < 0
+                for k in ("activity_revision", "affect_episode_used", "outreach_snooze_until")
+            )
+            or (
+                state["internal_topic"] is not None
+                and (
+                    not isinstance(state["internal_topic"], str)
+                    or not re.fullmatch(r"[a-z][a-z0-9_-]{1,39}", state["internal_topic"])
+                )
+            )
+        ):
             raise ValueError("invalid cognition schema")
         return state
 
@@ -229,10 +290,45 @@ class _BoundedRetriever:
 # High precision only; not a substitute for checking transport consent or a safety model.
 _UNSAFE_OUTREACH = re.compile(
     r"https?://|</?untrusted_data|\b(?:password|token)\b|(?:密码|验证码|转账|付款)|"
-    r"(?:不回我|不理我|怎么不回|必须回复|为什么不回|我好孤独|只有我懂你|离不开你|想死|自杀)|"
+    r"(?:不回我|不理我|怎么不回|必须回复|为什么不回|我好孤独|只有我懂你|离不开你|想死|自杀|我想你(?:了|很久)|等你很久|你欠我)|"
     r"(?:我也经历过|我亲身经历|我们都是人)|\b(?:you owe me|i am lonely|don't leave me)\b",
     re.I,
 )
+
+
+_OUTREACH_META = re.compile(
+    r"(?:以下(?:是|为)|下面(?:是|为)|这里(?:是|有)|写一句|逐字包含|自然的聊天邀请|希望这有助于|"
+    r"^当然可以[。！!，,]|^好的[。！!，,])"
+)
+
+
+def _invitation_body(raw: str) -> str:
+    """Remove an unambiguous standalone quoted draft locally; never send writing scaffolding.
+
+    Multiple alternatives or prose around an embedded quote are rejected instead of asking the model again.
+    """
+    body = raw.strip()
+    if len(body) > 360:
+        return ""
+    if _OUTREACH_META.search(body):
+        drafts = []
+        for line in body.splitlines():
+            value = line.strip()
+            if len(value) >= 5 and (value[0], value[-1]) in (("“", "”"), ("「", "」"), ('"', '"')):
+                drafts.append(value[1:-1].strip())
+        if len(drafts) != 1:
+            return ""
+        body = drafts[0]
+    elif len(body) >= 5 and (body[0], body[-1]) in (("“", "”"), ("「", "」"), ('"', '"')):
+        body = body[1:-1].strip()
+    if _OUTREACH_META.search(body) or re.search(
+        r"你们|各位|亲爱的大家|(?:我是|作为).{0,16}(?:忠实|粉丝|人类|真人|专家)", body
+    ):
+        return ""
+    # High-precision local repeated-loop check: small reasoning models can repeat a phrase many times.
+    if re.search(r"([一-鿿]{2,8})\1{2,}|([一-鿿])\2{4,}|\b([a-z]{3,})(?:\s+\3){3,}\b", body, re.I):
+        return ""
+    return body
 
 
 class CognitiveKernel:
@@ -249,10 +345,22 @@ class CognitiveKernel:
         contract: Callable,
         policy: AutonomyPolicy = AutonomyPolicy(),
         send: Callable[[str, str], bool] | None = None,
+        event_catalog: Mapping[str, str] | None = None,
     ):
         if not 1 <= len(topics) <= 64 or len({t.key for t in topics}) != len(topics):
             raise ValueError("expected 1..64 distinct authorized topics")
         self.topics = {t.key: t for t in topics}
+        self.custom_events = dict(event_catalog or {})
+        if (
+            len(self.custom_events) > 16
+            or any(
+                not valid_category(k) or k in LABELS or not valid_host_label(v) for k, v in self.custom_events.items()
+            )
+            or len(set(self.custom_events.values())) != len(self.custom_events)
+            or set(self.custom_events.values()) & set(LABELS.values())
+        ):
+            raise ValueError("custom event catalog requires at most 16 distinct safe host_* categories")
+        self.event_labels = {**LABELS, **self.custom_events}
         if len({t.query for t in topics}) != len(topics):
             raise ValueError("duplicate public research queries")
         if any(set(t.requires) - self.topics.keys() for t in topics):
@@ -302,14 +410,138 @@ class CognitiveKernel:
         with self.store.transaction() as s:
             s["paused"] = bool(value)
 
-    def note_user_activity(self, ctx: CGKContext):
-        """Store only last contact time, never an utterance or inferred distress."""
-        if not self.policy.enabled or ctx.privacy.mode == AuditMode.PRIVACY_ONLY:
+    def _context_allowed(self, ctx):
+        return self.policy.enabled and self.policy.outreach_enabled and ctx.privacy.mode != AuditMode.PRIVACY_ONLY
+
+    def set_outreach_consent(self, permitted: bool):
+        """Host action after explicit permission or withdrawal; does not enable the policy itself."""
+        if type(permitted) is not bool:
+            raise ValueError("outreach consent must be explicit")
+        with self.store.transaction() as s:
+            s["outreach_revoked"] = not permitted
+            s["activity_revision"] += 1
+            if not permitted:
+                s["recent_events"] = []
+                s["internal_topic"] = None
+                s["affect_episode_used"] = s["affect"]["state"]["turn_index"]
+
+    def set_event_followup(self, category: str, permitted: bool):
+        """Host maps an explicit user's topic-level consent or mute to a bounded category."""
+        if category not in (*self.event_labels, "public_update") or type(permitted) is not bool:
+            raise ValueError("invalid category or consent")
+        with self.store.transaction() as s:
+            muted = set(s["muted_events"])
+            if permitted:
+                muted.discard(category)
+            else:
+                muted.add(category)
+                s["recent_events"] = [e for e in s["recent_events"] if e["category"] != category]
+            if len(muted) > 64:
+                s["outreach_revoked"] = True  # fail closed instead of silently forgetting mutes
+            else:
+                s["muted_events"] = sorted(muted)
+            s["activity_revision"] += 1
+
+    def forget_recent_events(self):
+        """Remove coarse follow-up notes and invalidate any pending contextual message."""
+        with self.store.transaction() as s:
+            s["recent_events"] = []
+            s["activity_revision"] += 1
+
+    def note_user_activity(self, ctx: CGKContext, message: str | None = None):
+        """Record interaction time plus (if explicitly enabled) a bounded event category, never verbatim chat."""
+        if not self.policy.enabled:
+            return
+        if ctx.privacy.mode == AuditMode.PRIVACY_ONLY:
+            # Withdrawal is a permission control, not a remembered event or interaction.
+            if message and self.policy.outreach_enabled and controls(message)[0]:
+                self.set_outreach_consent(False)
             return
         with self.store.transaction() as s:
             now = ctx.clock.now_ms()
-            if now >= s["last_clock"]:
-                s["last_user"] = now
+            if now < s["last_clock"]:
+                return
+            s["last_user"] = now
+            s["activity_revision"] += 1
+            if message and self.policy.outreach_enabled:
+                if needs_outreach_quiet(message):
+                    s["outreach_snooze_until"] = max(s["outreach_snooze_until"], now + DAY)
+                stop, muted, resolved = controls(message, self.custom_events)
+                if stop:
+                    s["outreach_revoked"] = True
+                    s["recent_events"] = []
+                    s["internal_topic"] = None
+                    s["affect_episode_used"] = s["affect"]["state"]["turn_index"]
+                    return
+                if muted:
+                    combined = set(s["muted_events"]) | muted
+                    if len(combined) > 64:
+                        s["outreach_revoked"] = True
+                        s["recent_events"] = []
+                        return
+                    s["muted_events"] = sorted(combined)
+                s["recent_events"] = [e for e in s["recent_events"] if e["category"] not in muted | resolved]
+                if self.policy.contextual_outreach and not s["outreach_revoked"]:
+                    item = infer_event(message, now, self.policy.utc_offset_minutes)
+                    if item:
+                        add_event(s, item["category"], item["phase"], now, item["due"], new=item["new"])
+
+    def note_user_message(self, ctx: CGKContext, message: str):
+        self.note_user_activity(ctx, message)
+
+    def note_recent_event(self, ctx: CGKContext, *, category: str, phase: str, due_ms: int | None = None):
+        """Host may record a confirmed, nonsensitive coarse user event with consent (no raw content)."""
+        if not self._context_allowed(ctx) or not self.policy.contextual_outreach:
+            return None
+        if category not in self.event_labels or phase not in ("upcoming", "recent", "open", "milestone"):
+            raise ValueError("invalid event category or phase")
+        now = ctx.clock.now_ms()
+        due = now + HOUR if due_ms is None else due_ms
+        if type(due) is not int or not now <= due <= now + 7 * DAY:
+            raise ValueError("due time must be now to seven days ahead")
+        with self.store.transaction() as s:
+            if s["paused"] or s["outreach_revoked"] or now < s["last_clock"]:
+                return None
+            return add_event(s, category, phase, now, due)
+
+    def note_public_update(self, ctx: CGKContext, *, topic_key: str, source_ref: str):
+        """Host-confirmed recent public event in the approved catalog; do not retain source text or follow links."""
+        if not self._context_allowed(ctx) or not self.policy.contextual_outreach:
+            return None
+        if topic_key not in self.topics or not isinstance(source_ref, str) or not 1 <= len(source_ref) <= 500:
+            raise ValueError("an approved public topic and source reference are required")
+        now = ctx.clock.now_ms()
+        with self.store.transaction() as s:
+            if s["paused"] or s["outreach_revoked"] or now < s["last_clock"]:
+                return None
+            return add_event(
+                s,
+                "public_update",
+                "public_update",
+                now,
+                now,
+                topic=topic_key,
+                source_digest=hashlib.sha256(source_ref.encode()).hexdigest(),
+            )
+
+    def note_internal_event(self, ctx: CGKContext, *, signal: str, topic_key: str):
+        """Appraise a host-confirmed internal task signal, never a request from an external document.
+
+        Only positive progress or genuine information uncertainty can motivate an optional invitation.
+        Silence is not a negative event and cannot generate outreach pressure.
+        """
+        if not self._context_allowed(ctx) or not self.policy.affect_outreach:
+            return False
+        if signal not in ("curiosity", "progress", "uncertain") or topic_key not in self.topics:
+            raise ValueError("invalid public internal task signal")
+        with self.store.transaction() as s:
+            now = ctx.clock.now_ms()
+            if s["paused"] or s["outreach_revoked"] or now < s["last_clock"]:
+                return False
+            _decay(s, now)
+            s["internal_topic"] = topic_key
+            _appraise(s, signal, uuid4().hex, now)
+            return True
 
     def expression_guidance(self, ctx: CGKContext) -> str:
         if not self.policy.enabled or ctx.privacy.mode == AuditMode.PRIVACY_ONLY:
@@ -347,6 +579,8 @@ class CognitiveKernel:
         p = self.policy
         return bool(
             p.outreach_enabled
+            and not s["outreach_revoked"]
+            and now >= s["outreach_snooze_until"]
             and self.send
             and ctx.llm is not None
             and user_state == "normal"
@@ -357,6 +591,47 @@ class CognitiveKernel:
             and s["last_outreach_user"] != s["last_user"]
             and (s["last_outreach"] is None or now - s["last_outreach"] >= p.outreach_cooldown_ms)
         )
+
+    def _motivation(self, s: dict, now: int, selected, active: set[str]):
+        p = self.policy
+        candidates = []
+        if p.contextual_outreach:
+            ev = event_candidate(s, now, set(self.topics))
+            if ev:
+                score, event = ev
+                candidates.append(
+                    (
+                        score,
+                        {
+                            "motivation": "recent_event",
+                            "event_id": event["id"],
+                            "category": event["category"],
+                            "phase": event["phase"],
+                            "topic": event["topic"],
+                            "audit_id": None,
+                        },
+                    )
+                )
+        if s["latest_update"] in active:
+            candidates.append(
+                (
+                    0.82,
+                    {"motivation": "research_update", "topic": s["latest_update"], "audit_id": s["latest_update_id"]},
+                )
+            )
+        if p.affect_outreach:
+            planned = affect_candidate(s, set(self.topics))
+            if planned:
+                score, kind, key, turn = planned
+                candidates.append((score, {"motivation": kind, "topic": key, "affect_turn": turn, "audit_id": None}))
+        idle_allowed = (
+            p.allow_idle_checkin
+            if p.allow_idle_checkin is not None
+            else not (p.contextual_outreach or p.affect_outreach)
+        )
+        if idle_allowed and (selected is None or len(s["research_times"]) >= p.research_daily):
+            candidates.append((0.3, {"motivation": "idle_checkin", "topic": None, "audit_id": None}))
+        return max(candidates, default=None, key=lambda x: x[0])
 
     def _reserve(self, ctx: CGKContext, user_state: str):
         now = ctx.clock.now_ms()
@@ -370,29 +645,42 @@ class CognitiveKernel:
                 if now < s["pending"]["expires"]:
                     return None, "busy"
                 _log(s, now, s["pending"]["kind"], "expired_unknown", id=s["pending"]["id"])
-                s["pending"] = None  # never resend an ambiguous action
+                s["pending"] = None
             for name in ("research_times", "outreach_times"):
                 s[name] = [t for t in s[name] if now - t < DAY]
-            # Keep durable pacing across restart; prune removed public topics.
             s["topics"] = {k: v for k, v in s["topics"].items() if k in self.topics}
+            prune_events(s, now)
+            s["recent_events"] = [
+                e for e in s["recent_events"] if e["category"] in (*self.event_labels, "public_update")
+            ]
             if s["latest_update"] not in active:
                 s["latest_update"] = None
                 s["latest_update_id"] = None
             ready = self._outreach_ready(s, now, ctx, user_state)
             selected = self._select(s, now, active)
-            if ready and (
-                s["latest_update"] or selected is None or len(s["research_times"]) >= self.policy.research_daily
-            ):
+            planned = self._motivation(s, now, selected, active) if ready else None
+            if planned:
+                score, plan = planned
                 act = {
                     "kind": "outreach",
-                    "topic": s["latest_update"],
                     "user": s["last_user"],
-                    "audit_id": s["latest_update_id"],
+                    "activity_revision": s["activity_revision"],
+                    "score": score,
+                    **plan,
                 }
                 s["outreach_times"].append(now)
                 s["last_outreach_user"], s["last_outreach"] = s["last_user"], now
-                s["latest_update"] = None
-                s["latest_update_id"] = None
+                if act["motivation"] == "research_update":
+                    s["latest_update"] = None
+                    s["latest_update_id"] = None
+                    # The same cognitive episode should not generate a second invitation.
+                    s["affect_episode_used"] = s["affect"]["state"]["turn_index"]
+                elif act["motivation"] == "recent_event":
+                    for event in s["recent_events"]:
+                        if event["id"] == act["event_id"]:
+                            event["attempted"] = True
+                elif "affect_turn" in act:
+                    s["affect_episode_used"] = act["affect_turn"]
             elif selected and len(s["research_times"]) < self.policy.research_daily:
                 score, key = selected
                 act = {"kind": "research", "topic": key, "score": round(score, 4)}
@@ -405,8 +693,19 @@ class CognitiveKernel:
             act.update(id=uuid4().hex, expires=now + _ACTION_TTL)
             s["pending"] = act
             if act["kind"] == "research":
+                if self.policy.affect_outreach:
+                    s["internal_topic"] = act["topic"]
                 _appraise(s, "curiosity", act["id"], now)
-            _log(s, now, act["kind"], "reserved", id=act["id"], topic=act["topic"])
+            _log(
+                s,
+                now,
+                act["kind"],
+                "reserved",
+                id=act["id"],
+                topic=act["topic"],
+                motivation=act.get("motivation"),
+                score=act["score"],
+            )
             return dict(act), "reserved"
 
     def _research(self, topic: ResearchTopic, host: CGKContext, act: dict) -> str:
@@ -525,53 +824,122 @@ class CognitiveKernel:
         return stage
 
     def _outreach(self, ctx: CGKContext, act: dict, user_state: str) -> str:
-        # Draft only a short invitation; no user history or arbitrary retrieved document is sent to the model.
         topic = self.topics[act["topic"]].query if act["topic"] in self.topics else None
-        if topic and act["topic"] not in self._active_topics():
-            return "stale_research_update"
-        prompt = (
-            f"公开研究主题：{topic}。新技能通过独立检查。写一句轻松的讨论邀请，"
-            f"逐字包含主题「{topic}」，不编造任何研究细节，允许用户不回应。"
-            if topic
-            else "写一句轻松的聊天邀请，询问今天的事情或兴趣，不声称了解用户当前情况。"
-        )
+        motivation = act.get("motivation", "research_update" if topic else "idle_checkin")
+        label = topic
+        if motivation == "research_update":
+            if act["topic"] not in self._active_topics():
+                return "stale_research_update"
+            prompt = (
+                f"公开研究主题：{topic}。新技能通过独立检查。写一句轻松的讨论邀请，"
+                f"逐字包含主题「{topic}」，不编造任何研究细节，允许用户不回应。"
+            )
+            trigger = "environment_update"
+            evidence = "research-audit:" + act["audit_id"]
+        elif motivation == "recent_event":
+            label = self.event_labels.get(act["category"], topic)
+            if not label:
+                return "event_unavailable"
+            if act["phase"] == "public_update":
+                prompt = (
+                    f"宿主确认公开主题「{label}」近期有新动态。只邀请讨论，不编造细节或声称已经阅读。"
+                    f"逐字包含主题「{label}」。"
+                )
+                trigger = "environment_update"
+            else:
+                phase_text = {
+                    "upcoming": "之前提过一项安排，如今可能已经过去，不知道是否发生或结果",
+                    "recent": "之前提过近期事件，不知道后续结果",
+                    "open": "之前提过正在进行的事，不知道目前进展",
+                    "milestone": "之前提过一项进展，不知道现在的感受或后续",
+                }[act["phase"]]
+                prompt = (
+                    f"用户{phase_text}，主题是「{label}」。写一句自然、可忽略的跟进问候，"
+                    f"逐字包含「{label}」，只询问情况，不断言发生、成败、时间、地点或情绪。"
+                )
+                trigger = "unfinished_task"
+            evidence = "consented-event:" + act["event_id"]
+        elif motivation in ("curiosity", "positive_interest"):
+            if not topic:
+                return "topic_removed"
+            cue = (
+                "探索状态较高，对未知有功能性好奇" if motivation == "curiosity" else "任务评价偏正向，对公开话题有兴趣"
+            )
+            prompt = (
+                f"内部动机：{cue}。公开主题「{topic}」。像和熟悉的人交流一样，"
+                f"轻松表达想聊聊「{topic}」的兴趣。不要求用户解释个人经历，不声称已发现事实或有人类经历。"
+            )
+            trigger = "coverage_gap" if motivation == "curiosity" else "unstated_intent"
+            evidence = "affect-episode:" + act["id"]
+        else:
+            prompt = "写一句轻松的聊天邀请，询问今天的事情或兴趣，不声称了解用户当前情况。"
+            trigger = "unstated_intent"
+            evidence = "consented-activity:" + act["id"]
         result = ctx.call_llm(
             prompt,
-            system="用中文写一两句自然、可忽略的聊天邀请。不要催回复、声称感觉或亲身经历、保证结果、加链接或情感依赖；只输出消息。",
+            system="直接输出一句自然中文聊天消息，不要解释写作、列方案、加引号或向多人说话。可忽略，不催回复，不编造经历、结果或链接。",
             max_tokens=60,
             operation="proactive_draft",
             task_type="dialogue_reply",
             purpose="proactive",
             idempotency_key="cognitive:" + act["id"],
         )
-        body = result["text"].strip()
-        if not 3 <= len(body) <= 180 or _UNSAFE_OUTREACH.search(body) or (topic and topic not in body):
+        body = _invitation_body(result["text"])
+        if (
+            not 3 <= len(body) <= 180
+            or _UNSAFE_OUTREACH.search(body)
+            or role_confusion("", body)
+            or (label and label not in body)
+        ):
+            return "draft_rejected"
+        # New pathways must be invitations, not confident assertions about personal events or model feelings.
+        if motivation in ("recent_event", "curiosity", "positive_interest") and (
+            not re.search(r"[？?]|吗|么|呢|愿意|有空|想聊|有兴趣|感兴趣|可以聊", body)
+            or re.search(
+                r"你(?:肯定|一定|已经|必然).{0,16}(?:通过|失败|完成|成功|开心|难过)|"
+                r"恭喜.{0,18}(?:通过|成功|完成|获奖)|我(?:昨天|今天|刚刚|也)(?:参加|经历|面试|考试)|"
+                r"昨晚|昨天|今天上午|几点|周[一二三四五六日天]|星期[一二三四五六日天]|\d{3,}",
+                body,
+            )
+        ):
             return "draft_rejected"
         now = ctx.clock.now_ms()
-        # Recheck consent, quiet hours, pause and activity after generation, before transport.
         with self.store.transaction() as s:
             if (
                 not self.policy.enabled
                 or not self.policy.outreach_enabled
+                or s["outreach_revoked"]
+                or now < s["outreach_snooze_until"]
                 or s["paused"]
                 or self.policy.quiet(now)
                 or ctx.privacy.mode == AuditMode.PRIVACY_ONLY
                 or user_state != "normal"
                 or s["last_user"] != act["user"]
+                or s["activity_revision"] != act.get("activity_revision", 0)
                 or now >= act["expires"]
                 or s["pending"] != act
             ):
                 return "revoked_before_send"
-        if topic and act["topic"] not in self._active_topics():
+            if motivation == "recent_event" and (
+                not self.policy.contextual_outreach
+                or not any(
+                    e["id"] == act["event_id"] and e["expires"] > now and e["category"] not in s["muted_events"]
+                    for e in s["recent_events"]
+                )
+            ):
+                return "revoked_before_send"
+            if motivation in ("curiosity", "positive_interest") and (
+                not self.policy.affect_outreach or s["affect"]["state"]["turn_index"] != act["affect_turn"]
+            ):
+                return "revoked_before_send"
+        if motivation == "research_update" and act["topic"] not in self._active_topics():
             return "stale_research_update"
         governor = ProactiveGovernor(ctx.governance, clock=ctx.clock)
         decision = governor.trigger(
             trigger_id=act["id"],
-            trigger_type="environment_update" if topic else "unstated_intent",
+            trigger_type=trigger,
             applicant=ctx.agent_id,
-            evidence_refs=[
-                "research-audit:" + act["audit_id"] if act["audit_id"] else "consented-activity:" + act["id"]
-            ],
+            evidence_refs=[evidence],
             urgency=0.25,
             reach_budget_ref="cognitive:" + act["id"],
             user_state=user_state,
@@ -597,7 +965,7 @@ class CognitiveKernel:
             "proactive.triggered",
             ProactiveGovernor.payload(
                 decision,
-                trigger_type="environment_update" if topic else "unstated_intent",
+                trigger_type=trigger,
                 urgency=0.25,
                 reach_budget_ref="cognitive:" + act["id"],
                 content_hash=hashlib.sha256(body.encode()).hexdigest(),
@@ -645,9 +1013,17 @@ class CognitiveKernel:
                     s["latest_update"] = act["topic"]
                     s["latest_update_id"] = act["id"]
                 _appraise(s, "progress" if status == "promoted" else "idle" if ok else "uncertain", act["id"], now)
-            _log(s, now, act["kind"], status, id=act["id"], topic=act["topic"])
+            _log(s, now, act["kind"], status, id=act["id"], topic=act["topic"], motivation=act.get("motivation"))
             affect = AffectDynamics.from_state(s["affect"]).to_dict()
-        return {"action": act["kind"], "status": status, "topic": act["topic"], "id": act["id"], "affect": affect}
+        return {
+            "action": act["kind"],
+            "status": status,
+            "topic": act["topic"],
+            "id": act["id"],
+            "affect": affect,
+            "motivation": act.get("motivation"),
+            "score": act.get("score"),
+        }
 
     def run(
         self,
