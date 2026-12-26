@@ -105,6 +105,13 @@ def _alias_definition(text: str) -> tuple[str, str] | None:
 
 _LISTEN = re.compile(r"只(?:是)?想(?:说|聊|吐槽|倾诉)|听我说|别(?:急着)?给(?:我)?建议|不想听(?:建议|道理)|想倾诉")
 _HELP = re.compile(r"怎么(?:办|做|改|解决|处理|修|开始)|帮我|给我.{0,6}(?:建议|方案)|想要建议|如何|为什么|排查")
+# Concrete requests are often phrased as a noun (a method, steps, example),
+# not as a question. Keep the new match bounded and avoid negated/quoted demands.
+_PRACTICAL = re.compile(r"(?:给我|给个|提供|告诉我)[^，。！？；,!?;\n]{0,14}(?:方法|办法|步骤|建议|方案|思路|示例)")
+_DECLINE_PRACTICAL = re.compile(
+    r"(?:不要|不用|别|不必|不想(?:要|听)?)[^，。！？；,!?;\n]{0,5}(?:给我|给|提供|听)?"
+    r"(?:任何|具体的?|一个)?(?:方法|办法|步骤|建议|方案|思路|示例)"
+)
 _CORRECTION = re.compile(
     r"你(?:又|总是|老是|每次都).{0,10}(?:重复|套话|反问|问我|一样)|你理解错了|你没听懂|别再重复|太像客服|你(?:说得|说话|的语气)(?:太|很)直白|你(?:说得|的语气)(?:太|很)生硬"
 )
@@ -146,7 +153,10 @@ def mode_for(text: str, appraisal: Appraisal) -> str:
         return "help"
     if _LISTEN.search(text):
         return "listen"
-    if _HELP.search(text):
+    own = own_words(text)
+    if _DECLINE_PRACTICAL.search(own):
+        return "listen"
+    if _HELP.search(text) or _PRACTICAL.search(own):
         return "help"
     if appraisal.goal_congruence < 0.35:
         return "listen"

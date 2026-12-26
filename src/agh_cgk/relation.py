@@ -1004,6 +1004,15 @@ class RelationLayer:
                         opening_hint = opener_guidance(recent_openers)
                 elif not dynamic:
                     nuancing = nuance_context(meaning)
+            if (
+                dynamic
+                and move.startswith("help.")
+                and previous
+                and re.search(
+                    r"(?:但现在|不过现在|而现在|现在|这次|本次).{0,20}(?:给我|帮我|告诉我|给个)", user_message
+                )
+            ):
+                nuancing += "以本轮实际请求为准；你提供实际帮助，不替用户说话。"
             if dynamic and elliptical_help(user_message):
                 nuancing += "承接实际话题给下一步；若目标仍不明，只问一个必要的问题，不猜任务。"
             nuancing += opening_hint
