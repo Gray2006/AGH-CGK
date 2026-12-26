@@ -51,7 +51,12 @@ _CORRECTION = re.compile(
 _PRAISE = re.compile(r"^(?:这次|这样|刚才那样)(?:说|回答|解释)?(?:就)?(?:对了|很好|挺好|很自然|很清楚)[！!。~]*$")
 
 
+def own_words(text: str) -> str:
+    return re.sub(r'“[^”]*”|「[^」]*」|"[^"]*"|‘[^’]*’', "", text)
+
+
 def reaction(text: str) -> str | None:
+    text = own_words(text)
     if _CORRECTION.search(text):
         return "corrected"
     if _PRAISE.fullmatch(text.strip()):
@@ -60,6 +65,9 @@ def reaction(text: str) -> str | None:
 
 
 def mode_for(text: str, appraisal: Appraisal) -> str:
+    text = re.split(r"但是|不过|但现在|而现在|现在请", text)[-1]
+    if re.search(r"别只听|哪里看|具体办法|怎么办|帮我想|给个办法", text) and not re.search(r"不要|不想|别给", text):
+        return "help"
     if _LISTEN.search(text):
         return "listen"
     if _HELP.search(text):
@@ -97,7 +105,12 @@ class Preferences:
 
     def observe(self, text: str, *, note: bool = False) -> None:
         # A one-off instruction ("这次简短点") must not change future turns.
-        if note or re.search(r"以后|之后都|下次|我喜欢你|我希望你|我更喜欢|别总|不要总|别每次", text):
+        original = text
+        text = own_words(text)
+        text = re.sub(r"(?:别|不想|不要|不用|不必)(?:太|那么|过于)?(?:简短|直接|详细|温柔|简洁)", "", text)
+        if not re.search("这次|这回|本次|仅此", text) and (
+            note or re.search(r"以后|之后都|下次|我喜欢你|我希望你|我更喜欢|别总|不要总|别每次", text)
+        ):
             if re.search(r"太长|简短|简洁|简明|短一点|少说|别.{0,2}啰嗦|shorter", text):
                 self.length = "short"
             elif re.search(r"太短|展开|详细|多讲|too short", text):
@@ -117,7 +130,7 @@ class Preferences:
                 self.register = min(4, self.register + 1)
             elif re.search(r"烦请|请您|劳烦|敬请|请说明|请提供", text):
                 self.register = max(-4, self.register - 1)
-        if match := _ALIAS.search(text):
+        if match := _ALIAS.match(original):
             token, meaning = match.groups()
             if token not in _MEANINGS:
                 self.aliases[token] = meaning
@@ -130,7 +143,13 @@ class Preferences:
         if not self.aliases:
             return text
         pattern = "|".join(map(re.escape, sorted(self.aliases, key=len, reverse=True)))
-        return re.sub(pattern, lambda m: self.aliases[m[0]], text)
+
+        def resolve(m):
+            if re.search(r"手机|电池|电脑|充电宝|手表|耳机|设备|汽车|平板", text[max(0, m.start() - 10) : m.start()]):
+                return m[0]
+            return self.aliases[m[0]]
+
+        return re.sub(pattern, resolve, text)
 
     def adjust(self, move: str, delta: int) -> None:
         if move and delta:

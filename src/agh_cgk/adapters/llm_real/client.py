@@ -152,7 +152,7 @@ class RealLLM:
             self.config.name, self.config.model, tokens_in, tokens_out, latency_ms, True, cost_usd=cost_usd
         )
         self.usage.append(record)
-        self.calls.append({"prompt": prompt, "max_tokens": max_tokens, "usage": record})
+        self.calls.append({"prompt_chars": len(prompt), "max_tokens": max_tokens, "usage": record})
         return text
 
     def last_usage(self) -> UsageRecord | None:

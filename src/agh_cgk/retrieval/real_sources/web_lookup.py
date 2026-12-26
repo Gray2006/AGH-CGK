@@ -20,7 +20,7 @@ Transport = Callable[[str, float], dict[str, Any]]
 
 
 def wikipedia_transport(url: str, timeout_s: float) -> dict[str, Any]:
-    request = Request(url, headers={"User-Agent": "AGH-CGK/0.8 (https://github.com/Gray2006/AGH-CGK)"})
+    request = Request(url, headers={"User-Agent": "AGH-CGK/0.9 (https://github.com/Gray2006/AGH-CGK)"})
     with build_opener(_NoRedirect()).open(request, timeout=timeout_s) as res:
         return json.loads(res.read(65536))
 

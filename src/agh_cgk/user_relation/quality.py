@@ -142,6 +142,8 @@ _FRAMES = {
 
 def repetition(reply: str, recent: list[str]) -> list[str]:
     """Look at syntax and sentence edges as well as literal content."""
+    if len(reply.strip()) < 6 and reply.strip() and recent[-2:].count(reply.strip()) >= 2:
+        return ["short_repeat"]
     if not recent or len(reply.strip()) < 6:
         return []
     reasons = []

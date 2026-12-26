@@ -3,6 +3,14 @@
 All notable changes are documented here. Versions follow Semantic Versioning
 (MAJOR.MINOR.PATCH) and each release has a matching git tag (`vX.Y.Z`).
 
+## 0.9.0 (2026-12-26)
+
+- Separate the sky demo from evidence-based learning. Track disputed definitions and require corroboration or a model verdict.
+- Route active skills into relevant conversations as reference data. Check registered validators and restrict rollback targets.
+- Distinguish current intent, quoted speech, personal aliases, factual corrections and temporary preferences.
+- Update revision checks, private-mode handling, budget accounting and regression coverage.
+- Migration: use response IDs returned by the dialogue layer. Use run_mock_learning_cycle for the offline sky demonstration.
+
 ## 0.8.0 (2026-12-25)
 
 More colloquial expression and a dialogue quality self-check (from workspace say_check ideas):

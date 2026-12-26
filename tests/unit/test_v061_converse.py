@@ -72,9 +72,11 @@ def test_reply_with_llm_requires_llm():
 def test_feedback_nudges_affect_state():
     ctx = CGKContext(clock=FakeClock())
     relation = RelationLayer(ctx)
-    relation.respond(semantic_content="构建挂了。", appraisal=Appraisal(goal_congruence=0.1, agency="circumstance"))
+    out = relation.respond(
+        semantic_content="构建挂了。", appraisal=Appraisal(goal_congruence=0.1, agency="circumstance")
+    )
     before = relation.affect.state.valence
-    res = relation.feedback("resp-fake", "liked")
+    res = relation.feedback(out["response_id"], "liked")
     assert relation.affect.state.valence > before
     assert "affect" in res
 
@@ -82,12 +84,12 @@ def test_feedback_nudges_affect_state():
 def test_persist_and_load_state_roundtrip(tmp_path):
     ctx = CGKContext(clock=FakeClock())
     relation = RelationLayer(ctx)
-    relation.respond(
+    out = relation.respond(
         semantic_content="又挂了。",
         appraisal=Appraisal(goal_congruence=0.1, agency="circumstance", certainty=0.8),
         style="short",
     )
-    relation.feedback("r-x", "liked", note="简明点")
+    relation.feedback(out["response_id"], "liked", note="简明点")
     path = tmp_path / "state.json"
     saved = relation.persist_state(str(path))
     assert saved["voice_turns"] == 1

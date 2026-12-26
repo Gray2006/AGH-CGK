@@ -13,6 +13,7 @@ from ...adapters.retrieval import RetrievalResult
 class LocalCorpusRetriever:
     """Searches a local JSONL corpus (one {uri,type,content,claim,license} per line)."""
 
+    default_sources = ("local",)
     corpus_path: Path
     _items: list[RetrievalResult] = field(default_factory=list, init=False)
     calls: list[dict[str, Any]] = field(default_factory=list, init=False)

@@ -58,7 +58,6 @@ class EvidenceSigner:
     keyring: KeyRing
     kid: str
     gateway: ProvenanceGateway = field(init=False)
-    verifier: EnvelopeVerifier = field(init=False)
 
     def __post_init__(self) -> None:
         self.gateway = ProvenanceGateway(self.keyring, self.kid)

@@ -31,6 +31,7 @@ class SkillCandidate:
     source_question_id: str
     statement: str = ""
     status: str = "candidate"
+    outcomes: dict[str, bool] = field(default_factory=dict, repr=False)
     verified_checks: dict[str, bool] = field(default_factory=dict)
 
     def to_event_payload(self) -> dict[str, Any]:
@@ -260,6 +261,14 @@ class SkillGraph:
         target = to_version or skill.versions[from_version].parent_version
         if target is None or target not in skill.versions:
             raise SkillRejected(skill_id, from_version, "no rollback target available")
+        if (
+            target == from_version
+            or skill.versions[target].status not in ("promoted", "rolled_back")
+            or target not in skill.history
+        ):
+            raise SkillRejected(skill_id, target, "invalid rollback target")
+        skill.versions[target].status = "promoted"
+        skill.pending_recheck = False
         skill.active_version = target
         skill.versions[from_version].status = "rolled_back"
         skill.history.append(f"rollback:{from_version}->{target}")
@@ -267,6 +276,30 @@ class SkillGraph:
 
     def get(self, skill_id: str) -> Skill:
         return self._skills[skill_id]
+
+    def has_version(self, skill_id: str, version: str) -> bool:
+        return skill_id in self._skills and version in self._skills[skill_id].versions
+
+    def relevant(self, query: str) -> list[SkillCandidate]:
+        import re
+
+        text = query.casefold()
+        matches = []
+        for skill in self._skills.values():
+            key = skill.skill_id.split(":")[-1].replace("-", " ").casefold()
+            if not key or len(key) < 2 or not skill.active_version or skill.pending_recheck:
+                continue
+            cand = skill.versions[skill.active_version]
+            if (
+                cand.scope == "skill"
+                and cand.status == "promoted"
+                and (
+                    (re.search(r"[一-鿿]", key) and key in text)
+                    or re.search(r"(?<!\w)" + re.escape(key) + r"(?!\w)", text)
+                )
+            ):
+                matches.append(cand)
+        return sorted(matches, key=lambda c: -len(c.skill_id))[:2]
 
     def active(self, skill_id: str) -> SkillCandidate | None:
         skill = self._skills.get(skill_id)

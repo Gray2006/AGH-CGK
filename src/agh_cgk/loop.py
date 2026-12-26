@@ -1,15 +1,16 @@
-"""The autonomous self-directed learning loop, wired as deterministic mock steps.
+"""Evidence-based learning with an isolated offline demo.
 
 Observation -> question -> exploration budget -> search -> evidence -> memory ->
 hypothesis -> reasoning -> arena -> skill candidate -> replay/contract/diversity ->
 T0/T1/T2 gate -> UpdateLease -> promote -> monitor/flag -> new question.
 
-Every external action is preceded by a purpose-tagged reservation and produces an
-signed event. Nothing here calls a real model or network.
+Model and retrieval adapters may use a network if configured.
 """
 
 from __future__ import annotations
 
+import inspect
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -28,6 +29,7 @@ from .memory import PersonaGraph, VerifiedMemory
 from .questions import QuestionLedger
 from .reasoning import Hypothesis, ReasoningDeferred, ReasoningProgram, ReasoningRun, builtin_primitives
 from .retrieval import EvidenceLedger, EvidenceSigner, RetrievalPlanner
+from .retrieval.injection import wrap_untrusted
 from .skills import SkillGraph
 from .user_relation.privacy import AuditMode, PrivacyPolicy
 
@@ -62,6 +64,7 @@ class CGKContext:
     injection_guard: Any = None
     llm: Any = None
     llm_purpose: str = "execution"
+    loop_sequence: int = field(default=0, init=False, repr=False)
 
     def __post_init__(self) -> None:
         from .adapters.agh_adapter import Ledger
@@ -112,7 +115,7 @@ class CGKContext:
         price = 0.0
         # History, references and revision drafts can grow much faster than a
         # per-task moving estimate. Account for this request before reserving.
-        if task_type in ("dialogue_reply", "dialogue_revision"):
+        if task_type in ("dialogue_reply", "dialogue_revision", "hypothesis_verdict"):
             if hasattr(self.llm, "last_usage"):
                 price = getattr(getattr(self.llm, "config", None), "usd_per_1k_tokens", 0.0) / 1000
                 # Conservative byte bound for the two text messages and framing.
@@ -130,11 +133,15 @@ class CGKContext:
             idempotency_key=f"{idempotency_key}:reserve",
             session_id=self.session_id,
         )
+        started = self.clock.now_ms()
         try:
-            try:
-                text = self.llm.complete(prompt, max_tokens=max_tokens, system=system)
-            except TypeError:
-                text = self.llm.complete(prompt, max_tokens=max_tokens)
+            params = inspect.signature(self.llm.complete).parameters
+            kwargs = (
+                {"system": system}
+                if "system" in params or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+                else {}
+            )
+            text = self.llm.complete(prompt, max_tokens=max_tokens, **kwargs)
         except Exception:
             self.adapter.release(reservation)
             raise
@@ -143,10 +150,17 @@ class CGKContext:
             tokens_in, tokens_out = int(usage.tokens_in), int(usage.tokens_out)
         else:
             tokens_in, tokens_out = max(1, len(prompt) // 4), max(1, len(text) // 4)
+        if usage is not None:
+            tokens_in = tokens_in or max(1, len((prompt + (system or "")).encode()) // 3)
+            tokens_out = tokens_out or max(1, len(text.encode()) // 3)
         actual_tokens = tokens_in + tokens_out
         self.adapter.settle(
             reservation,
-            BudgetVector(compute_units=float(max(1, actual_tokens)), wall_ms=20, usd=price * actual_tokens),
+            BudgetVector(
+                compute_units=float(max(1, actual_tokens)),
+                wall_ms=max(1, self.clock.now_ms() - started),
+                usd=price * actual_tokens,
+            ),
             idempotency_key=f"{idempotency_key}:settle",
             session_id=self.session_id,
         )
@@ -196,6 +210,7 @@ class LearningLoop:
     ctx: CGKContext
     retriever: Retriever = field(default_factory=MockRetriever)
     id_prefix: str = ""
+    _sources: dict[str, Any] = field(default_factory=dict, init=False, repr=False)
     _counter: int = field(default=0, init=False, repr=False)
     _last_event: CognitiveEvent | None = field(default=None, init=False, repr=False)
 
@@ -206,7 +221,11 @@ class LearningLoop:
         return sha256_hex(value)
 
     def _next(self, prefix: str) -> str:
-        self._counter += 1
+        if not self.id_prefix:
+            self.ctx.loop_sequence += 1
+            self._counter = self.ctx.loop_sequence
+        else:
+            self._counter += 1
         return f"{self.id_prefix}{prefix}-{self._counter:03d}"
 
     def _emit(self, event_type: str, payload: dict[str, Any], **kwargs: Any) -> CognitiveEvent:
@@ -272,7 +291,7 @@ class LearningLoop:
             max_tokens=max_tokens,
             max_usd=max_usd,
             expected_gain=expected_gain,
-            sources=sources,
+            sources=sources or getattr(self.retriever, "default_sources", None),
         )
         if wall_limit_ms is not None:
             from dataclasses import replace
@@ -341,7 +360,12 @@ class LearningLoop:
             purpose="exploration",
         )
         started = self.ctx.clock.now_ms() if wall_limit_ms is not None else 0
-        results = self.retriever.search(query, sources=plan.sources, max_tokens=max_tokens)
+        try:
+            results = self.retriever.search(query, sources=plan.sources, max_tokens=max_tokens)
+        except Exception:
+            self.ctx.adapter.release(reservation)
+            self.close_question(question_id, resolution="abandoned", summary="retrieval failed")
+            raise
         elapsed = max(1, self.ctx.clock.now_ms() - started) if wall_limit_ms is not None else 10
         timed_out = wall_limit_ms is not None and elapsed > estimate.wall_ms
         if timed_out:
@@ -403,6 +427,7 @@ class LearningLoop:
                 rejected += 1
                 continue
             self.ctx.questions.add_evidence(question_id, eid)
+            self._sources[eid] = item
             admitted.append(eid)
             self._emit(
                 "evidence.signed",
@@ -445,14 +470,18 @@ class LearningLoop:
             idempotency_key=f"{memory_id}:memory_write:reserve",
             session_id=self.ctx.session_id,
         )
-        entry = self.ctx.memory.write(
-            memory_id=memory_id,
-            question_id=question_id,
-            content=content,
-            evidence_refs=evidence_refs,
-            kid=self.ctx.kid,
-            evidence_verifier=self.ctx.evidence,
-        )
+        try:
+            entry = self.ctx.memory.write(
+                memory_id=memory_id,
+                question_id=question_id,
+                content=content,
+                evidence_refs=evidence_refs,
+                kid=self.ctx.kid,
+                evidence_verifier=self.ctx.evidence,
+            )
+        except Exception:
+            self.ctx.adapter.release(reservation)
+            raise
         self._emit(
             "memory.written",
             {
@@ -537,7 +566,11 @@ class LearningLoop:
         llm_record: dict[str, Any] | None = None
         if llm and self.ctx.llm is not None:
             prompt = (
-                f"Question: {question_id}\nHypothesis: {statement}\nClaim: {claim}\n"
+                f"Question: {self.ctx.questions.get(question_id).question}\n"
+                + wrap_untrusted(
+                    "\n".join(self._sources[ref].content[:800] for ref in evidence_refs if ref in self._sources)
+                )
+                + f"\nHypothesis: {statement}\nClaim: {claim}\n"
                 "Return a short structured verdict line: SUPPORTED or REFUTED, followed by one reason."
             )
             previous_purpose = getattr(self.ctx, "llm_purpose", "execution")
@@ -550,9 +583,17 @@ class LearningLoop:
                     task_type="hypothesis_verdict",
                     idempotency_key=f"{hypothesis_id}:reason_llm",
                 )
+            except Exception:
+                self.ctx.adapter.release(reservation)
+                raise
             finally:
                 self.ctx.llm_purpose = previous_purpose
-        evidence_claims = [self.ctx.evidence.get(ref).claim_hash for ref in evidence_refs]
+        evidence_claims = [
+            claim
+            for ref in evidence_refs
+            if self.ctx.evidence.get(ref).claim_hash == self._sha({"claim": claim})
+            and self.ctx.evidence.get(ref).question_id == question_id
+        ]
         verified_any = False
         try:
             record = self.ctx.reasoning.step(
@@ -639,10 +680,12 @@ class LearningLoop:
         approver: str = "system:cgk-verifier",
         human_approved: bool = False,
         user_facing: bool = False,
-        replay_ok: bool = True,
-        contract_ok: bool = True,
+        replay_ok: bool | None = None,
+        contract_ok: bool | None = None,
         diversity_required: bool = True,
     ) -> dict[str, Any]:
+        if self.ctx.skills.has_version(skill_id, version):
+            return {"promoted": False, "reason": "version_exists"}
         update_reservation = self.ctx.adapter.reserve(
             purpose="update",
             principal="cgk/agent",
@@ -661,6 +704,21 @@ class LearningLoop:
             statement=artifact,
         )
         self._emit("skill.candidate", candidate.to_event_payload(), purpose="update")
+        try:
+            replay_ok = (
+                replay_ok is not False
+                and self.ctx.store.verify()
+                and not self.ctx.store.check_recorded_digests()
+                and (not self.ctx.skills.replay_checker or self.ctx.skills.replay_checker(candidate))
+            )
+            contract_ok = (
+                contract_ok is not False
+                and bool(artifact.strip())
+                and not self.ctx.injection_guard.rejects(artifact)
+                and (not self.ctx.skills.contract_checker or self.ctx.skills.contract_checker(candidate))
+            )
+        except Exception:
+            replay_ok = contract_ok = False
         verification = self.ctx.skills.verify(
             skill_id,
             version,
@@ -778,7 +836,25 @@ class LearningLoop:
             "rollback_point": promoted["rollback_point"],
         }
 
+    def record_outcome(self, skill_id: str, version: str, *, sample_id: str, passed: bool) -> dict[str, Any]:
+        """Host-supplied evaluations. Roll back after three distinct consecutive failures."""
+        active = self.ctx.skills.active(skill_id)
+        if not active or active.version != version or not sample_id or type(passed) is not bool:
+            raise ValueError("expected active skill, evaluation ID and boolean outcome")
+        if sample_id in active.outcomes:
+            return {"duplicate": True}
+        active.outcomes[sample_id] = passed
+        if len(active.outcomes) > 64:
+            del active.outcomes[next(iter(active.outcomes))]
+        if list(active.outcomes.values())[-3:] != [False] * 3:
+            return {"rolled_back": False}
+        if active.parent_version is None:
+            self.ctx.skills.get(skill_id).pending_recheck = True
+            return {"rolled_back": False, "suspended": True}
+        return {"rolled_back": True, "change": self.rollback_skill(skill_id, reason="three failed evaluations")}
+
     def rollback_skill(self, skill_id: str, *, reason: str, to_version: str | None = None) -> dict[str, Any]:
+        self._next("rollback")
         result = self.ctx.skills.rollback(skill_id, to_version=to_version, reason=reason)
         self._emit("skill.rolled_back", result, purpose="update")
         return result
@@ -787,7 +863,8 @@ class LearningLoop:
         """A failed sample opens a new question (curiosity loop closes)."""
         return self.create_question(
             trigger="flag",
-            question=f"why did the sample fail: {reason}",
+            question=f"{self.ctx.questions.get(question_id).question} "
+            f"[{question_id}, {memory_id or 'pending'}] {reason}",
             expected_info_gain=0.6,
             exploration_budget=BudgetVector(compute_units=20, wall_ms=2000, usd=0.05),
         )
@@ -806,12 +883,12 @@ class LearningLoop:
 
     def run_mock_learning_cycle(self) -> dict[str, Any]:
         """Full local demo (mock retrieval): question -> ... -> skill promotion -> rollback -> flag."""
-        result = self.run_learning_cycle(use_llm=False, budget_units=100, wall_ms=10_000, usd=0.2)
+        result = self._demo_cycle(use_llm=False, budget_units=100, wall_ms=10_000, usd=0.2)
         if "skill_v1" in result:
             result["promoted"] = result.pop("skill_v1")
         return result
 
-    def run_learning_cycle(
+    def _demo_cycle(
         self,
         *,
         question: str = "Why is the sky blue?",
@@ -923,3 +1000,89 @@ class LearningLoop:
             "new_question_id": new_qid,
             "events": len(self.ctx.store.events),
         }
+
+    def run_learning_cycle(
+        self,
+        *,
+        question: str = "",
+        query: str = "",
+        use_llm: bool = False,
+        skill_id: str = "",
+        base_version: str = "",
+        next_version: str = "",
+        budget_units: float = 200,
+        wall_ms: int = 20000,
+        usd: float = 0.5,
+    ) -> dict[str, Any]:
+        """Investigate a task. Require independent corroboration or an explicit model check."""
+        question = question.strip() or query.strip()
+        query = query.strip() or question
+        if not question:
+            return {"ok": True, "stage": "idle", "learned": False}
+        qid = self.create_question(
+            trigger="coverage_gap",
+            question=question,
+            expected_info_gain=0.8,
+            exploration_budget=BudgetVector(compute_units=budget_units, wall_ms=wall_ms, usd=usd),
+        )
+        try:
+            search = self.search_and_ingest(question_id=qid, query=query, max_tokens=16, max_usd=0.02)
+        except (TimeoutError, OSError):
+            return {"ok": False, "stage": "retrieval_failed", "question_id": qid}
+        refs = search.get("evidence", [])
+        out = {"question_id": qid, "search": search, "ok": False, "llm_verdicts": [], "hypotheses": []}
+
+        def defer(reason):
+            self.close_question(qid, resolution="abandoned", summary=reason)
+            return {**out, "stage": reason, "new_question_id": self.flag_sample(question_id=qid, reason=reason)}
+
+        if not refs:
+            return defer("no evidence")
+        claims = {}
+        for ref in refs:
+            row = self._sources[ref]
+            if row.claim.strip() and row.source_uri.strip():
+                claims.setdefault(row.claim, []).append(ref)
+        supported = []
+        for claim, ids in list(claims.items())[:4]:
+            for ref in ids:
+                ev = self.ctx.evidence.verify_entry(ref)
+                if ev.content_hash != self._sha({"content": self._sources[ref].content}):
+                    return defer("evidence changed")
+            h = self.propose_and_verify(
+                question_id=qid,
+                statement=claim,
+                claim=claim,
+                evidence_refs=ids,
+                features=claim.split()[:8],
+                llm=use_llm,
+            )
+            out["hypotheses"].append(h["hypothesis_id"])
+            verdict = h["llm_verdict"] or ""
+            out["llm_verdicts"].append(verdict)
+            confirmed = (
+                bool(re.match(r"^SUPPORTED\b", verdict.strip(), re.I))
+                if use_llm
+                else len({self._sources[k].source_uri for k in ids}) >= 2
+            )
+            if h["supported"] and confirmed and not claim.startswith("counter:"):
+                supported.append((claim, ids))
+        if len(supported) != 1 or len(claims) != 1 or len(refs) != sum(map(len, claims.values())):
+            return defer("unresolved evidence")
+        claim, ids = supported[0]
+        mid = self.commit_memory(question_id=qid, memory_id="memory:" + qid, content=claim, evidence_refs=ids)
+        out.update(ok=True, memory_id=mid, learned=True)
+        if skill_id:
+            prior = self.ctx.skills.active(skill_id)
+            if prior and prior.artifact == claim:
+                self.close_question(qid, resolution="answered", summary=claim)
+                return {**out, "stage": "unchanged"}
+            version = (next_version if prior else base_version) or f"v-{qid}"
+            if prior and not (self.ctx.skills.replay_checker and self.ctx.skills.contract_checker):
+                out.update(stage="pending_evaluation", skill_v1={"promoted": False})
+            else:
+                out["skill_v1"] = self.learn_skill(
+                    question_id=qid, skill_id=skill_id, version=version, artifact=claim, user_facing=True
+                )
+        self.close_question(qid, resolution="answered", summary=claim)
+        return out

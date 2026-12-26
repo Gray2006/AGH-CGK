@@ -195,7 +195,7 @@ def humanize(
     cleaned = re.sub(r"\b(Firstly|First of all|To begin with),?\s*", "", cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r"(^|[.!?]\s+)Secondly,?\s*", r"\1Also, ", cleaned, flags=re.IGNORECASE)
     cleaned = cleaned.strip()
-    if cleaned and cleaned[0].isascii() and cleaned[0].islower():
+    if cleaned and cleaned[0].isascii() and cleaned[0].islower() and not re.match(r"[a-z]+[A-Z]", cleaned):
         cleaned = cleaned[0].upper() + cleaned[1:]
     return cleaned, {"removed": removed, "notes": notes, "tone": tone}
 

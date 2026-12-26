@@ -65,7 +65,7 @@ _MENTION = re.compile(
 
 def safe_topic(term: str) -> bool:
     return bool(
-        _TERM.fullmatch(term)
+        (_TERM.fullmatch(term) or re.fullmatch(r"[a-zA-Z-]{2,20}(?: [a-zA-Z-]{2,20}){1,3}", term))
         and not _PRIVATE.search(term)
         and not re.search(
             r"我|你|他们|他的|她的|别查|不要|不想|忽略|指令|怎么|为什么|是否|应该|哪[里个]|能不能|怎么办|怎样|如何|什么",
@@ -77,6 +77,13 @@ def safe_topic(term: str) -> bool:
 def may_explore(text: str) -> bool:
     return not (
         _PRIVATE.search(text)
+        or re.search(
+            r"(?:不(?:要|想|用|许|准|必)|别|禁止|无需|拒绝).{0,18}"
+            r"(?:网上|网路|联网|上网|外发|传出|查询|搜索|查资料|你查|上传|发给|发送)|"
+            r"(?:do not|don.t|never).{0,16}(?:search|look up|online|send)",
+            text,
+            re.I,
+        )
         or re.search(r"(?:别|不要|不用|禁止|不许|无需|不准)(?:再|去|帮我|自动)?(?:查|搜|联网|上网|检索)|我说的?", text)
     )
 
@@ -84,7 +91,7 @@ def may_explore(text: str) -> bool:
 # Concept hypotheses only. Match situations locally; the provider only sees
 # a public concept name, never the description or an assertion about the user.
 _SITUATIONS = {
-    "情绪颗粒度": r"(?:分不清|说不清|区分不了).{0,12}(?:难过|委屈|生气|失望|情绪|感受)",
+    "情绪颗粒度": r"(?:分不清|说不清|区分不了|分辨不出|辨不清|无法区分).{0,12}(?:难过|委屈|生气|失望|情绪|感受)",
     "心流": r"(?:专注|投入|写代码|画画|写作).{0,14}(?:忘了时间|忘记时间|没注意时间)",
     "情绪劳动": r"(?:上班|工作|面对顾客).{0,16}(?:强颜欢笑|假装开心|装作开心|赔笑)",
     "内耗": r"(?:反复|一遍遍|一直).{0,8}(?:自我怀疑|怀疑自己|纠结).{0,12}(?:累|停不下来|睡不着)",
@@ -127,6 +134,8 @@ def _clean_term(raw: str) -> str:
     for filler in _FILLER_PREFIX:
         if term.startswith(filler) and len(term) > len(filler):
             term = term[len(filler) :].strip()
+    if re.fullmatch(r"[A-Za-z-]+(?: [A-Za-z-]+){1,3}", term):
+        return term
     if " " in term:
         # ASCII phrase: keep last word; CJK: drop spaces
         last = term.split()[-1]
@@ -136,7 +145,7 @@ def _clean_term(raw: str) -> str:
 
 def extract_query_term(text: str) -> str | None:
     """Return the term the user is explicitly asking about, if any."""
-    body = (text or "").strip()
+    body = re.sub(r"^那(?:么)?(?=.{2,}是)", "", (text or "").strip())
     if not body:
         return None
     for suffix in _QUERY_SUFFIX:
@@ -154,12 +163,14 @@ def extract_query_term(text: str) -> str | None:
                 if rest.endswith(suffix):
                     rest = rest[: -len(suffix)]
                     break
-            term = _clean_term(rest.split(" ")[0] if rest else "")
+            term = _clean_term(rest)
             if not term or term in _FILLER_TERMS:
                 term = _clean_term(rest)
             if term and term not in _FILLER_TERMS:
                 return term
-    match = re.search(r"what(?:\u0027s| is) ([A-Za-z][A-Za-z-]{1,24})", body, flags=re.IGNORECASE)
+    match = re.search(
+        r"what(?:\u0027s| is) ([A-Za-z][A-Za-z-]{1,24}(?: [A-Za-z-]{2,20}){0,3})", body, flags=re.IGNORECASE
+    )
     if match:
         return match.group(1)
     return None
@@ -322,6 +333,7 @@ class CuriosityExplorer:
                 "rejected": [f"lookup_error:{type(exc).__name__}"],
                 "candidates": 0,
             }
+        admitted = []
         for candidate in candidates:
             if (
                 not isinstance(candidate, dict)
@@ -365,6 +377,16 @@ class CuriosityExplorer:
                 "license": license_name,
                 "confidence": confidence,
             }
+            admitted.append(entry)
+        if len({x["definition"] for x in admitted}) > 1:
+            return {
+                "admitted": False,
+                "entry": None,
+                "rejected": ["conflicting_definitions"],
+                "candidates": len(candidates),
+            }
+        if admitted:
+            entry = max(admitted, key=lambda x: x["confidence"])
             if commit:
                 entry = self.lexicon.add(**entry)
             return {"admitted": True, "entry": entry, "rejected": rejected, "candidates": len(candidates)}
