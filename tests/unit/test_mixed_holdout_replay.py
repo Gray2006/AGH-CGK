@@ -9,7 +9,15 @@ import pytest
 
 
 @pytest.mark.parametrize(
-    "arm,cues,literals", (("baseline", 5, 11), ("candidate", 11, 13), ("v2", 12, 10), ("v3", 12, 10))
+    "arm,cues,literals",
+    (
+        ("baseline", 5, 11),
+        ("candidate", 11, 13),
+        ("v2", 12, 10),
+        ("v3", 12, 10),
+        ("7b-baseline", 5, 12),
+        ("7b-v3", 12, 13),
+    ),
 )
 def test_mixed_holdout_report_replays_without_model(arm, cues, literals):
     root = Path(__file__).resolve().parents[2]

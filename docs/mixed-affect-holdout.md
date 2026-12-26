@@ -28,3 +28,20 @@
 python examples/score_mixed_affect.py docs/evaluation/mixed-affect-baseline-16.jsonl
 python examples/score_mixed_affect.py docs/evaluation/mixed-affect-v3-16.jsonl
 ```
+
+## 同一公开官方7B模型复测（开发样本，非盲测）
+
+为了判断表达失败是否与小模型能力有关，使用此前记录的官方 [Qwen2.5-7B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF/tree/bb5d59e06d9551d752d08b292a50eb208b07ab1f) Q4_K_M 两分片，固定同一模型、6 CPU线程、seed=42、64 输出 Token、经济策略，在相同16轮、两会话上比较原始基线和候选3。权重 SHA-256 已在 [生成策略实测](generation-policy.md) 记录。两组均本地真实推理。
+
+| 指标 | 7B基线 | 7B候选3 |
+| --- | ---: | ---: |
+| 细粒度识别与关系 | 5/12 | 12/12 |
+| 严格文字约束 | 12/15 | 13/15 |
+| 模型调用 | 16 | 16 |
+| 总 Token | 2263 | 2261 (-0.09%) |
+| 剩余语义重复轮次 | 3（2、6、12） | 2（2、12） |
+| 原样复述 | 正确，零调用 | 正确，零调用 |
+
+第10轮“有时感到寂寞，可还是喜欢独处”从仅表示独处宁静变为“有时候，寂寞的感觉确实会让人想要找人倾诉，但同时享受独处也能让你有时间自我反思和充电。两者其实并不矛盾，关键在于如何平衡。”，两面均有回应，仍略显说教。第11轮候选使用英语回应两面；第2、15轮的文字约束仍不通过。7B成本与调用门槛通过、无新增字面失败或语义重复轮次，但这一轮只是重复开发夹具，3B存在明确退步，故**不将候选3自动或普遍启用**。该差异表明模型能力和生成策略需要分别验证，不能直接把更大模型视为所有情绪问题的解决方案。
+
+[7B基线日志](evaluation/mixed-affect-7b-baseline-16.jsonl) · [7B候选3日志](evaluation/mixed-affect-7b-v3-16.jsonl) · [基线评分](evaluation/mixed-affect-7b-baseline-score.json) · [候选评分](evaluation/mixed-affect-7b-v3-score.json)。
