@@ -37,7 +37,7 @@ class SamplingLocalModel(LargerLocalModel):
         return self.last_text
 
 
-def main(fixtures=SESSIONS):
+def main(fixtures=SESSIONS, row_diagnostics=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model")
     parser.add_argument("--threads", type=int, default=4)
@@ -89,6 +89,8 @@ def main(fixtures=SESSIONS):
                     "semantic": out.get("semantic_repetition"),
                     "generation_control": out.get("generation_control"),
                 }
+                if row_diagnostics is not None:
+                    row["intent_diagnostics"] = row_diagnostics(query, chat, out)
                 print(json.dumps(row, ensure_ascii=False), flush=True)
             chat.persist_state(path)
         print(

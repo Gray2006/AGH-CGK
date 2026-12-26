@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from .intent import explicit_dialogue_intent
 from .nuance import AffectiveReading, calm_correction, premature_celebration
 
 # Different communicative approaches, not sample sentences for copying.
@@ -190,25 +191,9 @@ _FACT = re.compile(
 )
 
 
-_LISTEN_ONLY = re.compile(
-    r"只(?:是)?想(?:说说|聊聊|吐槽|倾诉)|先听我说|暂时不想听建议|不想听建议|不用说教|先别给建议|不想急着(?:找|做|安排)"
-)
-
-
 def listening_only(query: str) -> bool:
-    """A later explicit practical request supersedes an earlier listening request."""
-    requests = list(_LISTEN_ONLY.finditer(query))
-    if not requests:
-        return False
-    last = requests[-1].end()
-    after = query[last:]
-    for match in re.finditer(
-        r"(?:(?:给我|告诉我).{0,12}(?:步骤|方法|建议|办法|方案)|帮我(?:想|解决|处理)|怎么办)", after
-    ):
-        prefix = after[max(0, match.start() - 8) : match.start()]
-        if not re.search(r"(?:不想|别|不要|不用|先别|不必)(?:再|你)?$", prefix):
-            return False
-    return True
+    """Use the same explicit-intent decision as the dialogue planner."""
+    return explicit_dialogue_intent(query) == "listen"
 
 
 _UNSOLICITED = re.compile(

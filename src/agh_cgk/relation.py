@@ -74,6 +74,7 @@ from .user_relation.expression import (
     select_expression,
 )
 from .user_relation.generation import DialogueGenerationPolicy, compact_fixed_guidance
+from .user_relation.intent import listening_switch, practical_switch
 from .user_relation.nuance import (
     calm_correction,
     contrast_acknowledged,
@@ -1019,6 +1020,8 @@ class RelationLayer:
                 )
             ):
                 nuancing += "以本轮实际请求为准；你提供实际帮助，不替用户说话。"
+            elif dynamic and move.startswith("help.") and practical_switch(meaning, previous):
+                nuancing += "用户已改为求助。简明给实际办法，不复述旧请求，保留对方要求的细节。"
             if dynamic and elliptical_help(user_message):
                 nuancing += "承接实际话题给下一步；若目标仍不明，只问一个必要的问题，不猜任务。"
             nuancing += opening_hint
@@ -1085,6 +1088,8 @@ class RelationLayer:
                     preferences.repair_counts,
                     dynamic=bool(reading and (reading.current or reading.relation == "continuation")),
                 )
+                if dynamic and move.startswith("listen.") and listening_switch(meaning, previous):
+                    extra = "当前只想说，停止上一轮建议或任务；简短接话。"
                 concise_system += extra
                 system += extra
             if self.focused_context:

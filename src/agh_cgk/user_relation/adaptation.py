@@ -27,6 +27,14 @@ from .continuity import (
 from .emotion import Appraisal
 from .event_memory import valid_outcomes
 from .expression import EXPRESSION_KEYS, REPAIR_KEYS
+from .intent import (
+    explicit_dialogue_intent,
+    general_help,
+    listening_switch,
+    own_words,
+    practical_switch,
+    prior_user_context,
+)
 from .nuance import NUANCE_IDS
 
 # The alternatives describe communicative goals, not sentence templates.
@@ -103,25 +111,12 @@ def _alias_definition(text: str) -> tuple[str, str] | None:
     return None
 
 
-_LISTEN = re.compile(r"只(?:是)?想(?:说|聊|吐槽|倾诉)|听我说|别(?:急着)?给(?:我)?建议|不想听(?:建议|道理)|想倾诉")
-_HELP = re.compile(r"怎么(?:办|做|改|解决|处理|修|开始)|帮我|给我.{0,6}(?:建议|方案)|想要建议|如何|为什么|排查")
-# Concrete requests are often phrased as a noun (a method, steps, example),
-# not as a question. Keep the new match bounded and avoid negated/quoted demands.
-_PRACTICAL = re.compile(r"(?:给我|给个|提供|告诉我)[^，。！？；,!?;\n]{0,14}(?:方法|办法|步骤|建议|方案|思路|示例)")
-_DECLINE_PRACTICAL = re.compile(
-    r"(?:不要|不用|别|不必|不想(?:要|听)?)[^，。！？；,!?;\n]{0,5}(?:给我|给|提供|听)?"
-    r"(?:任何|具体的?|一个)?(?:方法|办法|步骤|建议|方案|思路|示例)"
-)
 _CORRECTION = re.compile(
     r"你(?:又|总是|老是|每次都).{0,10}(?:重复|套话|反问|问我|一样)|你理解错了|你没听懂|别再重复|太像客服|你(?:说得|说话|的语气)(?:太|很)直白|你(?:说得|的语气)(?:太|很)生硬"
 )
 _PRAISE = re.compile(
     r"^(?:这次|这样|刚才那样)(?:说|回答|解释)?(?:就)?(?:对了|很好|挺好|很自然|很清楚|很温柔|让我舒服多了)[！!。~]*$"
 )
-
-
-def own_words(text: str) -> str:
-    return re.sub(r'“[^”]*”|「[^」]*」|"[^"]*"|‘[^’]*’', "", text)
 
 
 def elliptical_help(text: str) -> bool:
@@ -148,15 +143,10 @@ def reaction(text: str) -> str | None:
 
 
 def mode_for(text: str, appraisal: Appraisal) -> str:
-    text = re.split(r"但是|不过|但现在|而现在|(?=现在(?:请|帮我|给我|想|我想))", text)[-1]
-    if re.search(r"别只听|哪里看|具体办法|怎么办|帮我想|给个办法", text) and not re.search(r"不要|不想|别给", text):
-        return "help"
-    if _LISTEN.search(text):
-        return "listen"
-    own = own_words(text)
-    if _DECLINE_PRACTICAL.search(own):
-        return "listen"
-    if _HELP.search(text) or _PRACTICAL.search(own):
+    explicit = explicit_dialogue_intent(text)
+    if explicit:
+        return explicit
+    if general_help(text):
         return "help"
     if appraisal.goal_congruence < 0.35:
         return "listen"
@@ -458,8 +448,11 @@ class DialogueMemory:
             # message uses the alias. For unrelated turns, don't let an earlier
             # recall answer dominate the model's small context window.
             followup = bool(re.match(r"^(?:那|这个|刚才|这样|接着|继续|所以)", query.strip()))
+            listen_handoff = focused and listening_switch(query, self.history[-1][0])
+            help_handoff = focused and practical_switch(query, self.history[-1][0])
             handoff = focused and (
                 elliptical_help(query)
+                or help_handoff
                 or bool(
                     re.search(
                         r"帮我想.{0,8}开场|该怎么开口|怎么跟[他她]说|"
@@ -473,6 +466,10 @@ class DialogueMemory:
                 for user, reply in self.history
                 if followup or not any(key in user + reply and key not in query for key in self.prefs.aliases)
             ]
+            if listen_handoff:
+                # The user explicitly stopped the preceding task. Its draft and
+                # instruction are not the current request; no need to resend them.
+                history = []
             if focused and history:
                 # A concise focal prompt is useful for smaller models: keep the
                 # latest turn only when the user explicitly follows up or shares
@@ -485,7 +482,11 @@ class DialogueMemory:
                 previous = spans(history[-1][0])
                 if handoff and history[-1] == self.history[-1]:
                     history = []
-                    context["上一轮用户描述"] = self.history[-1][0]
+                    previous_description = self.history[-1][0]
+                    if help_handoff:
+                        previous_description = prior_user_context(previous_description)
+                    if previous_description:
+                        context["上一轮用户描述"] = previous_description
                     if (
                         elliptical_help(query)
                         and len(self.history) >= 2
