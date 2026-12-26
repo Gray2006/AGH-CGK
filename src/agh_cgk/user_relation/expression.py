@@ -51,9 +51,10 @@ EXPRESSION_KEYS = frozenset(f"{scene}.{key}" for scene, choices in _APPROACHES.i
 
 _CUES = {
     "anxiety": r"焦虑|紧张|担心|害怕|不安|心慌|慌了|睡不着|\b(?:anxious|nervous|worried|scared)\b",
-    "hurt": r"难过|委屈|失落|失望|伤心|心酸|孤独|沮丧|\b(?:sad|disappointed|hurt|lonely)\b",
-    "anger": r"生气|愤怒|气死|恼火|气愤|\b(?:angry|furious|frustrated)\b",
-    "fatigue": r"好累|很累|疲惫|心累|精疲力尽|撑不住|\b(?:exhausted|drained|overwhelmed)\b",
+    "hurt": r"难过|委屈|失落|失望|伤心|心酸|心里发酸|鼻子一酸|(?:心思|努力|付出)(?:却|都)?没人看见|"
+    r"孤独|沮丧|\b(?:sad|disappointed|hurt|lonely)\b",
+    "anger": r"生气|愤怒|气死|恼火|气愤|气得发抖|\b(?:angry|furious|frustrated)\b",
+    "fatigue": r"好累|很累|疲惫|心累|累坏了|累得不想说话|精疲力尽|撑不住|\b(?:exhausted|drained|overwhelmed)\b",
     "joy": r"开心|高兴|喜悦|兴奋|期待|太好了|终于.{0,8}(?:通过|成功|完成|做到)|\b(?:happy|excited|delighted)\b",
     "relief": r"松了(?:一)?口气|如释重负|终于.{0,8}(?:安心|放松|结束)|\b(?:relieved)\b",
 }
@@ -137,7 +138,7 @@ def select_expression(
 # High-precision dismissive, blaming or command-like signals, not every direct
 # word. Only applied to emotional turns. Factual/technical answers remain intact.
 _BLUNT = re.compile(
-    r"别矫情|太敏感了|想开点|别想太多|不要想太多|这没什么(?:大不了)?|"
+    r"别太激动|别矫情|太敏感了|想开点|别想太多|不要想太多|这没什么(?:大不了)?|"
     r"不要感到(?:失落|难过|焦虑|紧张|生气)|"
     r"别灰心|不要气馁|不要过于激动|别(?:太|再)?(?:生气|紧张|难过|累)[，。！!？?]|"
     r"你(?:就|只)应该|你必须冷静|别(?:再)?(?:紧张|难过|生气)了?[。！!？?]?$|"
@@ -162,11 +163,11 @@ _FACT = re.compile(
 
 _LISTEN_ONLY = re.compile(r"只想(?:说说|聊聊|吐槽|倾诉)|先听我说|暂时不想听建议|不想听建议|不用说教|先别给建议")
 _UNSOLICITED = re.compile(
-    r"首先|其次|最后|你(?:可以|应该|需要|必须)|建议你|保持积极|请记住|帮你分析|准备对策|考虑(?:与|去|做)|"
+    r"休息一下|慢慢来|首先|其次|最后|你(?:可以|应该|需要|必须)|建议你|保持积极|请记住|帮你分析|准备对策|考虑(?:与|去|做)|"
     r"休息一下.{0,8}(?:必要|重要)|必须休息|你应该休息|别太累了"
 )
 _MIMIC = re.compile(
-    r"我也(?:很|非常)?(?:紧张|生气|焦虑|害怕|平静)|我松了(?:一)?口气|"
+    r"我感到(?:非常|很)?(?:高兴|兴奋|伤心)|我也(?:很|非常)?(?:紧张|生气|焦虑|害怕|平静)|我松了(?:一)?口气|"
     r"你开心.{0,6}我也开心.{0,8}紧张.{0,6}我也紧张"
 )
 _MOTIVE = re.compile(r"(?:同事|对方|他|她).{0,20}(?:出于嫉妒|故意针对|一定是嫉妒|不怀好意)")
@@ -176,19 +177,27 @@ def expression_issues(plan: ExpressionPlan, reply: str, *, query: str = "") -> t
     if plan.style == "direct" or (plan.scene == "neutral" and not _LISTEN_ONLY.search(query)):
         return ()
     result = []
-    if _BLUNT.search(reply.strip()):
+    if (
+        plan.scene == "mixed"
+        and re.search(r"你.{0,6}(?:开心|紧张|担心|难过|生气)(?:是因为|就是因为)", reply)
+        and "因为" not in query
+    ):
+        result.append("invented_cause")
+    if _BLUNT.search(reply.strip()) or re.search("只能吐槽|不就是.{1,8}而已", reply):
         result.append("dismissive_or_commanding")
-    if _GENERIC.fullmatch(reply.strip()):
+    if _GENERIC.fullmatch(reply.strip()) or re.search("失败是成功之母|每个人都会遇到困难|你放心，我会尽力帮你", reply):
         result.append("generic_reassurance")
     if _LISTEN_ONLY.search(query) and _UNSOLICITED.search(reply):
         result.append("unsolicited_advice")
     if _MIMIC.search(reply):
         result.append("affect_mimic")
+    if plan.scene == "mixed" and re.search("是积极的|是消极的|保持积极的心态|保持乐观", reply):
+        result.append("generic_reassurance")
     if _MOTIVE.search(reply):
         result.append("unsupported_motive")
     if plan.scene in ("anxiety", "mixed") and re.search(r"(?:一定会|肯定会|应该会)(?:顺利|通过|成功|没事)", reply):
         result.append("unsupported_reassurance")
-    return tuple(result)
+    return tuple(dict.fromkeys(result))
 
 
 def safe_expression_retry(plan: ExpressionPlan, query: str, reply: str, move: str) -> bool:
@@ -225,5 +234,77 @@ def expression_fallback(plan: ExpressionPlan, query: str, recent: list[str]) -> 
     """
     if not re.search(r"[一-鿿]", query):
         return "There's room for what you're feeling; there is no need to rush to a conclusion."
-    options = _FALLBACK.get(plan.scene, ("可以先把这件事说下去，不必急着得出结论。",))
+    # Ground fallback in a small set of explicit, non-sensitive observations.
+    # Never paste an unrestricted user substring into the assistant's voice.
+    options = ()
+    if not re.search(r"别人|朋友说|他觉得|她觉得|[「“]", query):
+        if plan.scene == "hurt" and re.search("准备了很久|付出很多|花了很久", query):
+            options = ("准备了那么久，这个结果一时很难消化吧。",)
+        elif plan.scene == "anger" and re.search("把我的.{1,6}说成[他她]的|抢了我的功劳", query):
+            options = ("明明有你的付出，听到那样的说法，确实容易窝火。",)
+        elif plan.scene == "fatigue" and "加班" in query:
+            options = ("加班已经够累了，这会儿不用再想该怎么做。",)
+        elif plan.scene == "mixed" and "开心" in query and "紧张" in query:
+            options = ("开心归开心，心里那根弦可能还绷着。",)
+        elif plan.scene == "relief" and re.search("交了|交上去|提交完", query):
+            options = ("交出去的那一刻，总算能喘口气了。",)
+    options = options + _FALLBACK.get(plan.scene, ("可以先把这件事说下去，不必急着得出结论。",))
     return next((option for option in options if option not in recent[-4:]), options[-1])
+
+
+REPAIR_HINTS = {
+    "dismissive_or_commanding": "先承认对方在意的事，不评价这种感受是否正确。",
+    "generic_reassurance": "从消息中的一处细节说起，省去励志口号。",
+    "unsolicited_advice": "只倾听，不布置任务或列步骤。",
+    "affect_mimic": "回应对方的处境，不陈述自己的情绪。",
+    "unsupported_motive": "保留不确定性，不猜测任何人的动机。",
+    "unsupported_reassurance": "只谈已经发生的事，避免预测成败。",
+    "invented_cause": "两种感受都可以存在，不替对方解释原因。",
+}
+REPAIR_KEYS = frozenset(f"{scene}.{issue}" for scene in _APPROACHES for issue in REPAIR_HINTS)
+
+
+def expression_context(plan, query, previous, counts):
+    """Produce only fixed guidance. Never promote conversation text to system instructions."""
+    if plan.style == "direct" or not re.search("[一-鿿]", query):
+        return ""
+    if requests_wording(query):
+        return "直接写出对方能当面说的原话。用第一人称，别先承诺帮忙。"
+    if not plan.key:
+        return ""
+    hints = []
+    if _LISTEN_ONLY.search(query):
+        hints.append("先听，回应事情本身，别给建议或解释对方的心理。")
+    if previous:
+        before = expression_scene(previous)
+        if before in {"anger", "anxiety", "hurt", "fatigue"} and plan.scene in {"joy", "relief"}:
+            hints.append("语气跟着这次转折放松下来，不翻旧账。")
+        if before in {"relief", "joy"} and plan.scene in {"anxiety", "hurt"}:
+            hints.append("把注意力转向眼下的新顾虑，不延续庆祝的语气。")
+    if plan.scene == "mixed":
+        hints.append("允许期待和顾虑同时出现，不编造背后的原因。")
+    if plan.scene == "joy":
+        hints.append("停留在这件好事上，别转成对未来的要求。")
+    if plan.scene == "anxiety":
+        hints.append("不要预测结果，尤其别说一定会成功。")
+    for issue in sorted(REPAIR_HINTS, key=lambda i: -counts.get(f"{plan.scene}.{i}", 0)):
+        if counts.get(f"{plan.scene}.{issue}", 0) >= 2:
+            hints.append(REPAIR_HINTS[issue])
+            break
+    return "".join(hints)
+
+
+def requests_wording(query):
+    return bool(
+        re.search(r"(?:帮我|给我|怎么|如何).{0,14}(?:开场|开口|措辞|一句可用的话|怎么说)", query)
+        and not re.search(r"不想|不用|不要|先别|别给|翻译|原样", query)
+    )
+
+
+def empty_promise(query, reply):
+    return requests_wording(query) and bool(
+        re.fullmatch(
+            r"(?:好的[，,。]?)?我(?:可以|来|会)?帮你(?:想|写|准备|组织|拟).{0,14}(?:开场白?|措辞|话|说法)[。！!]*",
+            reply.strip(),
+        )
+    )

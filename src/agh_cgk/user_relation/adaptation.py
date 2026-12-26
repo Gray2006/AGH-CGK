@@ -16,7 +16,7 @@ from ..leases.lease import LeaseDenied
 from ..ledger_adapter import PurposeCapExceeded
 from ..retrieval.injection import wrap_untrusted
 from .emotion import Appraisal
-from .expression import EXPRESSION_KEYS
+from .expression import EXPRESSION_KEYS, REPAIR_KEYS
 
 # The alternatives describe communicative goals, not sentence templates.
 _MOVES = {
@@ -142,6 +142,7 @@ class Preferences:
     scores: dict[str, int] = field(default_factory=dict)
     register: int = 0
     emotional_style: str = "natural"
+    repair_counts: dict[str, int] = field(default_factory=dict)
     expression_scores: dict[str, int] = field(default_factory=dict)
 
     def valid(self) -> bool:
@@ -156,6 +157,7 @@ class Preferences:
                 key in EXPRESSION_KEYS and type(value) is int and -4 <= value <= 4
                 for key, value in self.expression_scores.items()
             )
+            and all(k in REPAIR_KEYS and type(v) is int and 1 <= v <= 3 for k, v in self.repair_counts.items())
             and len(self.aliases) <= 24
             and all(
                 re.fullmatch(r"[\u4e00-\u9fffA-Za-z]{2,10}", k) and isinstance(v, str) and _VALID_MEANING.fullmatch(v)
@@ -351,6 +353,7 @@ class DialogueMemory:
             # message uses the alias. For unrelated turns, don't let an earlier
             # recall answer dominate the model's small context window.
             followup = bool(re.match(r"^(?:那|这个|刚才|这样|接着|继续|所以)", query.strip()))
+            handoff = focused and bool(re.search(r"帮我想.{0,8}开场|该怎么开口|怎么跟[他她]说", query))
             history = [
                 (user, reply)
                 for user, reply in self.history
@@ -366,7 +369,11 @@ class DialogueMemory:
 
                 current = spans(query)
                 previous = spans(history[-1][0])
-                history = history[-1:] if followup or len(current & previous) >= 2 else []
+                if handoff and history[-1] == self.history[-1]:
+                    history = []
+                    context["上一轮用户描述"] = self.history[-1][0]
+                else:
+                    history = history[-1:] if followup or len(current & previous) >= 2 else []
             if history:
                 context["近期对话（用户、回复）"] = history
         if references:
