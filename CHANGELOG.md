@@ -1,9 +1,19 @@
 # Changelog
 
-All notable changes are documented here. Versions follow Semantic Versioning
-(MAJOR.MINOR.PATCH) and each release has a matching git tag (`vX.Y.Z`).
+All notable changes are documented here. Version policy: X = major breakthrough,
+Y = feature addition, Z = optimization and fixes. Published releases use immutable
+git tags (vX.Y.Z); the source version and package metadata remain in sync.
 
-## Unreleased — dialogue continuity and learning guardrails
+## 0.10.0 (2026-12-26)
+
+### New functionality
+
+- Run an opt-in persistent local learning worker with bounded polling, retry backoff, independent acceptance rules and SQLite skill recovery across processes.
+- Learn context-specific expression approaches from attributed, deduplicated feedback with bounded scores, governance audit, rollback and persisted per-user state.
+- Distinguish mixed or tentative emotional cues without diagnosing users. Improve gentle acknowledgement, preserve practical requests, flag blunt or dismissive expression and attempt one budgeted repair.
+- Keep factual drafts and explicit verbatim/direct requests protected; do not make unsupported factual claims or store arbitrary user instructions in the expression policy.
+
+### Reliability and evaluation
 
 - Persist explicitly taught, bounded mixed-emotion aliases and answer narrow recall questions from the actual profile, including unknown-memory abstention.
 - Distinguish near-verbatim copying of the latest user utterance from topical relevance; attempt one budgeted repair.
@@ -11,6 +21,7 @@ All notable changes are documented here. Versions follow Semantic Versioning
 - Honor offline requests at the direct curiosity entry point; add Python 3.11 to CI.
 - Add opt-in focused context, context-scaffold recovery and abstention for explicitly requested unverified identifiers.
 - Add synthetic continuity regressions and a reproducible paired local-model evaluation with raw synthetic outputs.
+- Add emotion-specific paired real-model evaluation and 27 new expression regression cases (481 local tests on Python 3.11 and 3.12).
 
 ## 0.9.0 (2026-12-26)
 

@@ -16,6 +16,7 @@ from ..leases.lease import LeaseDenied
 from ..ledger_adapter import PurposeCapExceeded
 from ..retrieval.injection import wrap_untrusted
 from .emotion import Appraisal
+from .expression import EXPRESSION_KEYS
 
 # The alternatives describe communicative goals, not sentence templates.
 _MOVES = {
@@ -94,9 +95,11 @@ def _alias_definition(text: str) -> tuple[str, str] | None:
 _LISTEN = re.compile(r"只想(?:说|聊|吐槽|倾诉)|听我说|别(?:急着)?给(?:我)?建议|不想听(?:建议|道理)|想倾诉")
 _HELP = re.compile(r"怎么(?:办|做|改|解决|处理|修)|帮我|给我.{0,6}(?:建议|方案)|想要建议|如何|为什么|排查")
 _CORRECTION = re.compile(
-    r"你(?:又|总是|老是|每次都).{0,10}(?:重复|套话|反问|问我|一样)|你理解错了|你没听懂|别再重复|太像客服"
+    r"你(?:又|总是|老是|每次都).{0,10}(?:重复|套话|反问|问我|一样)|你理解错了|你没听懂|别再重复|太像客服|你(?:说得|说话|的语气)(?:太|很)直白|你(?:说得|的语气)(?:太|很)生硬"
 )
-_PRAISE = re.compile(r"^(?:这次|这样|刚才那样)(?:说|回答|解释)?(?:就)?(?:对了|很好|挺好|很自然|很清楚)[！!。~]*$")
+_PRAISE = re.compile(
+    r"^(?:这次|这样|刚才那样)(?:说|回答|解释)?(?:就)?(?:对了|很好|挺好|很自然|很清楚|很温柔|让我舒服多了)[！!。~]*$"
+)
 
 
 def own_words(text: str) -> str:
@@ -107,7 +110,10 @@ def reaction(text: str) -> str | None:
     text = own_words(text)
     if _CORRECTION.search(text):
         return "corrected"
-    if _PRAISE.fullmatch(text.strip()):
+    if _PRAISE.fullmatch(text.strip()) or re.fullmatch(
+        r"(?:你)?(?:这样|这次)(?:说|的表达)(?:很温柔|很自然|让我舒服多了|我舒服多了|像朋友一样)[。！!\s]*",
+        text.strip(),
+    ):
         return "liked"
     return None
 
@@ -135,6 +141,8 @@ class Preferences:
     aliases: dict[str, str] = field(default_factory=dict)
     scores: dict[str, int] = field(default_factory=dict)
     register: int = 0
+    emotional_style: str = "natural"
+    expression_scores: dict[str, int] = field(default_factory=dict)
 
     def valid(self) -> bool:
         return (
@@ -143,6 +151,11 @@ class Preferences:
             and type(self.direct) is bool
             and type(self.register) is int
             and -4 <= self.register <= 4
+            and self.emotional_style in ("natural", "gentle")
+            and all(
+                key in EXPRESSION_KEYS and type(value) is int and -4 <= value <= 4
+                for key, value in self.expression_scores.items()
+            )
             and len(self.aliases) <= 24
             and all(
                 re.fullmatch(r"[\u4e00-\u9fffA-Za-z]{2,10}", k) and isinstance(v, str) and _VALID_MEANING.fullmatch(v)
@@ -158,6 +171,21 @@ class Preferences:
         # A one-off instruction ("这次简短点") must not change future turns.
         original = text
         text = own_words(text)
+        durable = not re.search("这次|这回|本次|仅此", text) and (
+            note or re.search(r"以后|之后都|下次|我喜欢你|我希望你|我更喜欢|别总|不要总|别每次", text)
+        )
+        gentle_request = re.search(
+            r"太(?:直白|生硬|冷漠)|别.{0,4}(?:直白|生硬|命令式)|不要.{0,4}(?:直白|生硬|命令式)|"
+            r"温柔一点|语气柔和|委婉一点|多一点人情味|too blunt|less blunt|gentler|softer tone",
+            text,
+            re.I,
+        )
+        if durable:
+            if gentle_request:
+                self.emotional_style = "gentle"
+                self.direct = False
+            elif re.search(r"不要?(?:太|过于)?温柔|别(?:太|过于)?温柔|直接说重点|不用安慰|less emotional", text, re.I):
+                self.emotional_style = "natural"
         text = re.sub(r"(?:别|不想|不要|不用|不必)(?:太|那么|过于)?(?:简短|直接|详细|温柔|简洁)", "", text)
         if not re.search("这次|这回|本次|仅此", text) and (
             note or re.search(r"以后|之后都|下次|我喜欢你|我希望你|我更喜欢|别总|不要总|别每次", text)
@@ -175,6 +203,8 @@ class Preferences:
             if re.search(r"直接|套话|客服|别安慰|别.{0,3}客套", text):
                 self.direct = True
             elif re.search(r"温柔|柔和|多安慰", text):
+                self.direct = False
+            if gentle_request:
                 self.direct = False
         if not note and len(text) < 100:
             if re.search(r"哈哈|[啊呀嘛呗啦哦哎唉嘿][，。？！~！\s]*$|咱们|咋办|咋样", text):
@@ -265,6 +295,10 @@ class Preferences:
         if move and delta:
             self.scores[move] = min(4, max(-4, self.scores.get(move, 0) + delta))
 
+    def adjust_expression(self, key: str, delta: int) -> None:
+        if key in EXPRESSION_KEYS and delta:
+            self.expression_scores[key] = min(4, max(-4, self.expression_scores.get(key, 0) + delta))
+
     def choose(self, mode: str, recent: list[str]) -> str:
         # A liked strategy can recur, but not on two consecutive turns.
         options = [f"{mode}.{m}" for m in _MOVES[mode]]
@@ -296,12 +330,15 @@ class DialogueMemory:
     checkpoints: list[dict[str, Any]] = field(default_factory=list, repr=False)
     moves: dict[str, str] = field(default_factory=dict)
     rated: dict[str, str] = field(default_factory=dict)
+    expression_moves: dict[str, str] = field(default_factory=dict)
     history: list[tuple[str, str]] = field(default_factory=list, repr=False)
 
     def remember(self, rid: str, move: str, query: str, reply: str, *, retain: bool) -> None:
         self.moves[rid] = move
         if len(self.moves) > 64:
-            del self.moves[next(iter(self.moves))]
+            oldest = next(iter(self.moves))
+            del self.moves[oldest]
+            self.expression_moves.pop(oldest, None)
         if retain:
             self.history = [*self.history[-2:], (query[:180], reply[:240])]
 
@@ -349,6 +386,7 @@ class DialogueMemory:
             "checkpoints": self.checkpoints,
             "moves": self.moves,
             "rated": self.rated,
+            "expression_moves": self.expression_moves,
         }
 
     @classmethod
@@ -359,8 +397,16 @@ class DialogueMemory:
             checkpoints=raw.get("checkpoints", [])[-5:],
             moves=dict(raw.get("moves", {})),
             rated=dict(raw.get("rated", {})),
+            expression_moves=dict(raw.get("expression_moves", {})),
         )
-        if len(memory.moves) > 64 or len(memory.rated) > 128 or memory.version < 0:
+        if (
+            len(memory.moves) > 64
+            or len(memory.rated) > 128
+            or memory.version < 0
+            or any(
+                rid not in memory.moves or key not in EXPRESSION_KEYS for rid, key in memory.expression_moves.items()
+            )
+        ):
             raise ValueError("invalid dialogue history")
         if not memory.prefs.valid() or any(not Preferences(**c["prefs"]).valid() for c in memory.checkpoints):
             raise ValueError("invalid dialogue preferences")

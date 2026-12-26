@@ -402,6 +402,13 @@ class VoiceLearner:
             profile.warmth = _clamp(profile.warmth - 0.02)
         if note:
             lower = note.lower()
+            if re.search(
+                r"太(?:直白|生硬|冷漠)|别.{0,4}(?:直白|生硬|命令式)|温柔一点|语气柔和|委婉一点|"
+                r"too blunt|gentler|softer tone",
+                lower,
+            ):
+                profile.directness = _clamp(profile.directness - 0.14)
+                profile.warmth = _clamp(profile.warmth + 0.10)
             if any(k in lower for k in ("太长", "简短", "简明", "简洁", "精简", "shorter", "direct", "直接")):
                 profile.verbosity = _clamp(profile.verbosity - 0.08)
             if any(k in lower for k in ("太短", "太简略", "详细", "展开", "detail", "too short", "more")):
