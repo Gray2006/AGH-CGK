@@ -81,3 +81,5 @@ python examples/review_generation_trial.py \
   --candidate-manifest docs/evaluation/policy-trial-economy-40-manifest.json \
   --sessions 5
 ```
+
+对第16轮发现的明确平静纠正问题，另见 [平静纠正复测](calm-correction.md)。历史策略报告不因后续诊断更严格而重算或替换。

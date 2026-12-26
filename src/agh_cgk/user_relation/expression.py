@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from .nuance import AffectiveReading, premature_celebration
+from .nuance import AffectiveReading, calm_correction, premature_celebration
 
 # Different communicative approaches, not sample sentences for copying.
 _APPROACHES = {
@@ -222,10 +222,21 @@ _MIMIC = re.compile(
 _MOTIVE = re.compile(r"(?:同事|对方|他|她).{0,20}(?:出于嫉妒|故意针对|一定是嫉妒|不怀好意)")
 
 
+# Narrow diagnostic: the user corrects a prior emotion attribution, not an ordinary factual question.
+_CALM_COACHING = re.compile(
+    r"^(?:那(?:真)?是)?(?:太好|太棒)了|换个角度看问题|积极的(?:想法|心态)|解决问题的方法|"
+    r"建议你|你(?:可以|应该|需要|必须)|保持积极|找些新的目标"
+)
+
+
 def expression_issues(
     plan: ExpressionPlan, reply: str, *, query: str = "", reading: AffectiveReading | None = None
 ) -> tuple[str, ...]:
-    if plan.style == "direct" or (plan.scene == "neutral" and not listening_only(query)):
+    if plan.style == "direct":
+        return ()
+    if plan.scene == "neutral" and not listening_only(query):
+        if calm_correction(query, reading) and _CALM_COACHING.search(reply.strip()):
+            return ("calm_overcoaching",)
         return ()
     result = []
     if premature_celebration(reply, query, reading):

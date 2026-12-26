@@ -75,6 +75,7 @@ from .user_relation.expression import (
 )
 from .user_relation.generation import DialogueGenerationPolicy, compact_fixed_guidance
 from .user_relation.nuance import (
+    calm_correction,
     contrast_acknowledged,
     could_continue,
     opener_guidance,
@@ -972,9 +973,10 @@ class RelationLayer:
                     preferences.direct and not temporary_gentle and contextual not in ("listening", "gentle", "playful")
                 ),
             )
+            corrected_calm = calm_correction(meaning, reading) and not move.startswith("help.")
             detailed = bool(reading and reading.current and reading.detail_needed and expression.key)
             preference_hint = preferences.guidance(
-                move, style=style, preferred_style=expression.style, include_move=not detailed
+                move, style=style, preferred_style=expression.style, include_move=not (detailed or corrected_calm)
             )
             blend = self.affect.to_dict()["blend"]
             turn = "留意从不顺到释然的变化。" if blend.get("relief", 0) > 0.12 else ""
@@ -1000,7 +1002,11 @@ class RelationLayer:
                     nuancing = reading.guide(lean=economical) if reading.detail_needed else ""
                     if reading.intent == "preference" and move.startswith("help."):
                         nuancing = "确认偏好，然后优先完成本轮明确请求。"
-                    if diverse_eligible:
+                    elif corrected_calm:
+                        nuancing = "对方说明自己平静。一句话接纳更正，不庆祝、不安慰、不谈好处、不劝导、不追问。"
+                    elif reading.current == ("calm",) and move.startswith("help."):
+                        nuancing = "平静是背景，优先实际请求。"
+                    if diverse_eligible and not corrected_calm:
                         opening_hint = opener_guidance(recent_openers)
                 elif not dynamic:
                     nuancing = nuance_context(meaning)

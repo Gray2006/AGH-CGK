@@ -193,6 +193,18 @@ def _labels(text: str) -> tuple[str, ...]:
     return tuple(found[:3])
 
 
+_CALM_CORRECTION = re.compile(r"(?:不是|并不|没有|不觉得|不再|不)(?:很|特别)?(?:焦虑|紧张|担心|不安)")
+_CALM_TASK = re.compile(r"给我|帮我|告诉我|如何|怎么|为什么|请问|[？?]")
+
+
+def calm_correction(text: str, reading: AffectiveReading | None) -> bool:
+    """An explicit current-state correction without a practical request, not generic calm."""
+    own = _QUOTE.sub("", text)
+    return bool(
+        reading and reading.current == ("calm",) and _CALM_CORRECTION.search(own) and not _CALM_TASK.search(own)
+    )
+
+
 def could_continue(text: str) -> bool:
     return bool(_FOLLOWUP.search(_QUOTE.sub("", text)))
 
