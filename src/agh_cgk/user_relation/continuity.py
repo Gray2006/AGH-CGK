@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .expression import expression_scene
+from .nuance import OPENER_IDS, preference_nuance
 from .semantic import MOTIFS
 
 DAY_MS = 24 * 60 * 60 * 1000
@@ -175,13 +176,10 @@ def asks_topic_recall(text: str) -> bool:
     return bool(_RECALL.search(text)) and personal_topic(text) is not None
 
 
-def contextual_style(text: str) -> tuple[str, str] | None:
-    """Explicit, persistent conditional preference, never model-derived instructions."""
-    text = re.sub(r'“[^”]*”|「[^」]*」|"[^"]*"|‘[^’]*’', "", text)
+def _conditional_style_choice(text: str) -> str | None:
     if re.search(r"这次|本次|这回|仅此", text) or not re.search(r"以后|下次|每当|我希望|我喜欢", text):
         return None
-    scene = expression_scene(text)
-    if scene not in SCENES or not re.search(r"(?:时|的时候|每当|以后我)", text):
+    if not re.search(r"(?:时|的时候|每当|以后我)", text):
         return None
     # Prefer the last clear instruction in a correction, not the first cue.
     final = re.split(r"但(?:是)?|不过|改成|而是|现在希望", text)[-1]
@@ -193,10 +191,26 @@ def contextual_style(text: str) -> tuple[str, str] | None:
                 continue
             matches.append((match.start(), style))
     if matches:
-        return scene, max(matches)[1]
+        return max(matches)[1]
     if re.search(r"(?:不要|别|不想|不用)(?:太|那么|过于)?(?:温柔|委婉|幽默|俏皮|简短|直接)", final):
-        return scene, "natural"
+        return "natural"
     return None
+
+
+def contextual_style(text: str) -> tuple[str, str] | None:
+    """Explicit, persistent conditional preference, never model-derived instructions."""
+    text = re.sub(r'“[^”]*”|「[^」]*」|"[^"]*"|‘[^’]*’', "", text)
+    scene = expression_scene(text)
+    choice = _conditional_style_choice(text)
+    return (scene, choice) if scene in SCENES and choice else None
+
+
+def contextual_nuance_style(text: str) -> tuple[str, str] | None:
+    """Only store a narrowly and explicitly taught fine-emotion preference."""
+    text = re.sub(r'“[^”]*”|「[^」]*」|"[^"]*"|‘[^’]*’', "", text)
+    label = preference_nuance(text)
+    choice = _conditional_style_choice(text)
+    return (label, choice) if label and choice else None
 
 
 def style_hint(style: str, move: str, scene: str) -> str:
@@ -233,6 +247,8 @@ class OutcomeWindow:
         output_tokens: int = 0,
         retry_kind: str = "none",
         motif: str = "",
+        opener: str = "",
+        opening_repeat: bool = False,
     ) -> None:
         from .expression import EXPRESSION_KEYS
 
@@ -250,6 +266,8 @@ class OutcomeWindow:
             "output_tokens": output_tokens,
             "retry_kind": retry_kind,
             "motif": motif if motif in MOTIFS else "",
+            "opener": opener if opener in OPENER_IDS else "",
+            "opening_repeat": bool(opening_repeat and opener in OPENER_IDS),
         }
         if len(self.rows) > 64:
             del self.rows[next(iter(self.rows))]
@@ -263,6 +281,7 @@ class OutcomeWindow:
                 "problem_turns": sum(bool(row["flags"]) for row in rows),
                 "problem_rate": round(sum(bool(row["flags"]) for row in rows) / len(rows), 4) if rows else None,
                 "semantic_repeat_turns": sum("semantic" in row["flags"] for row in rows),
+                "repeated_opening_turns": sum(row.get("opening_repeat", False) for row in rows),
                 "repaired_turns": sum(row["repaired"] for row in rows),
                 "draft_problem_turns": sum(row["draft_problem"] for row in rows),
                 "model_calls": sum(row["model_calls"] for row in rows),
@@ -317,6 +336,8 @@ class OutcomeWindow:
                 "output_tokens": 0,
                 "retry_kind": "none",
                 "motif": "",
+                "opener": "",
+                "opening_repeat": False,
                 **row,
             }
             if (
@@ -333,12 +354,17 @@ class OutcomeWindow:
                     "output_tokens",
                     "retry_kind",
                     "motif",
+                    "opener",
+                    "opening_repeat",
                 }
                 or type(row["model_calls"]) is not int
                 or not 0 <= row["model_calls"] <= 2
                 or any(type(row[k]) is not int or row[k] < 0 for k in ("input_tokens", "output_tokens"))
                 or row["retry_kind"] not in ("none", "optional", "critical")
                 or row["motif"] not in (*MOTIFS, "")
+                or row["opener"] not in (*OPENER_IDS, "")
+                or type(row["opening_repeat"]) is not bool
+                or (row["opening_repeat"] and not row["opener"])
                 or row["scene"] not in (*SCENES, "neutral")
                 or type(row["repaired"]) is not bool
                 or type(row["draft_problem"]) is not bool
