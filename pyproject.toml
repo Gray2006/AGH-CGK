@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agh-cgk"
-version = "0.10.1"
+version = "0.11.0"
 description = "A governed cognitive kernel for AGI on top of the AGH audit layer: neuro-symbolic reasoning, curiosity-driven retrieval, auditable skill learning."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -17,6 +17,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6"]
+semantic = ["fastembed>=0.10,<0.11"]
 
 [project.scripts]
 cgk-insights = "agh_cgk.insights.cli:main"

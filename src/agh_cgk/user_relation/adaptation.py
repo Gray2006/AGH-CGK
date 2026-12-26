@@ -15,6 +15,7 @@ from ..adapters.agh_adapter import BudgetExceeded, BudgetVector
 from ..leases.lease import LeaseDenied
 from ..ledger_adapter import PurposeCapExceeded
 from ..retrieval.injection import wrap_untrusted
+from .continuity import SCENES, STYLE_KEYS, STYLES, OutcomeWindow, contextual_style, valid_topics
 from .emotion import Appraisal
 from .expression import EXPRESSION_KEYS, REPAIR_KEYS
 
@@ -144,6 +145,9 @@ class Preferences:
     emotional_style: str = "natural"
     repair_counts: dict[str, int] = field(default_factory=dict)
     expression_scores: dict[str, int] = field(default_factory=dict)
+    emotion_topics: dict[str, dict[str, Any]] = field(default_factory=dict)
+    style_by_scene: dict[str, str] = field(default_factory=dict)
+    style_scores: dict[str, int] = field(default_factory=dict)
 
     def valid(self) -> bool:
         return (
@@ -153,6 +157,12 @@ class Preferences:
             and type(self.register) is int
             and -4 <= self.register <= 4
             and self.emotional_style in ("natural", "gentle")
+            and valid_topics(self.emotion_topics)
+            and all(scene in SCENES and style in STYLES for scene, style in self.style_by_scene.items())
+            and all(
+                key in STYLE_KEYS and type(value) is int and -4 <= value <= 4
+                for key, value in self.style_scores.items()
+            )
             and all(
                 key in EXPRESSION_KEYS and type(value) is int and -4 <= value <= 4
                 for key, value in self.expression_scores.items()
@@ -173,6 +183,9 @@ class Preferences:
         # A one-off instruction ("这次简短点") must not change future turns.
         original = text
         text = own_words(text)
+        if conditional := contextual_style(text):
+            self.style_by_scene[conditional[0]] = conditional[1]
+            return
         durable = not re.search("这次|这回|本次|仅此", text) and (
             note or re.search(r"以后|之后都|下次|我喜欢你|我希望你|我更喜欢|别总|不要总|别每次", text)
         )
@@ -301,6 +314,29 @@ class Preferences:
         if key in EXPRESSION_KEYS and delta:
             self.expression_scores[key] = min(4, max(-4, self.expression_scores.get(key, 0) + delta))
 
+    def adjust_style(self, scene: str, style: str, delta: int) -> None:
+        key = f"{scene}.{style}"
+        if key in STYLE_KEYS and delta:
+            self.style_scores[key] = min(4, max(-4, self.style_scores.get(key, 0) + delta))
+
+    def contextual_style(self, scene: str) -> str:
+        # Explicit per-scene preference always wins. Inferred alternatives are
+        # only selected after feedback, never from mere usage frequency.
+        if scene in self.style_by_scene:
+            return self.style_by_scene[scene]
+        default = self.emotional_style
+        options = [default, "gentle", "natural", "concise", "listening"]
+        if scene in ("joy", "relief"):
+            options.append("playful")
+        if scene not in SCENES:
+            return default
+        best = max(dict.fromkeys(options), key=lambda style: self.style_scores.get(f"{scene}.{style}", 0))
+        if self.style_scores.get(f"{scene}.{best}", 0) >= 2:
+            return best
+        if self.style_scores.get(f"{scene}.{default}", 0) <= -2:
+            return best if best != default else "gentle" if default != "gentle" else "concise"
+        return default
+
     def choose(self, mode: str, recent: list[str]) -> str:
         # A liked strategy can recur, but not on two consecutive turns.
         options = [f"{mode}.{m}" for m in _MOVES[mode]]
@@ -333,6 +369,7 @@ class DialogueMemory:
     moves: dict[str, str] = field(default_factory=dict)
     rated: dict[str, str] = field(default_factory=dict)
     expression_moves: dict[str, str] = field(default_factory=dict)
+    outcomes: OutcomeWindow = field(default_factory=OutcomeWindow)
     history: list[tuple[str, str]] = field(default_factory=list, repr=False)
 
     def remember(self, rid: str, move: str, query: str, reply: str, *, retain: bool) -> None:
@@ -394,6 +431,7 @@ class DialogueMemory:
             "moves": self.moves,
             "rated": self.rated,
             "expression_moves": self.expression_moves,
+            "outcomes": self.outcomes.rows,
         }
 
     @classmethod
@@ -405,6 +443,7 @@ class DialogueMemory:
             moves=dict(raw.get("moves", {})),
             rated=dict(raw.get("rated", {})),
             expression_moves=dict(raw.get("expression_moves", {})),
+            outcomes=OutcomeWindow.restore(raw.get("outcomes", {})),
         )
         if (
             len(memory.moves) > 64

@@ -1,0 +1,250 @@
+"""Bounded personal continuity and outcome evaluation, without raw transcripts."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Any
+
+from .expression import expression_scene
+
+TTL_MS = 30 * 24 * 60 * 60 * 1000
+SCENES = {
+    "anxiety": "担心或紧张",
+    "hurt": "失落或委屈",
+    "anger": "生气",
+    "fatigue": "疲惫",
+    "joy": "开心或期待",
+    "relief": "释然",
+    "mixed": "多种感受并存",
+}
+# Topic categories are deliberately coarse and fixed, never names, identifiers,
+# health conditions, addresses, or free-form user-supplied strings.
+_TOPICS = {
+    "interview": (r"面试|复试|求职|\bjob interview\b", "面试"),
+    "performance": (r"演讲|上台|汇演|\b(?:speech|presentation)\b", "演讲"),
+    "study": (r"考试|学习|课程|作业|\b(?:exam|study)\b", "学习"),
+    "work": (r"工作|同事|加班|报告|项目|\b(?:work|colleague)\b", "工作"),
+    "creative": (r"画画|写作|创作|绘画|\b(?:drawing|writing)\b", "创作"),
+    "relationship": (r"朋友|伴侣|家人|\b(?:friend|partner|family)\b", "关系"),
+}
+TOPICS = frozenset(_TOPICS)
+STYLES = frozenset(("gentle", "natural", "listening", "concise", "playful", "plain"))
+STYLE_KEYS = frozenset(f"{scene}.{style}" for scene in SCENES for style in STYLES)
+_STYLE_PATTERNS = {
+    "listening": r"先听|只想倾诉|少给建议|不要给建议|别急着给建议|不说教",
+    "concise": r"简短|少说|一两句|短一点",
+    "gentle": r"温柔|委婉|柔和|不要太直白|别太直白",
+    "playful": r"幽默|轻松一点|俏皮",
+    "plain": r"直接说|直截了当|不用安慰",
+    "natural": r"自然一点|正常说|恢复默认",
+}
+_STYLE_HINTS = {
+    "listening": "若本轮只想倾诉，留出表达空间，不主动布置任务。",
+    "concise": "尽量一两句，保留具体内容。",
+    "gentle": "语气柔和、有分寸，不用命令式句型。",
+    "playful": "只在轻松或好消息中自然一点，不拿痛苦开玩笑。",
+    "plain": "先讲重点，仍保持礼貌尊重。",
+    "natural": "",
+}
+_RECALL = re.compile(
+    r"(?:还)?记得.{0,30}(?:感受|心情|情绪|状态)|(?:上次|之前).{0,20}(?:什么感受|什么心情|怎么样的心情)"
+)
+_PRIVATE = re.compile(r"姓名|账号|密码|住址|邮箱|电话|手机号码|身份证|https?://|@|\d{5}", re.I)
+
+
+def personal_topic(text: str) -> str | None:
+    text = re.sub(r'“[^”]*”|「[^」]*」|"[^"]*"|‘[^’]*’', "", text)
+    if _PRIVATE.search(text):
+        return None
+    hits = [key for key, (pattern, _) in _TOPICS.items() if re.search(pattern, text, re.I)]
+    # Interview is more specific than work/study, not a second concurrent topic.
+    if "interview" in hits:
+        hits = [key for key in hits if key not in ("work", "study")]
+    if "performance" in hits and "study" in hits:
+        hits.remove("study")
+    return hits[0] if len(hits) == 1 else None
+
+
+def valid_topics(data: dict[str, Any]) -> bool:
+    if not isinstance(data, dict) or len(data) > len(TOPICS):
+        return False
+    return all(
+        topic in TOPICS
+        and isinstance(value, dict)
+        and set(value) == {"scene", "previous", "count", "last_ms"}
+        and isinstance(value["scene"], str)
+        and value["scene"] in SCENES
+        and (value["previous"] is None or (isinstance(value["previous"], str) and value["previous"] in SCENES))
+        and type(value["count"]) is int
+        and 1 <= value["count"] <= 32
+        and type(value["last_ms"]) is int
+        and 0 <= value["last_ms"] <= 10**14
+        for topic, value in data.items()
+    )
+
+
+def current_topics(data: dict[str, dict[str, Any]], now: int) -> dict[str, dict[str, Any]]:
+    return {key: value.copy() for key, value in data.items() if 0 <= now - value["last_ms"] <= TTL_MS}
+
+
+def observe_topic(data: dict[str, dict[str, Any]], text: str, now: int) -> dict[str, dict[str, Any]]:
+    """Only explicit first-person self-report tied to one allowed category."""
+    active = current_topics(data, now)
+    topic = personal_topic(text)
+    scene = expression_scene(text)
+    if (
+        topic is None
+        or scene not in SCENES
+        or _RECALL.search(text)
+        or not re.search(r"我|自己|\bI\b|\bmy\b", text, re.I)
+        or re.search(r"以后|下次|希望你|假设|例如|比如|你应该|我把|我说的", text)
+    ):
+        return active
+    old = active.get(topic)
+    active[topic] = {
+        "scene": scene,
+        "previous": (old["scene"] if old["scene"] != scene else old["previous"]) if old else None,
+        "count": min(32, old["count"] + 1) if old else 1,
+        "last_ms": now,
+    }
+    return active
+
+
+def topic_reference(data: dict[str, dict[str, Any]], query: str, now: int) -> dict[str, Any] | None:
+    key = personal_topic(query)
+    value = current_topics(data, now).get(key or "")
+    if not value:
+        return None
+    return {
+        "topic": key,
+        "category": _TOPICS[key][1],
+        "prior_scene": SCENES[value["scene"]],
+        "prior_transition": SCENES.get(value["previous"]),
+    }
+
+
+def asks_topic_recall(text: str) -> bool:
+    return bool(_RECALL.search(text)) and personal_topic(text) is not None
+
+
+def contextual_style(text: str) -> tuple[str, str] | None:
+    """Explicit, persistent conditional preference, never model-derived instructions."""
+    text = re.sub(r'“[^”]*”|「[^」]*」|"[^"]*"|‘[^’]*’', "", text)
+    if re.search(r"这次|本次|这回|仅此", text) or not re.search(r"以后|下次|每当|我希望|我喜欢", text):
+        return None
+    scene = expression_scene(text)
+    if scene not in SCENES or not re.search(r"(?:时|的时候|每当|以后我)", text):
+        return None
+    for style, pattern in _STYLE_PATTERNS.items():
+        if re.search(pattern, text, re.I):
+            return scene, style
+    return None
+
+
+def style_hint(style: str, move: str, scene: str) -> str:
+    if style == "playful" and scene not in ("joy", "relief"):
+        return "语气自然，不开可能让对方不舒服的玩笑。"
+    if style == "listening" and move.startswith("help."):
+        return "本轮对方明确需要办法，给具体帮助，语气温和。"
+    return _STYLE_HINTS.get(style, "")
+
+
+_FLAGS = frozenset(("expression", "semantic", "fallback", "parrot", "context", "boundary", "empty"))
+
+
+@dataclass
+class OutcomeWindow:
+    """A bounded ledger: measured warning, fallback and feedback stay separate."""
+
+    rows: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+    def record(
+        self,
+        rid: str,
+        scene: str,
+        flags: set[str],
+        *,
+        repaired: bool,
+        strategy: str = "",
+        style: str = "natural",
+        draft_problem: bool = False,
+    ) -> None:
+        from .expression import EXPRESSION_KEYS
+
+        if not rid or rid in self.rows:
+            return
+        self.rows[rid] = {
+            "scene": scene if scene in SCENES else "neutral",
+            "flags": sorted(flags & _FLAGS),
+            "repaired": repaired,
+            "strategy": strategy if strategy in EXPRESSION_KEYS else "",
+            "style": style if style in STYLES else "natural",
+            "draft_problem": bool(draft_problem),
+        }
+        if len(self.rows) > 64:
+            del self.rows[next(iter(self.rows))]
+
+    def summary(self, rated: dict[str, str]) -> dict[str, Any]:
+        def aggregate(rows):
+            return {
+                "turns": len(rows),
+                "warning_turns": sum(bool(set(row["flags"]) - {"fallback"}) for row in rows),
+                "fallback_turns": sum("fallback" in row["flags"] for row in rows),
+                "problem_turns": sum(bool(row["flags"]) for row in rows),
+                "problem_rate": round(sum(bool(row["flags"]) for row in rows) / len(rows), 4) if rows else None,
+                "semantic_repeat_turns": sum("semantic" in row["flags"] for row in rows),
+                "repaired_turns": sum(row["repaired"] for row in rows),
+                "draft_problem_turns": sum(row["draft_problem"] for row in rows),
+            }
+
+        rows = list(self.rows.values())
+        split = len(rows) // 2
+        feedback = [rated[rid] for rid in self.rows if rid in rated]
+        early = aggregate(rows[:split]) if len(rows) >= 8 else None
+        recent = aggregate(rows[split:]) if len(rows) >= 8 else None
+        trend = "insufficient_samples"
+        if early and recent:
+            delta = recent["problem_rate"] - early["problem_rate"]
+            trend = (
+                "review_needed" if delta >= 0.2 else "fewer_detected_problems" if delta <= -0.2 else "no_clear_change"
+            )
+        grouped: dict[str, list[dict[str, Any]]] = {}
+        for row in rows:
+            if row["strategy"]:
+                grouped.setdefault(row["strategy"], []).append(row)
+        return {
+            **aggregate(rows),
+            "positive_feedback": sum(v in ("liked", "accepted") for v in feedback),
+            "negative_feedback": sum(v in ("corrected", "disliked") for v in feedback),
+            "early": early,
+            "recent": recent,
+            "trend": trend,
+            "by_strategy": {key: aggregate(value) for key, value in grouped.items()},
+            "note": "Heuristic outcomes and user feedback are separate; no causal or human-quality claim.",
+        }
+
+    @classmethod
+    def restore(cls, rows: dict[str, Any]) -> OutcomeWindow:
+        from .expression import EXPRESSION_KEYS
+
+        if not isinstance(rows, dict) or len(rows) > 64:
+            raise ValueError("invalid outcome window")
+        clean = {}
+        for rid, row in rows.items():
+            if not isinstance(rid, str) or not rid or len(rid) > 200 or not isinstance(row, dict):
+                raise ValueError("invalid outcome window")
+            row = {"strategy": "", "style": "natural", "draft_problem": False, **row}
+            if (
+                set(row) != {"scene", "flags", "repaired", "strategy", "style", "draft_problem"}
+                or row["scene"] not in (*SCENES, "neutral")
+                or type(row["repaired"]) is not bool
+                or type(row["draft_problem"]) is not bool
+                or row["strategy"] not in (*EXPRESSION_KEYS, "")
+                or row["style"] not in STYLES
+                or not isinstance(row["flags"], list)
+                or not all(isinstance(flag, str) and flag in _FLAGS for flag in row["flags"])
+            ):
+                raise ValueError("invalid outcome window")
+            clean[rid] = row
+        return cls(clean)

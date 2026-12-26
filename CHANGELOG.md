@@ -4,6 +4,14 @@ All notable changes are documented here. Version policy: X = major breakthrough,
 Y = feature addition, Z = optimization and fixes. Published releases use immutable
 git tags (vX.Y.Z); the source version and package metadata remain in sync.
 
+## 0.11.0 (2026-12-26)
+
+- Persist bounded, time-limited topic/emotion summaries with explicit recall, abstention, opt-out and deletion from rollback checkpoints.
+- Learn explicit per-scene style preferences and bounded feedback-attributed style scores through the existing governance path.
+- Detect short concept-level duplicates and optionally use a locally supplied Chinese embedding encoder; allow at most one budgeted revision and protect fact-sensitive/verbatim output.
+- Track draft and remaining expression issues, final fallback, semantic similarity, per-strategy results and separately attributed feedback in a rolling outcome window. Use ongoing problem signals to adjust expression strategy scores.
+- Add 15 targeted regressions and a reproducible 36-turn paired real-model comparison, including profile restarts and synthetic feedback. See [evaluation and dialogue sample](docs/long-term-dialogue.md) for limitations.
+
 ## 0.10.1 (2026-12-26)
 
 - Refine emotional cues and transitions, preserve the prior user context for requests for wording, and retry empty promises once.
