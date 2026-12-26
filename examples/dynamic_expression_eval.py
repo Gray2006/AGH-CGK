@@ -71,6 +71,9 @@ def main():
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--max-tokens", type=int, default=64)
     parser.add_argument("--embedding-cache")
+    parser.add_argument(
+        "--contrast-probes", action="store_true", help="contrast and short-continuation integration probes"
+    )
     args = parser.parse_args()
     model = LargerLocalModel(args.model, args.threads)
     encoder = None
@@ -78,10 +81,21 @@ def main():
         from agh_cgk.user_relation.semantic import LocalEmbeddingEncoder
 
         encoder = LocalEmbeddingEncoder(args.embedding_cache)
+    sessions = (
+        (
+            ("我终于考过了，可突然觉得有点空落落的。",),
+            ("项目总算完成了，反而觉得心里空空的。",),
+            ("终于通过面试了，我很开心，也有点空落落。",),
+            ("我终于完成了这个作品，可心里空荡荡的，先听我说。",),
+            ("我想报名参加画画比赛。", "我也想试试看，不过有点担心。", "这次直接告诉我怎么开始。"),
+        )
+        if args.contrast_probes
+        else SESSIONS
+    )
     turn = 0
     with TemporaryDirectory() as tmp:
         path = str(Path(tmp) / "profile.json")
-        for session, queries in enumerate(SESSIONS, 1):
+        for session, queries in enumerate(sessions, 1):
             chat = RelationLayer(
                 CGKContext(llm=model, budget=BudgetVector(compute_units=1000000, wall_ms=3600000, usd=1)),
                 focused_context=True,
@@ -113,7 +127,7 @@ def main():
             json.dumps(
                 {
                     "turns": turn,
-                    "sessions": len(SESSIONS),
+                    "sessions": len(sessions),
                     "model_calls": model.calls,
                     "input_tokens": model.total_in,
                     "output_tokens": model.total_out,

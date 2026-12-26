@@ -312,3 +312,25 @@ def test_premature_celebration_budget_deferred_instead_of_canned_substitution():
     assert out["llm_calls"] == 1
     assert "premature_celebration" in out["expression_warnings"]
     assert not out["expression_diversity"]["contrast_opening_trimmed"]
+
+
+def test_repair_must_address_contrast_not_merely_avoid_congratulation():
+    rel = make("恭喜你，努力终于有了回报。", "这感觉我懂。")
+    out = rel.converse(user_message="我终于考过了，可突然觉得空落落。", learn_unknown=False)
+    assert out["revision"] == "emotion_unresolved"
+    assert out["llm_calls"] == 2
+    assert "premature_celebration" in out["expression_warnings"]
+    assert out["expression_diversity"]["contrast_acknowledged"] is False
+
+
+def test_short_practical_followup_receives_actual_user_context_not_invented_topic():
+    rel = make("有机会可以试试看。", "确实会有点担心。", "先看看报名的截止日期。", focused_context=True)
+    rel.converse(user_message="我想报名参加画画比赛。", learn_unknown=False)
+    rel.converse(user_message="我也想试试看，不过有点担心。", learn_unknown=False)
+    out = rel.converse(user_message="这次直接告诉我怎么开始。", learn_unknown=False)
+    call = rel.ctx.llm.calls[-1]
+    assert "画画比赛" in call["prompt"]
+    assert "试试看" in call["prompt"]
+    assert "有机会可以试试看" not in call["prompt"]
+    assert "不猜任务" in call["system"]
+    assert out["llm_calls"] == 1

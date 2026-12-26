@@ -104,7 +104,7 @@ def _alias_definition(text: str) -> tuple[str, str] | None:
 
 
 _LISTEN = re.compile(r"只(?:是)?想(?:说|聊|吐槽|倾诉)|听我说|别(?:急着)?给(?:我)?建议|不想听(?:建议|道理)|想倾诉")
-_HELP = re.compile(r"怎么(?:办|做|改|解决|处理|修)|帮我|给我.{0,6}(?:建议|方案)|想要建议|如何|为什么|排查")
+_HELP = re.compile(r"怎么(?:办|做|改|解决|处理|修|开始)|帮我|给我.{0,6}(?:建议|方案)|想要建议|如何|为什么|排查")
 _CORRECTION = re.compile(
     r"你(?:又|总是|老是|每次都).{0,10}(?:重复|套话|反问|问我|一样)|你理解错了|你没听懂|别再重复|太像客服|你(?:说得|说话|的语气)(?:太|很)直白|你(?:说得|的语气)(?:太|很)生硬"
 )
@@ -115,6 +115,17 @@ _PRAISE = re.compile(
 
 def own_words(text: str) -> str:
     return re.sub(r'“[^”]*”|「[^」]*」|"[^"]*"|‘[^’]*’', "", text)
+
+
+def elliptical_help(text: str) -> bool:
+    """A short practical follow-up whose object must come from actual context."""
+    return bool(
+        re.fullmatch(
+            r"(?:(?:这次|现在|那|那我|接下来)(?:直接)?(?:请|告诉我|我该|我)?|直接告诉我)?"
+            r"(?:怎么开始|怎么做|怎么办|如何开始|该怎么做)[。！!？?\s]*",
+            text.strip(),
+        )
+    )
 
 
 def reaction(text: str) -> str | None:
@@ -437,11 +448,14 @@ class DialogueMemory:
             # message uses the alias. For unrelated turns, don't let an earlier
             # recall answer dominate the model's small context window.
             followup = bool(re.match(r"^(?:那|这个|刚才|这样|接着|继续|所以)", query.strip()))
-            handoff = focused and bool(
-                re.search(
-                    r"帮我想.{0,8}开场|该怎么开口|怎么跟[他她]说|"
-                    r"(?:这次|本次|现在|那就).{0,14}(?:给我.{0,8}(?:方法|办法|方案|步骤)|帮我想办法)",
-                    query,
+            handoff = focused and (
+                elliptical_help(query)
+                or bool(
+                    re.search(
+                        r"帮我想.{0,8}开场|该怎么开口|怎么跟[他她]说|"
+                        r"(?:这次|本次|现在|那就).{0,14}(?:给我.{0,8}(?:方法|办法|方案|步骤)|帮我想办法)",
+                        query,
+                    )
                 )
             )
             history = [
@@ -462,6 +476,12 @@ class DialogueMemory:
                 if handoff and history[-1] == self.history[-1]:
                     history = []
                     context["上一轮用户描述"] = self.history[-1][0]
+                    if (
+                        elliptical_help(query)
+                        and len(self.history) >= 2
+                        and re.search(r"也想|试试看|那件事|这件事|这个|还是|同样", self.history[-1][0])
+                    ):
+                        context["前一轮用户描述"] = self.history[-2][0]
                 else:
                     history = history[-1:] if followup or len(current & previous) >= 2 else []
             if history:

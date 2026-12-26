@@ -292,8 +292,14 @@ def opener_guidance(recent: list[str]) -> str:
 
 _CONTRAST_ACK = re.compile(
     r"空落|空虚|空下来|心里.{0,6}空|不适应|没着落|不知道(?:该)?(?:做什么|干什么)|"
-    r"(?:突然|一下子?).{0,7}(?:停下|闲下|松下来|没事做)|(?:结束|考完).{0,8}(?:不习惯|有点空)"
+    r"(?:突然|一下子?).{0,7}(?:停下|闲下|松下来|没事做)|(?:结束|考完).{0,8}(?:不习惯|有点空)|"
+    r"无所适从|静下来|没方向|没目标|不知道下一步|绷着.{0,12}松|那股劲.{0,8}(?:松|卸)"
 )
+
+
+def contrast_acknowledged(reply: str, reading: AffectiveReading | None) -> bool:
+    """Narrow local evidence of addressing the explicit completion/emptiness contrast."""
+    return bool(reading and reading.completion_contrast and _CONTRAST_ACK.search(reply))
 
 
 def premature_celebration(reply: str, query: str, reading: AffectiveReading | None) -> bool:
