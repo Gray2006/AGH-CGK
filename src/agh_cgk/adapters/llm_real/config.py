@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 
 @dataclass(frozen=True)
@@ -14,6 +15,7 @@ class ProviderConfig:
     model: str
     timeout_s: float = 90.0
     usd_per_1k_tokens: float = 0.0
+    thinking: str | None = None  # optional documented DeepSeek chat-completions switch
 
 
 PROVIDER_PRESETS: dict[str, ProviderConfig] = {
@@ -27,9 +29,9 @@ PROVIDER_PRESETS: dict[str, ProviderConfig] = {
     "deepseek": ProviderConfig(
         name="deepseek",
         api="openai-completions",
-        base_url="https://api.deepseek.com/v1",
+        base_url="https://api.deepseek.com",
         api_key_env="DEEPSEEK_API_KEY",
-        model="deepseek-chat",
+        model="deepseek-flash",
     ),
     "ollama": ProviderConfig(
         name="ollama",
@@ -47,12 +49,27 @@ def provider_from_env(environ: dict[str, str]) -> ProviderConfig:
     if name not in PROVIDER_PRESETS:
         raise ValueError(f"unknown CGK_LLM_BACKEND: {name}; expected one of {sorted(PROVIDER_PRESETS)}")
     base = PROVIDER_PRESETS[name]
+    api = environ.get("CGK_LLM_API", base.api)
+    base_url = environ.get("CGK_LLM_BASE_URL", base.base_url).rstrip("/")
+    model = environ.get("CGK_LLM_MODEL", base.model)
+    thinking = None
+    if name == "deepseek" and api == "openai-completions":
+        official = urlsplit(base_url).hostname == "api.deepseek.com"
+        # The official legacy chat/reasoner endpoints were retired in 2026.
+        default_mode = "enabled" if model == "deepseek-reasoner" else "disabled"
+        if official and model in ("deepseek-chat", "deepseek-reasoner"):
+            model = "deepseek-flash"
+        configured = environ.get("CGK_DEEPSEEK_THINKING", default_mode if official else "auto").strip().lower()
+        if configured not in ("enabled", "disabled", "auto"):
+            raise ValueError("CGK_DEEPSEEK_THINKING must be enabled, disabled, or auto")
+        thinking = None if configured == "auto" else configured
     return ProviderConfig(
         name=name,
-        api=environ.get("CGK_LLM_API", base.api),
-        base_url=environ.get("CGK_LLM_BASE_URL", base.base_url).rstrip("/"),
+        api=api,
+        base_url=base_url,
         api_key_env=environ.get("CGK_LLM_API_KEY_ENV", base.api_key_env),
-        model=environ.get("CGK_LLM_MODEL", base.model),
+        model=model,
+        thinking=thinking,
         timeout_s=float(environ.get("CGK_LLM_TIMEOUT_S", base.timeout_s)),
         usd_per_1k_tokens=float(environ.get("CGK_LLM_USD_PER_1K", base.usd_per_1k_tokens)),
     )

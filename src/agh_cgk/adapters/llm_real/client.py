@@ -119,6 +119,10 @@ class RealLLM:
             if system:
                 messages = [{"role": "system", "content": system}, *messages]
             body = {"model": self.config.model, "max_tokens": int(max_tokens), "messages": messages}
+            if self.config.thinking is not None:
+                if self.config.thinking not in ("enabled", "disabled"):
+                    raise LLMError("invalid DeepSeek thinking mode")
+                body["thinking"] = {"type": self.config.thinking}
             extract = _extract_openai
         else:
             raise LLMError(f"unsupported api: {self.config.api}")

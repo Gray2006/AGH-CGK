@@ -18,6 +18,10 @@ AGH-CGK 是一个面向智能体开发者的 Python 库。它把**对话偏好�
 
 **开发指南** · [后台自主学习与跨进程恢复](docs/background.md) · [本地 Qwen 多轮实测](docs/model-evaluation.md) · [长对话连续性回归](docs/dialogue-continuity.md) · [情绪表达与反馈学习](docs/emotional-expression.md)
 
+## DeepSeek 对接
+
+官方 DeepSeek 兼容配置使用 `deepseek-flash`，日常对话默认关闭思考，复杂任务可显式开启；云端使用宿主安全配置的 `DEEPSEEK_API_KEY`。本地蒸馏模型真实测试与官方 API 协议回归分开报告，请见 [DeepSeek 实验报告](docs/deepseek-evaluation.md)。
+
 ## v0.12.0：向 AGI 认知架构推进
 
 不再只有用户提问才发生认知活动。新增可选 `CognitiveKernel`，将感知、内在动机、评价、动作选择、证据核验、技能迭代与反馈连成持久循环。

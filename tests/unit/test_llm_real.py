@@ -17,7 +17,8 @@ def test_from_env_returns_mock_without_flag():
 def test_from_env_enables_real_with_flag():
     llm = from_env({"CGK_REAL_LLM": "1", "CGK_LLM_BACKEND": "deepseek", "DEEPSEEK_API_KEY": "k"})
     assert isinstance(llm, RealLLM)
-    assert llm.config.model == "deepseek-chat"
+    assert llm.config.model == "deepseek-flash"
+    assert llm.config.thinking == "disabled"
 
 
 def test_missing_key_is_rejected_for_non_ollama():
@@ -158,3 +159,40 @@ def test_estimator_cold_start_matches_real_run_order_of_magnitude():
     # calibrated cold start: real verdict calls were 159-197 tokens
     assert 120 <= e.total_tokens <= 320
     assert e.cold_start is True
+
+
+def test_official_deepseek_thinking_switch_and_private_reasoning_exclusion():
+    transport, calls = _fake_transport_openai(
+        200,
+        {
+            "choices": [{"message": {"content": "最终答案", "reasoning_content": "内部推理不可返回"}}],
+            "usage": {
+                "prompt_tokens": 30,
+                "completion_tokens": 90,
+                "completion_tokens_details": {"reasoning_tokens": 80},
+            },
+        },
+    )
+    environment = {"CGK_LLM_BACKEND": "deepseek", "DEEPSEEK_API_KEY": "placeholder"}
+    llm = RealLLM.from_env(environment, transport=transport)
+    assert llm.complete("你好", max_tokens=96) == "最终答案"
+    assert calls[0]["url"] == "https://api.deepseek.com/chat/completions"
+    assert calls[0]["body"]["model"] == "deepseek-flash"
+    assert calls[0]["body"]["thinking"] == {"type": "disabled"}
+    assert llm.last_usage().tokens_out == 90
+    llm = RealLLM.from_env(
+        {**environment, "CGK_LLM_MODEL": "deepseek-v4-pro", "CGK_DEEPSEEK_THINKING": "enabled"}, transport=transport
+    )
+    llm.complete("研究", max_tokens=256)
+    assert calls[1]["body"]["thinking"] == {"type": "enabled"}
+    assert calls[1]["body"]["model"] == "deepseek-v4-pro"
+
+
+def test_legacy_official_names_migrate_but_custom_compatible_endpoint_stays_intact():
+    cfg = provider_from_env({"CGK_LLM_MODEL": "deepseek-reasoner"})
+    assert cfg.model == "deepseek-flash" and cfg.thinking == "enabled"
+    assert provider_from_env({"CGK_LLM_MODEL": "deepseek-chat"}).thinking == "disabled"
+    cfg = provider_from_env({"CGK_LLM_BASE_URL": "https://custom.example/v1", "CGK_LLM_MODEL": "deepseek-chat"})
+    assert cfg.model == "deepseek-chat" and cfg.thinking is None
+    with pytest.raises(ValueError):
+        provider_from_env({"CGK_DEEPSEEK_THINKING": "invalid"})

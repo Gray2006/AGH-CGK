@@ -6,6 +6,8 @@ git tags (vX.Y.Z); the source version and package metadata remain in sync.
 
 ## 0.12.0 (2026-12-27)
 
+- After additional local DeepSeek-R1-Distill-Qwen-1.5B testing, fix an observed first-person interview-role confusion, update retired official DeepSeek model aliases to `deepseek-flash`, default ordinary official requests to non-thinking mode and permit explicit thinking configuration. Retain the full raw final-answer and Token comparison, including the failed low-budget reasoning and proactive probes; no cloud API claims.
+
 - Add an optional persisted cognitive loop for autonomous topic selection, uncertainty/progress appraisal, evidence-backed skill learning, independently checked iteration, and time-based affect decay.
 - Provide bounded HTTPS/local public research feeds, host-budget reservations, compare-and-swap skill commits, signed public-research audit bundles and safe restart behavior.
 - Add consent-based proactive conversation through host transport, with quiet hours, persistent cooldown, daily caps, no-reply deduplication, pause and delivery-uncertainty handling.

@@ -18,8 +18,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model")
     parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument("--deepseek-direct", action="store_true", help="local R1 diagnostic direct-answer mode")
     args = parser.parse_args()
-    model = LargerLocalModel(args.model, args.threads)
+    if args.deepseek_direct:
+        from deepseek_eval import DeepSeekLocalModel
+
+        model = DeepSeekLocalModel(args.model, args.threads, direct=True)
+    else:
+        model = LargerLocalModel(args.model, args.threads)
     clock = FakeClock(20_000 * DAY + 12 * HOUR)
     ctx = CGKContext(clock=clock, llm=model, budget=BudgetVector(compute_units=100_000, wall_ms=3_600_000, usd=1))
     messages = []
