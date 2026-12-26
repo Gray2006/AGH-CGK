@@ -35,7 +35,7 @@ Windows PowerShell 可用 .\.venv\Scripts\Activate.ps1 激活环境。演示中�
 
 直接构造 RealLLM 会使用配置的服务，可能产生费用。真实模型按输入字节数加输出上限保守预留计算预算，原来的小型演示预算可能无法覆盖单次调用。预算按进程内的 CGKContext 计量。若服务收费，按服务价格设置 CGK_LLM_USD_PER_1K，未配置时模型美元计价为零。没有服务端硬限额保证。
 
-也可以通过命令行试用。下面假定本地 Ollama 服务正在运行，且已有相应模型。切换到 DeepSeek 时使用 CGK_LLM_BACKEND=deepseek，并在进程环境中提供 DEEPSEEK_API_KEY。
+也可以通过命令行试用。下面假定本地 Ollama 服务正在运行，且已有相应模型。切换到官方 DeepSeek 时使用 `CGK_LLM_BACKEND=deepseek`，在宿主的安全环境变量中提供 `DEEPSEEK_API_KEY`，不要写入代码或聊天记录。依据 [DeepSeek 当前官方 API](https://api-docs.deepseek.com/)，默认模型为 `deepseek-flash`、默认 `CGK_DEEPSEEK_THINKING=disabled`，用于减少普通对话的推理 Token；复杂研究的独立模型上下文可显式设置 `CGK_DEEPSEEK_THINKING=enabled`。`auto` 交给提供商选择。官方停用的 `deepseek-chat` / `deepseek-reasoner` 旧名称在官方域名下分别迁移为 Flash 的非思考／思考模式；自定义兼容代理保留原模型名称及能力配置。
 
     export CGK_REAL_LLM=1
     export CGK_LLM_BACKEND=ollama

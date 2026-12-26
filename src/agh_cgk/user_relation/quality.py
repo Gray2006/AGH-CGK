@@ -141,6 +141,7 @@ def parrots_user(query: str, reply: str) -> bool:
 
 _ROLE_CLAIM = re.compile(
     r"我(?:也|同样|曾经|亲身)?经历过|我(?:刚刚|刚|也|昨天|今天)(?:吃完|吃了|参加了?面试|去散步|上班|下班)|"
+    r"我(?:昨天|今天|刚刚|刚|也|上次|这次)?(?:的)?(?:面试|考试).{0,8}(?:没通过|未能通过|通过了|失败了|顺利通过)|"
     r"我们都是人|我也是[，,]终于可以放下心来|我(?:真是|也)?(?:太|很|非常)开心了[！!。]?$|"
     r"\b(?:i(?:'ve| have) experienced (?:the same|that)|i also (?:had dinner|went to an interview)|we are all human)\b",
     re.I,

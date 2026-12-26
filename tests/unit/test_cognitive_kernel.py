@@ -406,3 +406,13 @@ def test_literal_repetition_without_any_model_and_followup_context():
     chat.converse(user_message="明天面试，我有点担心。", reply_text="先说说哪里让你担心。")
     chat.converse(user_message="这次直接给我一个准备方法。", learn_unknown=False)
     assert "明天面试" in chat.ctx.llm.calls[-1]["prompt"]
+
+
+def test_deepseek_style_first_person_interview_role_confusion():
+    from agh_cgk.user_relation.quality import role_confusion
+
+    assert role_confusion("我昨天面试没通过，很失落。先听我说就好。", "您好，我昨天面试也未能通过，感到非常失落。")
+    assert not role_confusion("帮我写一句面试失败后的自述", "我昨天面试也未能通过，感到非常失落。")
+    chat = RelationLayer(context("您好，我昨天面试也未能通过，感到非常失落。", "准备了那么久，没通过确实不容易接受。"))
+    out = chat.converse(user_message="我昨天面试没通过，很失落。先听我说就好。", learn_unknown=False)
+    assert out["revision"] == "role_repaired"
