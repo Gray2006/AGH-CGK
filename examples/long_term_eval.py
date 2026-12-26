@@ -61,6 +61,9 @@ class LargerLocalModel:
     def __init__(self, path, threads):
         from llama_cpp import Llama
 
+        self.calls = 0
+        self.total_in = 0
+        self.total_out = 0
         self.model = Llama(
             model_path=path,
             n_ctx=4096,
@@ -79,9 +82,13 @@ class LargerLocalModel:
             max_tokens=max_tokens,
         )
         self.usage = SimpleNamespace(
-            tokens_in=result["usage"]["prompt_tokens"], tokens_out=result["usage"]["completion_tokens"]
+            ok=True, tokens_in=result["usage"]["prompt_tokens"], tokens_out=result["usage"]["completion_tokens"]
         )
-        return result["choices"][0]["message"]["content"]
+        self.calls += 1
+        self.total_in += self.usage.tokens_in
+        self.total_out += self.usage.tokens_out
+        self.last_text = result["choices"][0]["message"]["content"]
+        return self.last_text
 
     def last_usage(self):
         return getattr(self, "usage", None)
@@ -98,6 +105,8 @@ def main():
     parser.add_argument("model")
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--embedding-cache")
+    parser.add_argument("--limit", type=int, default=len(TURNS))
+    parser.add_argument("--full-context", action="store_true", help="compare the compatibility context mode")
     args = parser.parse_args()
     model = LargerLocalModel(args.model, args.threads)
     encoder = None
@@ -108,10 +117,15 @@ def main():
     chat = make_chat(model, encoder)
     with TemporaryDirectory() as tmp:
         path = str(Path(tmp) / "profile.json")
-        for i, query in enumerate(TURNS, 1):
+        for i, query in enumerate(TURNS[: args.limit], 1):
+            chat.focused_context = not args.full_context
+            before = (model.calls, model.total_in, model.total_out)
             result = chat.converse(user_message=query, max_tokens=48, learn_unknown=False)
             row = {
                 "turn": i,
+                "model_calls": model.calls - before[0],
+                "input_tokens": model.total_in - before[1],
+                "output_tokens": model.total_out - before[2],
                 "query": query,
                 "reply": result["text"],
                 "revision": result.get("revision"),

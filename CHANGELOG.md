@@ -4,6 +4,16 @@ All notable changes are documented here. Version policy: X = major breakthrough,
 Y = feature addition, Z = optimization and fixes. Published releases use immutable
 git tags (vX.Y.Z); the source version and package metadata remain in sync.
 
+## 0.12.0 (2026-12-27)
+
+- Add an optional persisted cognitive loop for autonomous topic selection, uncertainty/progress appraisal, evidence-backed skill learning, independently checked iteration, and time-based affect decay.
+- Provide bounded HTTPS/local public research feeds, host-budget reservations, compare-and-swap skill commits, signed public-research audit bundles and safe restart behavior.
+- Add consent-based proactive conversation through host transport, with quiet hours, persistent cooldown, daily caps, no-reply deduplication, pause and delivery-uncertainty handling.
+- Improve emotional nuance, role-confusion repair, practical follow-ups, locally exact verbatim repetition, compact prompts and rolling optional revision budget; record model calls and token counts.
+- Cache validated skill snapshots while preserving per-context graph isolation and integrity checks; use read-only cognitive snapshots and avoid constructing full contexts for active-skill lookups. No new required dependencies.
+- Reconcile superseded PR #1: exact claim comparison, non-bypassable registered checkers, immutable historical skill verification, current intent, factual and provider failure regressions.
+- Add literature-mapped AGI roadmap, practical background and transport examples, real-model and token-use evaluation. No claim of consciousness or achieved AGI.
+
 ## 0.11.0 (2026-12-26)
 
 - Persist bounded, time-limited topic/emotion summaries with explicit recall, abstention, opt-out and deletion from rollback checkpoints.

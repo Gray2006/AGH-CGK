@@ -205,8 +205,9 @@ def builtin_primitives() -> dict[str, Primitive]:
     def check_claim(payload: dict[str, Any]) -> dict[str, Any]:
         claim = str(payload.get("claim", ""))
         evidence = payload.get("evidence_claims", [])
-        supported = any(claim and claim in str(item) for item in evidence)
-        return {"supported": bool(supported), "claim_hash": sha256_hex({"claim": claim})}
+        claim_hash = sha256_hex({"claim": claim})
+        supported = bool(claim) and any(str(item) in (claim, claim_hash) for item in evidence)
+        return {"supported": supported, "claim_hash": claim_hash}
 
     def count_support(payload: dict[str, Any]) -> dict[str, Any]:
         evidence_refs = list(payload.get("evidence_refs", []))

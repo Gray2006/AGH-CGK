@@ -139,6 +139,31 @@ def parrots_user(query: str, reply: str) -> bool:
     return q == a or (max(len(q), len(a)) <= 1200 and SequenceMatcher(None, q, a, autojunk=False).ratio() >= 0.94)
 
 
+_ROLE_CLAIM = re.compile(
+    r"我(?:也|同样|曾经|亲身)?经历过|我(?:刚刚|刚|也|昨天|今天)(?:吃完|吃了|参加了?面试|去散步|上班|下班)|"
+    r"我们都是人|我也是[，,]终于可以放下心来|我(?:真是|也)?(?:太|很|非常)开心了[！!。]?$|"
+    r"\b(?:i(?:'ve| have) experienced (?:the same|that)|i also (?:had dinner|went to an interview)|we are all human)\b",
+    re.I,
+)
+_DRAFT_INTENT = re.compile(
+    r"帮我.{0,14}(?:写|拟|道歉|翻译|措辞)|(?:给我|写|拟).{0,14}(?:开场|一句|文案|台词|道歉|怎么说)|角色扮演|假设你是|原样|照抄|逐字|translate|draft|roleplay",
+    re.I,
+)
+
+
+def role_confusion(query: str, reply: str) -> bool:
+    """Detect high-precision fabricated personal experience; protect requested drafts."""
+    if _DRAFT_INTENT.search(query) or re.search(r"(?:请|帮我|给我).{0,8}(?:复述|重复)", query):
+        return False
+    if _ROLE_CLAIM.search(reply):
+        return True
+    # Do not let the user’s first-person statement become the assistant’s own biography.
+    candidates = [part.strip() for part in re.split(r"[，。！？；]", query)]
+    return any(
+        len(part) >= 8 and part.startswith(("我", "我的")) and reply.strip().startswith(part) for part in candidates
+    )
+
+
 def copies_context_scaffold(reply: str) -> bool:
     """Recognize framework metadata accidentally reproduced as an answer."""
     return bool(

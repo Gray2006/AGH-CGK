@@ -150,7 +150,9 @@ def style_hint(style: str, move: str, scene: str) -> str:
     return _STYLE_HINTS.get(style, "")
 
 
-_FLAGS = frozenset(("expression", "semantic", "fallback", "parrot", "context", "boundary", "empty"))
+_FLAGS = frozenset(
+    ("expression", "semantic", "fallback", "parrot", "context", "boundary", "empty", "role", "unfulfilled")
+)
 
 
 @dataclass
@@ -169,6 +171,10 @@ class OutcomeWindow:
         strategy: str = "",
         style: str = "natural",
         draft_problem: bool = False,
+        model_calls: int = 0,
+        input_tokens: int = 0,
+        output_tokens: int = 0,
+        retry_kind: str = "none",
     ) -> None:
         from .expression import EXPRESSION_KEYS
 
@@ -181,6 +187,10 @@ class OutcomeWindow:
             "strategy": strategy if strategy in EXPRESSION_KEYS else "",
             "style": style if style in STYLES else "natural",
             "draft_problem": bool(draft_problem),
+            "model_calls": model_calls,
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+            "retry_kind": retry_kind,
         }
         if len(self.rows) > 64:
             del self.rows[next(iter(self.rows))]
@@ -196,6 +206,11 @@ class OutcomeWindow:
                 "semantic_repeat_turns": sum("semantic" in row["flags"] for row in rows),
                 "repaired_turns": sum(row["repaired"] for row in rows),
                 "draft_problem_turns": sum(row["draft_problem"] for row in rows),
+                "model_calls": sum(row["model_calls"] for row in rows),
+                "extra_model_calls": sum(max(0, row["model_calls"] - 1) for row in rows),
+                "input_tokens": sum(row["input_tokens"] for row in rows),
+                "output_tokens": sum(row["output_tokens"] for row in rows),
+                "optional_retry_attempts": sum(row["retry_kind"] == "optional" for row in rows),
             }
 
         rows = list(self.rows.values())
@@ -234,9 +249,34 @@ class OutcomeWindow:
         for rid, row in rows.items():
             if not isinstance(rid, str) or not rid or len(rid) > 200 or not isinstance(row, dict):
                 raise ValueError("invalid outcome window")
-            row = {"strategy": "", "style": "natural", "draft_problem": False, **row}
+            row = {
+                "strategy": "",
+                "style": "natural",
+                "draft_problem": False,
+                "model_calls": 0,
+                "input_tokens": 0,
+                "output_tokens": 0,
+                "retry_kind": "none",
+                **row,
+            }
             if (
-                set(row) != {"scene", "flags", "repaired", "strategy", "style", "draft_problem"}
+                set(row)
+                != {
+                    "scene",
+                    "flags",
+                    "repaired",
+                    "strategy",
+                    "style",
+                    "draft_problem",
+                    "model_calls",
+                    "input_tokens",
+                    "output_tokens",
+                    "retry_kind",
+                }
+                or type(row["model_calls"]) is not int
+                or not 0 <= row["model_calls"] <= 2
+                or any(type(row[k]) is not int or row[k] < 0 for k in ("input_tokens", "output_tokens"))
+                or row["retry_kind"] not in ("none", "optional", "critical")
                 or row["scene"] not in (*SCENES, "neutral")
                 or type(row["repaired"]) is not bool
                 or type(row["draft_problem"]) is not bool
