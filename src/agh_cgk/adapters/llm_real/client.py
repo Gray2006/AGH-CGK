@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..llm import MockLLM
+from ..sampling import validate_temperature
 from .config import ProviderConfig, provider_from_env
 
 
@@ -100,7 +101,25 @@ class RealLLM:
             retry_sleep_s=retry_sleep,
         )
 
-    def complete(self, prompt: str, *, max_tokens: int = 64, system: str | None = None) -> str:
+    @property
+    def temperature_supported(self) -> bool:
+        # Official DeepSeek thinking or unspecified mode does not promise that
+        # temperature has any effect. Never silently force a mode change.
+        from urllib.parse import urlsplit
+
+        official_deepseek = (
+            self.config.name == "deepseek" and urlsplit(self.config.base_url).hostname == "api.deepseek.com"
+        )
+        return bool(
+            self.config.temperature_supported
+            and self.config.thinking != "enabled"
+            and (not official_deepseek or self.config.thinking == "disabled")
+        )
+
+    def complete(
+        self, prompt: str, *, max_tokens: int = 64, system: str | None = None, temperature: float | None = None
+    ) -> str:
+        temperature = validate_temperature(temperature)
         if self.config.api == "anthropic-messages":
             url = f"{self.config.base_url}/v1/messages"
             headers = {"x-api-key": self.api_key, "anthropic-version": "2023-06-01"}
@@ -126,6 +145,8 @@ class RealLLM:
             extract = _extract_openai
         else:
             raise LLMError(f"unsupported api: {self.config.api}")
+        if temperature is not None and self.temperature_supported:
+            body["temperature"] = temperature
         start = time.time()
         last_exc: LLMError | None = None
         text = ""
@@ -156,7 +177,14 @@ class RealLLM:
             self.config.name, self.config.model, tokens_in, tokens_out, latency_ms, True, cost_usd=cost_usd
         )
         self.usage.append(record)
-        self.calls.append({"prompt_chars": len(prompt), "max_tokens": max_tokens, "usage": record})
+        self.calls.append(
+            {
+                "prompt_chars": len(prompt),
+                "max_tokens": max_tokens,
+                "usage": record,
+                **({"temperature_sent": body["temperature"]} if "temperature" in body else {}),
+            }
+        )
         return text
 
     def last_usage(self) -> UsageRecord | None:

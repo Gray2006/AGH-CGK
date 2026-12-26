@@ -9,6 +9,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from .nuance import AffectiveReading, premature_celebration
+
 # Different communicative approaches, not sample sentences for copying.
 _APPROACHES = {
     "anxiety": {
@@ -48,6 +50,22 @@ _APPROACHES = {
     },
 }
 EXPRESSION_KEYS = frozenset(f"{scene}.{key}" for scene, choices in _APPROACHES.items() for key in choices)
+_SHORT_APPROACH = {
+    "detail": "接具体细节。",
+    "space": "留表达空间。",
+    "effort": "回应实际努力。",
+    "uncertainty": "接具体顾虑。",
+    "next": "给低压力下一步。",
+    "cause": "接具体不公。",
+    "boundary": "给界限建议。",
+    "load": "承认具体负担。",
+    "choice": "给可选下一步。",
+    "moment": "分享当下好事。",
+    "turning": "接住转折。",
+    "both": "承认两面。",
+    "tension": "联系明确顾虑。",
+}
+
 
 _CUES = {
     "anxiety": r"焦虑|紧张|担心|害怕|不安|心慌|慌了|睡不着|\b(?:anxious|nervous|worried|scared)\b",
@@ -106,9 +124,16 @@ class ExpressionPlan:
 
 
 def select_expression(
-    text: str, move: str, *, scores: dict[str, int], recent: list[str], style: str = "natural", direct: bool = False
+    text: str,
+    move: str,
+    *,
+    scores: dict[str, int],
+    recent: list[str],
+    style: str = "natural",
+    direct: bool = False,
+    reading: AffectiveReading | None = None,
 ) -> ExpressionPlan:
-    scene = expression_scene(text)
+    scene = reading.scene if reading and (reading.current or reading.intent != "normal") else expression_scene(text)
     if scene == "neutral":
         return ExpressionPlan()
     if direct:
@@ -126,11 +151,15 @@ def select_expression(
     allowed = [key for key in keys if key != (recent[-1] if recent else "")] or keys
     selected = max(allowed, key=lambda key: scores.get(key, 0) - recent[-4:].count(key) + (1 if key == keys[0] else 0))
     approach = selected.split(".", 1)[1]
-    guide = _APPROACHES[scene][approach]
+    detailed = bool(reading and reading.detail_needed and reading.current)
+    guide = _SHORT_APPROACH[approach] if detailed else _APPROACHES[scene][approach]
     if help_requested:
         guide += "先回答具体问题，建议用商量的语气，别让安慰挤掉答案。"
-    guide += "用自然口语，别说教、别空泛安慰、别自称有人的经历。"
-    if style == "gentle":
+    if reading is None or not reading.current:
+        guide += "用自然口语，别说教、别空泛安慰、别自称有人的经历。"
+    elif not detailed:
+        guide += "自然回应，不说教、不编造亲历。"
+    if style == "gentle" and not detailed:
         guide += "语气柔和、有分寸，不用命令式句型。"
     return ExpressionPlan(scene, approach, style, guide)
 
@@ -161,7 +190,27 @@ _FACT = re.compile(
 )
 
 
-_LISTEN_ONLY = re.compile(r"只想(?:说说|聊聊|吐槽|倾诉)|先听我说|暂时不想听建议|不想听建议|不用说教|先别给建议")
+_LISTEN_ONLY = re.compile(
+    r"只(?:是)?想(?:说说|聊聊|吐槽|倾诉)|先听我说|暂时不想听建议|不想听建议|不用说教|先别给建议|不想急着(?:找|做|安排)"
+)
+
+
+def listening_only(query: str) -> bool:
+    """A later explicit practical request supersedes an earlier listening request."""
+    requests = list(_LISTEN_ONLY.finditer(query))
+    if not requests:
+        return False
+    last = requests[-1].end()
+    after = query[last:]
+    for match in re.finditer(
+        r"(?:(?:给我|告诉我).{0,12}(?:步骤|方法|建议|办法|方案)|帮我(?:想|解决|处理)|怎么办)", after
+    ):
+        prefix = after[max(0, match.start() - 8) : match.start()]
+        if not re.search(r"(?:不想|别|不要|不用|先别|不必)(?:再|你)?$", prefix):
+            return False
+    return True
+
+
 _UNSOLICITED = re.compile(
     r"休息一下|慢慢来|首先|其次|最后|你(?:可以|应该|需要|必须)|建议你|保持积极|请记住|帮你分析|准备对策|考虑(?:与|去|做)|"
     r"休息一下.{0,8}(?:必要|重要)|必须休息|你应该休息|别太累了"
@@ -173,10 +222,14 @@ _MIMIC = re.compile(
 _MOTIVE = re.compile(r"(?:同事|对方|他|她).{0,20}(?:出于嫉妒|故意针对|一定是嫉妒|不怀好意)")
 
 
-def expression_issues(plan: ExpressionPlan, reply: str, *, query: str = "") -> tuple[str, ...]:
-    if plan.style == "direct" or (plan.scene == "neutral" and not _LISTEN_ONLY.search(query)):
+def expression_issues(
+    plan: ExpressionPlan, reply: str, *, query: str = "", reading: AffectiveReading | None = None
+) -> tuple[str, ...]:
+    if plan.style == "direct" or (plan.scene == "neutral" and not listening_only(query)):
         return ()
     result = []
+    if premature_celebration(reply, query, reading):
+        result.append("premature_celebration")
     if (
         plan.scene == "mixed"
         and re.search(r"你.{0,6}(?:开心|紧张|担心|难过|生气)(?:是因为|就是因为)", reply)
@@ -187,7 +240,7 @@ def expression_issues(plan: ExpressionPlan, reply: str, *, query: str = "") -> t
         result.append("dismissive_or_commanding")
     if _GENERIC.fullmatch(reply.strip()) or re.search("失败是成功之母|每个人都会遇到困难|你放心，我会尽力帮你", reply):
         result.append("generic_reassurance")
-    if _LISTEN_ONLY.search(query) and _UNSOLICITED.search(reply):
+    if listening_only(query) and _UNSOLICITED.search(reply):
         result.append("unsolicited_advice")
     if _MIMIC.search(reply):
         result.append("affect_mimic")
@@ -200,13 +253,15 @@ def expression_issues(plan: ExpressionPlan, reply: str, *, query: str = "") -> t
     return tuple(dict.fromkeys(result))
 
 
-def safe_expression_retry(plan: ExpressionPlan, query: str, reply: str, move: str) -> bool:
+def safe_expression_retry(
+    plan: ExpressionPlan, query: str, reply: str, move: str, *, reading: AffectiveReading | None = None
+) -> bool:
     """Regenerate only expressive prose, never use style as a factual rewrite."""
     return bool(
         plan.key
         and not move.startswith("help.")
         and not _FACT.search(reply)
-        and expression_issues(plan, reply, query=query)
+        and expression_issues(plan, reply, query=query, reading=reading)
         and len(reply) <= 120
     )
 
@@ -260,32 +315,33 @@ REPAIR_HINTS = {
     "unsupported_motive": "保留不确定性，不猜测任何人的动机。",
     "unsupported_reassurance": "只谈已经发生的事，避免预测成败。",
     "invented_cause": "两种感受都可以存在，不替对方解释原因。",
+    "premature_celebration": "先回应完成后空下来的反差，不要只庆祝。",
 }
 REPAIR_KEYS = frozenset(f"{scene}.{issue}" for scene in _APPROACHES for issue in REPAIR_HINTS)
 
 
-def expression_context(plan, query, previous, counts):
+def expression_context(plan, query, previous, counts, *, dynamic: bool = False):
     """Produce only fixed guidance. Never promote conversation text to system instructions."""
     if plan.style == "direct" or not re.search("[一-鿿]", query):
         return ""
     if requests_wording(query):
         return "直接写出对方能当面说的原话。用第一人称，别先承诺帮忙。"
     if not plan.key:
-        return ""
+        return "先听，简短自然接话，别安排任务、建议或例行追问。" if listening_only(query) else ""
     hints = []
-    if _LISTEN_ONLY.search(query):
+    if listening_only(query):
         hints.append("先听，回应事情本身，别给建议或解释对方的心理。")
-    if previous:
+    if previous and not dynamic:
         before = expression_scene(previous)
         if before in {"anger", "anxiety", "hurt", "fatigue"} and plan.scene in {"joy", "relief"}:
             hints.append("语气跟着这次转折放松下来，不翻旧账。")
         if before in {"relief", "joy"} and plan.scene in {"anxiety", "hurt"}:
             hints.append("把注意力转向眼下的新顾虑，不延续庆祝的语气。")
-    if plan.scene == "mixed":
-        hints.append("允许期待和顾虑同时出现，不编造背后的原因。")
-    if plan.scene == "joy":
+    if plan.scene == "mixed" and not dynamic:
+        hints.append("允许不同感受同时出现，不编造背后的原因。")
+    if plan.scene == "joy" and not dynamic:
         hints.append("停留在这件好事上，别转成对未来的要求。")
-    if plan.scene == "anxiety":
+    if plan.scene == "anxiety" and not dynamic:
         hints.append("不要预测结果，尤其别说一定会成功。")
     for issue in sorted(REPAIR_HINTS, key=lambda i: -counts.get(f"{plan.scene}.{i}", 0)):
         if counts.get(f"{plan.scene}.{issue}", 0) >= 2:

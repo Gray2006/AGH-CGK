@@ -102,12 +102,17 @@ class CGKContext:
         idempotency_key: str,
         system: str | None = None,
         purpose: str | None = None,
+        temperature: float | None = None,
     ) -> dict[str, Any]:
         """Call the configured LLM under a pre-authorised reservation.
 
         Returns {"text", "tokens_in", "tokens_out", "estimated_tokens"}. Works
         with MockLLM (tokens estimated locally) and RealLLM (real usage).
         """
+        from .adapters.sampling import validate_temperature
+
+        temperature = validate_temperature(temperature)
+        forwarded = None
         purpose = purpose or self.llm_purpose
         if self.llm is None:
             raise RuntimeError("no llm configured on CGKContext")
@@ -143,6 +148,22 @@ class CGKContext:
                 if "system" in params or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
                 else {}
             )
+            support = getattr(self.llm, "temperature_supported", None)
+            explicit = params.get("temperature")
+            accepts_temperature = explicit is not None and explicit.kind in (
+                inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                inspect.Parameter.KEYWORD_ONLY,
+            )
+            if (
+                temperature is not None
+                and support is not False
+                and (
+                    accepts_temperature
+                    or (support is True and any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()))
+                )
+            ):
+                kwargs["temperature"] = temperature
+                forwarded = temperature
             text = self.llm.complete(prompt, max_tokens=max_tokens, **kwargs)
         except Exception:
             self.adapter.release(reservation)
@@ -182,7 +203,17 @@ class CGKContext:
             purpose=purpose,
             idempotency_key=f"budget.calibration:{idempotency_key}",
         )
-        return {"text": text, "tokens_in": tokens_in, "tokens_out": tokens_out, "estimated_tokens": estimate_tokens}
+        return {
+            "text": text,
+            "tokens_in": tokens_in,
+            "tokens_out": tokens_out,
+            "estimated_tokens": estimate_tokens,
+            **(
+                {"temperature_requested": temperature, "temperature_forwarded": forwarded}
+                if temperature is not None
+                else {}
+            ),
+        }
 
     def emit(
         self,

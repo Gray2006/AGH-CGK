@@ -1,0 +1,49 @@
+# 任务级采样与低负担生成（开发中，未发布）
+
+本批次在动态表达草稿上增加**明确 opt-in** 的生成策略，不修改正式版本号或已有默认行为。目标是通过一次任务级解码选择、固定指导去重、较严格的可选修订次数和实际 Token 记录，探索自然度与成本之间的权衡。不增加模型分类器、额外评分模型或常驻依赖。
+
+## 接入
+
+```python
+from agh_cgk.relation import RelationLayer
+from agh_cgk.user_relation.generation import DialogueGenerationPolicy
+
+chat = RelationLayer(ctx, focused_context=True, generation_policy=DialogueGenerationPolicy())
+out = chat.converse(user_message="我终于完成了这个作品，可心里有点空落落。")
+print(out.get("generation_control"))  # 温度请求与转发状态、成本门槛及实际修订Token
+```
+
+如需仅使用低负担路径、保留底层提供商默认采样，设置 `DialogueGenerationPolicy(sampling_enabled=False)`。没有传入 policy 时行为保持原样。交互示例可用 `python examples/adaptive_chat.py --chat --focused-context --generation-policy economy`（采样模式将 economy 换成 adaptive；先按原说明配置模型）。
+
+- 本地按显式情绪、倾听或实际求助、细粒度强度和事实风险选择固定温度：普通表达0.55、温和/强烈负向0.35、明确适合轻松回应0.65、实际帮助及风险/事实相关0.1、可选修订0.2。未识别为情绪且无事实风险的普通任务仍使用提供商默认设置。原样复述、已知个人词义等本地路径不消耗模型调用。
+- 仅向签名明确接受 `temperature` 或显示声明支持该参数的适配器转发。旧适配器忽略它而不是重试另一个签名。温度限定有限实数 0..1，拒绝无穷、NaN、布尔值或越界值；低温也不保证真实、可靠、确定性或相同风格。
+- RealLLM 对已知兼容的 Ollama 和明确关闭思考的官方 DeepSeek chat-completions 可自动识别；自定义端点须在确定接口支持后设置 `CGK_LLM_TEMPERATURE_SUPPORT=enabled`，`disabled` 可显式禁止。DeepSeek 官方思考开启或未明确关闭时不转发温度，也不会擅自切换思考模式。适配器的“forwarded”或“sent”表示参数已送出，不保证提供商实际采用；不支持的适配器返回空转发值。
+- 固定指导去重只涉及包内控制文本，不截断用户问题、事实引用或技能材料。情绪细节、前后转折、否定、显式意图和实际求助的保护保留。
+- 可选修订仍基于旧的滚动额度，额外限制最近16条生成至多1次，并检查已记录的可选修订实际输入输出 Token 占比（默认12%）。旧状态分项缺失时用明确的近似估计；这是历史门槛而非严格预估的货币上限。关键角色错误、无效复述等修订仍遵循原有保护和账本预算；不因经济策略强行跳过关键修复。
+- 私密模式不记录滚动个人生成窗口；启用低负担策略时不增加可选修订，关键修复仍可在原预算中尝试。新增数字字段可从旧 profile 兼容恢复，无原始对话或额外敏感记录。
+
+## 参考依据
+
+[DeepSeek Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/) 与 [Thinking Mode](https://api-docs.deepseek.com/guides/thinking_mode/) 说明非思考温度与思考模式的区别；[Ollama Chat Completions](https://docs.ollama.com/api/openai-chat-completions) 支持温度；[llama-cpp-python API](https://llama-cpp-python.readthedocs.io/en/latest/api-reference/) 支持本地温度及 seed 参数。本批只做协议模拟和真实本地 Qwen 对照，未取得官方云模型调用授权，不能宣称官方 API 表达实测。
+
+## 待完整实测
+
+同一源码、Qwen2.5-3B-Instruct、40 个合成输入与5次会话重启，比较控制组、仅低负担和低负担加任务级采样。三组均采用相同种子和每段相同输出限制；记录实际调用与 Token、修订、保守表达警告、开头类别与跟进例子。人工质量盲评尚未开展，不以启发式规则或采样温度代替真人自然度。另用官方 Qwen2.5-7B-Instruct GGUF Q4_K_M 的前两个合成会话做独立模型规模对照（每组16轮），不把跨模型差异归因于框架。模型权重只放本地测试缓存，不打包进项目。
+
+## 可复用成本与字面控制门槛
+
+```bash
+python examples/compare_dialogue_runs.py BASELINE.jsonl CANDIDATE.jsonl --scope same-model --require-cost
+```
+
+比较器在本地校验日志必须完整、逐轮输入与会话完全对齐、逐轮调用与 Token 和最终汇总一致；拒绝截断、错序、错题、零调用却有 Token 或不一致汇总。默认成本门槛候选不高于基线105%、不增加模型调用；原样复述对照另行核验。固定开头类别在所有候选上统一复算。输出只包含统计与变差的轮号，不包含聊天原文，不增加模型调用。scope 表示实验者已核对的设置而非工具自行证明模型一致；自动成本通过不等于人性化表达通过。待结果补齐，保留草稿不发版。
+
+### 合成场景约束
+
+```bash
+python examples/score_expression_acceptance.py RUN.jsonl
+# 前两个会话的16轮探针，显式标出缺失场景
+python examples/score_expression_acceptance.py SHORT_RUN.jsonl --allow-subset
+```
+
+附有15条已知合成输入的文字约束，例如完成后空落需要同时涉及完成事实与落差、明确倾听不催行动、短跟进不得假设网站、明确实用求助提供实际方法、以及时间原样复述。规则只检查有限字面组、禁止的表达和零调用控制，不运行任意外部规则代码，也不把通过率当作真人自然度。缺失或不同输入拒绝评分，短探针显式报告覆盖范围；同义词漏检和假阳性需要独立审查。它提供自我迭代可重跑的独立验收信号，而非自动批准模型自评。
