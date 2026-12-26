@@ -84,7 +84,14 @@ def may_explore(text: str) -> bool:
             text,
             re.I,
         )
-        or re.search(r"(?:别|不要|不用|禁止|不许|无需|不准)(?:再|去|帮我|自动)?(?:查|搜|联网|上网|检索)|我说的?", text)
+        or re.search(
+            r"(?:别|不要|不用|禁止|不许|无需|不准|请勿|不希望)[^，。！？,!?；;]{0,12}"
+            r"(?:查|搜|联网|上网|检索|访问网络)|我说的?|"
+            r"我(?:平时|以后)?把.{0,30}(?:叫作|叫做|称作|称为)|"
+            r"\b(?:offline only|no internet|no web search|without browsing)\b",
+            text,
+            re.I,
+        )
     )
 
 

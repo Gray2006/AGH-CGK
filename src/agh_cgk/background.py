@@ -153,6 +153,17 @@ class Worker:
             for row in rows
         ):
             raise ValueError("invalid local feed")
+        # Read the independent rules once per tick, outside the write transaction.
+        # Their content participates in the job fingerprint, not just the corpus.
+        rules = None
+        if self.checks:
+            with self.checks.open("rb") as stream:
+                raw_rules = stream.read(1_048_577)
+            if len(raw_rules) > 1_048_576:
+                raise ValueError("acceptance rules exceed 1 MiB")
+            rules = json.loads(raw_rules)
+            if not isinstance(rules, dict):
+                raise ValueError("acceptance rules must be an object")
         with self.store.transaction() as db:
             for row in rows:
                 topic = row.get("topic", "").strip()
@@ -165,10 +176,11 @@ class Worker:
                 return "idle"
             topic, failures, previous = job
             selected = [r for r in rows if not r.get("topic") or r["topic"].strip() == topic]
-            fingerprint = sha256_hex({"rows": selected})
+            expected = rules.get(topic) if rules is not None else None
+            fingerprint = sha256_hex({"rows": selected, "rules_enabled": rules is not None, "expected": expected})
             try:
                 with db_savepoint(db):
-                    stage = self._learn(db, topic, selected) if fingerprint != previous else "unchanged"
+                    stage = self._learn(db, topic, selected, expected) if fingerprint != previous else "unchanged"
             except Exception as exc:
                 stage = "error:" + type(exc).__name__
             ok = stage in ("unchanged", "promoted")
@@ -180,27 +192,35 @@ class Worker:
             )
             return stage
 
-    def _learn(self, db, topic, rows):
+    def _learn(self, db, topic, rows, expected=None):
         ctx = CGKContext()
         self.store._restore(db, ctx)
         ctx.skills.replay_checker = self.replay
         ctx.skills.contract_checker = self.contract
+        key = "skill:" + topic
+        prior = ctx.skills.active(key)
         if self.checks:
-            rules = json.loads(self.checks.read_text(encoding="utf8"))
-            expected = rules.get(topic)
-            if (
-                not isinstance(expected, list)
-                or not expected
-                or not all(isinstance(x, str) and x.strip() for x in expected)
-            ):
+            valid = (
+                isinstance(expected, list)
+                and bool(expected)
+                and all(isinstance(x, str) and x.strip() for x in expected)
+            )
+            if not valid:
+                if prior:
+                    ctx.skills.get(key).pending_recheck = True
+                    self.store._save(db, ctx)
                 return "missing_checks"
             ctx.skills.replay_checker = lambda c: all(term in c.artifact for term in expected)
             ctx.skills.contract_checker = lambda c: topic in c.artifact and len(c.artifact) <= 600
-        retriever = LocalCorpusRetriever.from_rows(rows)
-        key = "skill:" + topic
-        prior = ctx.skills.active(key)
+            # Re-evaluate the active artifact when new independent rules arrive,
+            # even if the data did not change. Do not silently use rejected knowledge.
+            if prior and not (ctx.skills.replay_checker(prior) and ctx.skills.contract_checker(prior)):
+                ctx.skills.get(key).pending_recheck = True
+                self.store._save(db, ctx)
+                return "suspended_by_checks"
         if prior and ctx.skills.get(key).pending_recheck:
             return "suspended"
+        retriever = LocalCorpusRetriever.from_rows(rows)
         if prior:
             rejected = {v.artifact for v in ctx.skills.get(key).versions.values() if v.status == "rolled_back"}
             if any(row.get("claim") in rejected for row in rows):

@@ -36,7 +36,7 @@ from .user_relation.emotion import Appraisal, infer_appraisal, infer_user_valenc
 from .user_relation.exploration import investigate
 from .user_relation.privacy import AuditMode, PrivacyPolicy
 from .user_relation.proactive import ProactiveGovernor
-from .user_relation.quality import DialogueQualityChecker
+from .user_relation.quality import DialogueQualityChecker, parrots_user
 from .user_relation.renderer import EMOTION_LABELS, EmotionRenderer, humanize, is_verbatim
 from .user_relation.style import StyleAuditor
 from .user_relation.voice import VoiceLearner, VoiceProfile
@@ -637,6 +637,8 @@ class RelationLayer:
         self, *, query: str = "", terms: list[str] | None = None, max_terms: int = 3, autonomous: bool = False
     ) -> dict[str, Any]:
         """One governed question per novel term with negative caching for automatic searches."""
+        if query and not may_explore(query):
+            return {"gaps": [], "learned": [], "questions": [], "skipped": True}
         gaps = GapDetector().detect(query, self.lexicon, extra_terms=terms)
         if autonomous:
             gaps += GapDetector().detect("", self.lexicon, extra_terms=implicit_topics(query))
@@ -809,13 +811,22 @@ class RelationLayer:
             and not wants_verbatim(user_message)
         ):
             draft, _ = humanize(text, style=style)
+            parrot = parrots_user(user_message, draft)
             reasons = self.quality.repeats(draft)
-            if reasons:
-                revised_system = system + "上次草稿与近期回复重复。换一个切入点和句式，保持事实、条件和数字。"
+            if reasons or parrot:
+                revised_system = system + (
+                    "刚才输出只是复述用户消息，不是回答。请直接回应本轮的具体问题或感受，不要复述。"
+                    if parrot
+                    else "上次草稿与近期回复重复。换一个切入点和句式，保持事实、条件和数字。"
+                )
                 retry_prompt = (
                     prompt
-                    + "\n"
-                    + wrap_untrusted(json.dumps(draft, ensure_ascii=False).replace("<", r"\u003c"), source="draft")
+                    if parrot
+                    else (
+                        prompt
+                        + "\n"
+                        + wrap_untrusted(json.dumps(draft, ensure_ascii=False).replace("<", r"\u003c"), source="draft")
+                    )
                 )
                 try:
                     retry = self.ctx.call_llm(
@@ -835,8 +846,26 @@ class RelationLayer:
                     tokens["out"] += retry["tokens_out"]
                     candidate = str(retry.get("text") or "").strip()
                     revision = "kept_original"
-                    if self._better_revision(user_message, draft, candidate):
+                    if parrot:
+                        # The original is not an answer, so a sensible replacement
+                        # need not preserve its wording. Never accept another echo.
+                        cleaned, _ = humanize(candidate, style=style)
+                        if (
+                            cleaned
+                            and self.renderer.check_boundary(cleaned)[0]
+                            and not parrots_user(user_message, cleaned)
+                            and not self.quality.repeats(cleaned)
+                        ):
+                            text, system, revision = candidate, revised_system, "parrot_repaired"
+                    elif self._better_revision(user_message, draft, candidate):
                         text, system, revision = candidate, revised_system, "accepted"
+                if parrot and revision != "parrot_repaired":
+                    text = (
+                        "这次没有生成有效的回答。"
+                        if re.search(r"[一-鿿]", user_message)
+                        else "I couldn't generate a useful reply this time."
+                    )
+                    revision = "parrot_unresolved"
         out = self._finish(
             text,
             state=state,
@@ -861,7 +890,11 @@ class RelationLayer:
         if not candidate or not self.renderer.check_boundary(candidate)[0] or is_verbatim(candidate):
             return False
         cleaned, _ = humanize(candidate)
-        if self.quality.repeats(cleaned) or not self.renderer.check_boundary(cleaned)[0]:
+        if (
+            parrots_user(query, cleaned)
+            or self.quality.repeats(cleaned)
+            or not self.renderer.check_boundary(cleaned)[0]
+        ):
             return False
         anchors = r"[+-]?\d+(?:\.\d+)?%?|\b[A-Za-z_]*[_0-9][A-Za-z_0-9]*\b|[A-Z]{2,}"
         negation = r"禁止|不允许|不要|不会|不能|不可以|不得|无法|(?<!有)没有|\b(?:not|never|cannot)\b"
@@ -924,8 +957,19 @@ class RelationLayer:
             adopted = trial.learn_from_dialogue(user_message)
             if not self._update(prefs, "observation", previous, profile=trial.profile):
                 adopted = []
+        recalled = (
+            memory.prefs.recall(user_message)
+            if reply_text is None and not private and style != "verbatim" and not wants_verbatim(user_message)
+            else None
+        )
+        requested_recall = (
+            memory.prefs.requested_recall(user_message)
+            if reply_text is None and not private and style != "verbatim" and not wants_verbatim(user_message)
+            else None
+        )
+        missing_recall = requested_recall if requested_recall and requested_recall not in memory.prefs.aliases else None
         lookup = {"learned": [], "questions": []}
-        if learn and learn_unknown and may_explore(user_message):
+        if learn and learn_unknown and not recalled and not missing_recall and may_explore(user_message):
             if self.skill_store is not None:
                 for topic in self.learning_topics:
                     if topic and topic.casefold() in user_message.casefold():
@@ -943,7 +987,38 @@ class RelationLayer:
         meaning = user_message if private else memory.prefs.interpret(user_message)
         resolved = appraisal or infer_appraisal(meaning)
         valence = infer_user_valence(meaning) or None
-        if reply_text is None:
+        if recalled:
+            token, definition = recalled
+            out = self.respond(
+                semantic_content=f"你之前说的「{token}」，指的是{definition}。",
+                appraisal=resolved,
+                style="verbatim",
+                response_id=response_id,
+                user_valence=valence,
+                query=user_message,
+            )
+            out.update(
+                memory_recall={"term": token, "meaning": definition},
+                applied_skills=[],
+                revision="memory_recall",
+                llm_tokens={"in": 0, "out": 0},
+            )
+        elif missing_recall:
+            out = self.respond(
+                semantic_content=f"我没有关于「{missing_recall}」的个人词义记录，还不能确定你的意思。",
+                appraisal=resolved,
+                style="verbatim",
+                response_id=response_id,
+                user_valence=valence,
+                query=user_message,
+            )
+            out.update(
+                memory_recall_miss=missing_recall,
+                applied_skills=[],
+                revision="memory_miss",
+                llm_tokens={"in": 0, "out": 0},
+            )
+        elif reply_text is None:
             out = self.reply_with_llm(
                 user_message=user_message,
                 appraisal=resolved,

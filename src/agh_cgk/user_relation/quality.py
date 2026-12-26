@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 from typing import Any
 
 _STOP = {
@@ -117,6 +118,26 @@ def echo_rate(query: str, reply: str) -> float:
     return round(len(chars) / len(content), 4)
 
 
+def parrots_user(query: str, reply: str) -> bool:
+    """Detect near-verbatim copying, separate from useful topical overlap.
+
+    Short greetings and brief acknowledgements are deliberately excluded.
+    This is a conservative lexical diagnostic, not semantic quality scoring.
+    """
+
+    def normalize(text: str) -> str:
+        return re.sub(r"[^\w\u4e00-\u9fff]", "", text.casefold())
+
+    q, a = normalize(query), normalize(reply)
+    if len(q) < 10 or len(a) < 10:
+        return False
+    if not re.search(r"[\u4e00-\u9fff]", query) and len(query.split()) < 4:
+        return False
+    if min(len(q), len(a)) / max(len(q), len(a)) < 0.90:
+        return False
+    return q == a or (max(len(q), len(a)) <= 1200 and SequenceMatcher(None, q, a, autojunk=False).ratio() >= 0.96)
+
+
 def overlap_with_previous(reply: str, previous: list[str] | None) -> float:
     current = _bigrams(reply)
     if not current or not previous:
@@ -200,6 +221,9 @@ class DialogueQualityChecker:
         echo = echo_rate(query, reply) if query else 1.0
         if query and echo < self.min_echo:
             warnings.append("off_topic: reply barely touches the question content")
+        parrot = parrots_user(query, reply)
+        if parrot:
+            warnings.append("parrot: reply copies the current user message")
         recent = list(previous) if previous is not None else list(self._recent_replies)
         overlap = overlap_with_previous(reply, recent)
         if overlap > self.max_overlap:
@@ -228,4 +252,6 @@ class DialogueQualityChecker:
             self._recent_openers = self._recent_openers[-8:]
         penalty = min(1.0, 0.25 * len(warnings))
         score = max(0.0, (0.5 * echo + 0.5 * (1.0 - overlap)) - penalty)
+        if parrot:
+            score = min(score, 0.25)
         return QualityReport(echo, overlap, length, round(concentration, 4), tuple(warnings), score)

@@ -3,6 +3,14 @@
 All notable changes are documented here. Versions follow Semantic Versioning
 (MAJOR.MINOR.PATCH) and each release has a matching git tag (`vX.Y.Z`).
 
+## Unreleased — dialogue continuity and learning guardrails
+
+- Persist explicitly taught, bounded mixed-emotion aliases and answer narrow recall questions from the actual profile, including unknown-memory abstention.
+- Distinguish near-verbatim copying of the latest user utterance from topical relevance; attempt one budgeted repair.
+- Include independent acceptance-rule content in background job fingerprints and suspend active skills that fail changed or missing rules.
+- Honor offline requests at the direct curiosity entry point; add Python 3.11 to CI.
+- Add synthetic continuity regressions and a reproducible local-model evaluation entry point.
+
 ## 0.9.0 (2026-12-26)
 
 - Separate the sky demo from evidence-based learning. Track disputed definitions and require corroboration or a model verdict.

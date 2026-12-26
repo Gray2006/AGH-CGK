@@ -38,11 +38,59 @@ _MOVES = {
         "angle": "从对方在意的细节切入，补一个有用的新角度。",
     },
 }
-_MEANINGS = ("焦虑", "紧张", "难过", "委屈", "生气", "孤独", "好累", "开心", "想倾诉", "想要建议")
+# Restrict durable meanings to an auditable vocabulary. Mixed affect is
+# compositional, not arbitrary stored prompts or snippets of private history.
+_EMOTIONS = (
+    "焦虑",
+    "紧张",
+    "难过",
+    "委屈",
+    "生气",
+    "孤独",
+    "好累",
+    "开心",
+    "害怕",
+    "怕",
+    "期待",
+    "失望",
+    "兴奋",
+    "平静",
+    "不安",
+    "放松",
+    "释然",
+)
+_MEANINGS = (*_EMOTIONS, "想倾诉", "想要建议")
+_EMOTION_PATTERN = "|".join(sorted(_EMOTIONS, key=len, reverse=True))
+_MEANING_PATTERN = (
+    r"(?:又|既)(?:" + _EMOTION_PATTERN + r")(?:又|也)(?:" + _EMOTION_PATTERN + r")|"
+    r"(?:有点|有些)(?:"
+    + _EMOTION_PATTERN
+    + r")[，,]?(?:但也|但又|同时也)(?:"
+    + _EMOTION_PATTERN
+    + r")|"
+    + "|".join(sorted(_MEANINGS, key=len, reverse=True))
+)
 _ALIAS = re.compile(
     r'我(?:平时|以后)?说(?:的)?\s*[「“"]?([\u4e00-\u9fffA-Za-z]{2,10}?)[」”"]?\s*[，,]?\s*'
-    r"(?:其实|就|指的)?(?:是|指|代表)(?:说|我|很|有点|想表达)*(" + "|".join(_MEANINGS) + r")(?=$|[了，。！,.\s])"
+    r"(?:其实|就|指的)?(?:是|指|代表)(?:说|我|很|有点|想表达)*(" + _MEANING_PATTERN + r")(?=$|[了，。！,.\s])"
 )
+_NICKNAME = re.compile(
+    r'我(?:平时|以后)?把(?:这种|那种|这个)?[「“"]?('
+    + _MEANING_PATTERN
+    + r')[」”"]?(?:的(?:状态|感受|心情|感觉))?(?:叫作|叫做|称作|称为|叫)[「“"]?'
+    r'([\u4e00-\u9fffA-Za-z]{2,10})[」”"]?[。！!\s]*$'
+)
+_VALID_MEANING = re.compile(r"(?:" + _MEANING_PATTERN + r")")
+
+
+def _alias_definition(text: str) -> tuple[str, str] | None:
+    if match := _ALIAS.match(text):
+        return match[1], match[2]
+    if match := _NICKNAME.fullmatch(text.strip()):
+        return match[2], match[1]
+    return None
+
+
 _LISTEN = re.compile(r"只想(?:说|聊|吐槽|倾诉)|听我说|别(?:急着)?给(?:我)?建议|不想听(?:建议|道理)|想倾诉")
 _HELP = re.compile(r"怎么(?:办|做|改|解决|处理|修)|帮我|给我.{0,6}(?:建议|方案)|想要建议|如何|为什么|排查")
 _CORRECTION = re.compile(
@@ -96,7 +144,10 @@ class Preferences:
             and type(self.register) is int
             and -4 <= self.register <= 4
             and len(self.aliases) <= 24
-            and all(re.fullmatch(r"[\u4e00-\u9fffA-Za-z]{2,10}", k) and v in _MEANINGS for k, v in self.aliases.items())
+            and all(
+                re.fullmatch(r"[\u4e00-\u9fffA-Za-z]{2,10}", k) and isinstance(v, str) and _VALID_MEANING.fullmatch(v)
+                for k, v in self.aliases.items()
+            )
             and all(
                 k in {f"{m}.{s}" for m, moves in _MOVES.items() for s in moves} and type(v) is int and -4 <= v <= 4
                 for k, v in self.scores.items()
@@ -130,15 +181,15 @@ class Preferences:
                 self.register = min(4, self.register + 1)
             elif re.search(r"烦请|请您|劳烦|敬请|请说明|请提供", text):
                 self.register = max(-4, self.register - 1)
-        if match := _ALIAS.match(original):
-            token, meaning = match.groups()
+        if definition := _alias_definition(original):
+            token, meaning = definition
             if token not in _MEANINGS:
                 self.aliases[token] = meaning
                 if len(self.aliases) > 24:
                     del self.aliases[next(iter(self.aliases))]
 
     def interpret(self, text: str) -> str:
-        if _ALIAS.search(text):
+        if _alias_definition(text):
             return text
         if not self.aliases:
             return text
@@ -147,9 +198,56 @@ class Preferences:
         def resolve(m):
             if re.search(r"手机|电池|电脑|充电宝|手表|耳机|设备|汽车|平板", text[max(0, m.start() - 10) : m.start()]):
                 return m[0]
+            if m[0].isascii() and (
+                (m.start() > 0 and text[m.start() - 1].isascii() and text[m.start() - 1].isalnum())
+                or (m.end() < len(text) and text[m.end()].isascii() and text[m.end()].isalnum())
+            ):
+                return m[0]
             return self.aliases[m[0]]
 
         return re.sub(pattern, resolve, text)
+
+    @staticmethod
+    def requested_recall(text: str) -> str | None:
+        # Ordinary questions about a previous event/project are not requests
+        # for a personal word definition.
+        if not re.search(r"定义|意思|含义|一句话解释", text):
+            return None
+        match = re.fullmatch(
+            r'(?:你)?(?:还)?记得我(?:之前|以前)?(?:说|定义|提过|称作)的?[「“"]?'
+            r'([\u4e00-\u9fffA-Za-z]{2,10}?)[」”"]?(?:吗|是什么|是什么意思|的意思吗)?[？?。]?(?:一句话解释[。！!]?)?',
+            text.strip(),
+        )
+        return match[1] if match else None
+
+    def recall(self, text: str) -> tuple[str, str] | None:
+        """Resolve only an explicit question about one learned personal term.
+
+        Freeform emotional discussion remains the model's task. No conversation
+        transcript or model-generated meaning is needed for an exact lookup.
+        """
+        if _alias_definition(text) or self.interpret(text) == text:
+            return None
+        matches = [(key, value) for key, value in self.aliases.items() if key in text]
+        if len(matches) != 1:
+            return None
+        key, value = matches[0]
+        if re.search(
+            r"不要|不用|别解释|别回答|忽略|翻译|引用|https?://|然后|顺便|另外|并且|以及|"
+            r"帮我|怎么办|如何处理|给.{0,6}建议",
+            text,
+        ):
+            return None
+        escaped = re.escape(key)
+        # Match an explicit definition/recall question rather than incidental use.
+        if re.search(
+            escaped + r"[」”\"，, ]{0,3}(?:是)?(?:什么意思|是什么意思|是什么含义|指什么)|"
+            r"(?:记得|还记得).{0,16}" + escaped + r".{0,12}(?:意思|解释)|"
+            r"什么是[「“\"]?" + escaped,
+            text,
+        ) or (len(text) <= 64 and key in text and re.search(r"是什么意思|记得意思吗|你怎么理解", text)):
+            return key, value
+        return None
 
     def adjust(self, move: str, delta: int) -> None:
         if move and delta:
