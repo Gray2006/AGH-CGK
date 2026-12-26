@@ -169,6 +169,15 @@ def topic_reference(
         "topic": key,
         "category": _TOPICS[key][1],
         "prior_scene": SCENES[value["scene"]],
+        "recency": (
+            "较早"
+            if older
+            else "过去一天内"
+            if now - value["last_ms"] < DAY_MS
+            else "过去一周内"
+            if now - value["last_ms"] < 7 * DAY_MS
+            else "一周或更早"
+        ),
         "prior_transition": SCENES.get(value["previous"]),
         **({"memory_tier": "milestone"} if older else {}),
     }
@@ -277,6 +286,29 @@ class OutcomeWindow:
         }
         if len(self.rows) > 64:
             del self.rows[next(iter(self.rows))]
+
+    def rolling_scores(self, rated: dict[str, str], base: dict[str, int]) -> dict[str, int]:
+        """Recompute a reversible preference from actual, attributable outcomes only."""
+        votes = {}
+        for rid, row in self.rows.items():
+            key, signal = row["strategy"], rated.get(rid)
+            if not key or row["flags"] or not row["model_calls"] or row["scene"] != key.partition(".")[0]:
+                continue
+            if signal in ("liked", "accepted", "corrected", "disliked"):
+                votes.setdefault(key, []).append(1 if signal in ("liked", "accepted") else -1)
+        scores = base.copy()
+        for key, history in votes.items():
+            if len(history) < 3:
+                continue
+            recent = history[-6:]
+            # Two consistent reversals can cancel a saturated older preference.
+            total = sum(recent) + sum(recent[-2:])
+            if recent[-2:] == [-1, -1]:
+                total = min(-1, total)
+            elif recent[-2:] == [1, 1]:
+                total = max(1, total)
+            scores[key] = max(-4, min(4, total))
+        return scores
 
     def summary(self, rated: dict[str, str]) -> dict[str, Any]:
         def aggregate(rows):

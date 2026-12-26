@@ -11,12 +11,13 @@ from __future__ import annotations
 
 import inspect
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
 from .adapters.agh_adapter import BudgetVector
 from .adapters.agh_adapter import KeyRing as AGHKeyRing
-from .adapters.retrieval import MockRetriever, Retriever
+from .adapters.retrieval import MockRetriever, RetrievalResult, Retriever
 from .events.clock import Clock, SystemClock
 from .events.models import CognitiveEvent
 from .events.signing import EventKeyRing
@@ -937,7 +938,6 @@ class LearningLoop:
         Retrieval goes through `self.retriever` so real sources can be injected.
         All budget/evidence/governance rules apply identically to mock and real runs.
         """
-        from .adapters.retrieval import RetrievalResult
 
         if not getattr(self.retriever, "corpus", None):
             self.retriever.add(
@@ -1045,6 +1045,7 @@ class LearningLoop:
         wall_ms: int = 20000,
         usd: float = 0.5,
         retrieval_wall_limit_ms: int | None = None,
+        evidence_gate: Callable[[list[RetrievalResult], int], bool] | None = None,
     ) -> dict[str, Any]:
         """Investigate a task. Require independent corroboration or an explicit model check."""
         question = question.strip() or query.strip()
@@ -1070,6 +1071,10 @@ class LearningLoop:
             self.close_question(qid, resolution="abandoned", summary=reason)
             return {**out, "stage": reason, "new_question_id": self.flag_sample(question_id=qid, reason=reason)}
 
+        # Only admitted evidence can contribute diversity; rejected copies cannot
+        # supply a missing second origin. The extra gate can veto, never promote.
+        if evidence_gate is not None and not evidence_gate([self._sources[r] for r in refs], search.get("rejected", 0)):
+            return defer("unresolved evidence" if refs else "no evidence")
         if not refs:
             return defer("no evidence")
         claims = {}
