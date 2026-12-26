@@ -12,3 +12,5 @@ dist/
 *.log
 .coverage
 htmlcov/
+*.sqlite*
+*.gguf

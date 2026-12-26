@@ -180,6 +180,10 @@ def apply_event(state: dict[str, Any], event: CognitiveEvent) -> dict[str, Any]:
         state["style_flags"]["performative_depth"].append(
             {"response_id": payload["response_id"], "score": payload["score"]}
         )
+    elif etype == "skill.restored":
+        import copy
+
+        state["skills"] = copy.deepcopy(payload["skills"])
     elif etype == "skill.candidate":
         sk = state["skills"].setdefault(payload["skill_id"], {"versions": {}, "active": None})
         sk["versions"][payload["version"]] = {

@@ -80,6 +80,8 @@ class RelationLayer:
     """
 
     ctx: Any
+    skill_store: Any = field(default=None, kw_only=True, repr=False)
+    learning_topics: tuple[str, ...] = field(default=(), kw_only=True)
     persona: PersonaGraph = field(init=False)
     governor: ProactiveGovernor = field(init=False)
     renderer: EmotionRenderer = field(init=False)
@@ -904,6 +906,8 @@ class RelationLayer:
         memory = self.dialogue
         previous = next(reversed(memory.moves), "")
         private = self.ctx.privacy.mode == AuditMode.PRIVACY_ONLY
+        if self.skill_store is not None and not private:
+            self.skill_store.refresh(self.ctx)
         adopted = []
         learn = (
             not private
@@ -922,6 +926,11 @@ class RelationLayer:
                 adopted = []
         lookup = {"learned": [], "questions": []}
         if learn and learn_unknown and may_explore(user_message):
+            if self.skill_store is not None:
+                for topic in self.learning_topics:
+                    if topic and topic.casefold() in user_message.casefold():
+                        self.skill_store.enqueue(topic)
+                        break
             recheck = []
             if re.search(r"重新查|查错|重新核实|资料错|重新核对", user_message):
                 for term in sorted(self.lexicon.entries, key=len, reverse=True):

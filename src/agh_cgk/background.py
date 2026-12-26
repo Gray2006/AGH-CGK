@@ -1,0 +1,261 @@
+"""Single-user, local-only learning service. Each write is a SQLite transaction."""
+
+import argparse
+import hashlib
+import json
+import logging
+import signal
+import sqlite3
+import threading
+import time
+from contextlib import closing, contextmanager
+from dataclasses import asdict
+from pathlib import Path
+
+from .adapters.agh_adapter import sha256_hex
+from .loop import CGKContext, LearningLoop
+from .retrieval.real_sources.sources import LocalCorpusRetriever
+from .skills.graph import Skill, SkillCandidate
+
+
+class SkillStore:
+    """Use a dedicated, trusted SQLite file per user. Never deserialize executable objects."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        if not self.path.exists():
+            self.path.touch(mode=0o600, exist_ok=True)
+        with self.transaction() as db:
+            db.execute("CREATE TABLE IF NOT EXISTS snapshot(id INTEGER PRIMARY KEY, body TEXT, digest TEXT)")
+            db.execute("""CREATE TABLE IF NOT EXISTS jobs(topic TEXT PRIMARY KEY, due REAL,
+                         failures INTEGER DEFAULT 0, stage TEXT DEFAULT 'queued', fingerprint TEXT DEFAULT '')""")
+
+    @contextmanager
+    def transaction(self):
+        with closing(sqlite3.connect(self.path, timeout=10)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            yield db
+
+    @staticmethod
+    def _restore(db, ctx):
+        row = db.execute("SELECT body,digest FROM snapshot WHERE id=1").fetchone()
+        skills = {}
+        if row:
+            body, digest = row
+            if hashlib.sha256(body.encode()).hexdigest() != digest:
+                raise ValueError("damaged skill snapshot")
+            data = json.loads(body)
+            if data["schema"] != 1:
+                raise ValueError("unknown snapshot format")
+            for key, raw in data["skills"].items():
+                versions = {v: SkillCandidate(**c) for v, c in raw.pop("versions").items()}
+                s = Skill(versions=versions, **raw)
+                if key != s.skill_id or (s.active_version is not None and s.active_version not in versions):
+                    raise ValueError("invalid active skill")
+                for v, c in versions.items():
+                    if (
+                        v != c.version
+                        or key != c.skill_id
+                        or c.artifact_hash != sha256_hex({"artifact": c.artifact})
+                        or (c.parent_version is not None and c.parent_version not in versions)
+                    ):
+                        raise ValueError("invalid skill version")
+                skills[key] = s
+            if getattr(ctx.skills, "_restored_digest", None) != digest:
+                metadata = {
+                    k: {
+                        "active": s.active_version,
+                        "versions": {v: {**c.to_event_payload(), "status": c.status} for v, c in s.versions.items()},
+                    }
+                    for k, s in skills.items()
+                }
+                ctx.emit(
+                    "skill.restored",
+                    {"skills": metadata, "snapshot_digest": digest},
+                    idempotency_key=f"restore:{digest}:{len(ctx.store.events)}",
+                )
+                ctx.skills._restored_digest = digest
+            ctx.loop_sequence = max(ctx.loop_sequence, data["sequence"])
+        ctx.skills._skills = skills
+
+    @staticmethod
+    def _save(db, ctx):
+        # Insertion order of evaluation IDs determines the consecutive-failure window.
+        body = json.dumps(
+            {
+                "schema": 1,
+                "sequence": ctx.loop_sequence,
+                "skills": {k: asdict(s) for k, s in ctx.skills._skills.items()},
+            },
+            ensure_ascii=False,
+        )
+        db.execute("INSERT OR REPLACE INTO snapshot VALUES(1,?,?)", (body, hashlib.sha256(body.encode()).hexdigest()))
+
+    def refresh(self, ctx):
+        """Replace the context's in-memory skills before the next conversation turn."""
+        with closing(sqlite3.connect(self.path)) as db:
+            self._restore(db, ctx)
+
+    @contextmanager
+    def edit(self):
+        with self.transaction() as db:
+            ctx = CGKContext()
+            self._restore(db, ctx)
+            yield LearningLoop(ctx)
+            self._save(db, ctx)
+
+    def record_outcome(self, skill_id, version, *, sample_id, passed):
+        with self.transaction() as db:
+            ctx = CGKContext()
+            self._restore(db, ctx)
+            result = LearningLoop(ctx).record_outcome(skill_id, version, sample_id=sample_id, passed=passed)
+            self._save(db, ctx)
+            if result.get("rolled_back") or result.get("suspended"):
+                db.execute(
+                    "UPDATE jobs SET fingerprint='',stage=? WHERE topic=?",
+                    ("suspended" if result.get("suspended") else "rolled_back", skill_id.removeprefix("skill:")),
+                )
+            return result
+
+    def enqueue(self, topic):
+        topic = topic.strip()
+        if not 2 <= len(topic) <= 80 or ":" in topic:
+            raise ValueError("expected a short public topic")
+        with self.transaction() as db:
+            db.execute("INSERT OR IGNORE INTO jobs(topic,due) VALUES(?,0)", (topic,))
+
+    def status(self):
+        with closing(sqlite3.connect(self.path)) as db:
+            return db.execute("SELECT topic,stage,failures,due FROM jobs ORDER BY due,topic").fetchall()
+
+
+class Worker:
+    def __init__(self, store, corpus, *, interval=3600, replay=None, contract=None, checks=None):
+        if not 1 <= interval <= 86400:
+            raise ValueError("interval must be 1..86400 seconds")
+        self.store = store
+        self.corpus = Path(corpus)
+        self.interval = interval
+        self.replay = replay
+        self.contract = contract
+        self.checks = Path(checks) if checks else None
+
+    def tick(self):
+        """Discover topics from a trusted local feed. Process at most one due topic."""
+        with self.corpus.open("rb") as stream:
+            raw = stream.read(8_388_609)
+        if len(raw) > 8_388_608:
+            raise ValueError("local feed exceeds 8 MiB")
+        rows = [json.loads(line) for line in raw.splitlines() if line.strip()]
+        if len(rows) > 10000 or any(
+            not isinstance(row, dict)
+            or any(not isinstance(row.get(k, ""), str) for k in ("topic", "content", "uri", "claim", "type", "license"))
+            for row in rows
+        ):
+            raise ValueError("invalid local feed")
+        with self.store.transaction() as db:
+            for row in rows:
+                topic = row.get("topic", "").strip()
+                if 2 <= len(topic) <= 80 and ":" not in topic:
+                    db.execute("INSERT OR IGNORE INTO jobs(topic,due) VALUES(?,0)", (topic,))
+            job = db.execute(
+                "SELECT topic,failures,fingerprint FROM jobs WHERE due<=? ORDER BY due,topic LIMIT 1", (time.time(),)
+            ).fetchone()
+            if not job:
+                return "idle"
+            topic, failures, previous = job
+            selected = [r for r in rows if not r.get("topic") or r["topic"].strip() == topic]
+            fingerprint = sha256_hex({"rows": selected})
+            try:
+                with db_savepoint(db):
+                    stage = self._learn(db, topic, selected) if fingerprint != previous else "unchanged"
+            except Exception as exc:
+                stage = "error:" + type(exc).__name__
+            ok = stage in ("unchanged", "promoted")
+            failures = 0 if ok else failures + 1
+            delay = self.interval if ok else min(86400, self.interval * 2 ** min(failures, 8))
+            db.execute(
+                "UPDATE jobs SET stage=?,failures=?,due=?,fingerprint=? WHERE topic=?",
+                (stage, failures, time.time() + delay, fingerprint if ok else "", topic),
+            )
+            return stage
+
+    def _learn(self, db, topic, rows):
+        ctx = CGKContext()
+        self.store._restore(db, ctx)
+        ctx.skills.replay_checker = self.replay
+        ctx.skills.contract_checker = self.contract
+        if self.checks:
+            rules = json.loads(self.checks.read_text(encoding="utf8"))
+            expected = rules.get(topic)
+            if (
+                not isinstance(expected, list)
+                or not expected
+                or not all(isinstance(x, str) and x.strip() for x in expected)
+            ):
+                return "missing_checks"
+            ctx.skills.replay_checker = lambda c: all(term in c.artifact for term in expected)
+            ctx.skills.contract_checker = lambda c: topic in c.artifact and len(c.artifact) <= 600
+        retriever = LocalCorpusRetriever.from_rows(rows)
+        key = "skill:" + topic
+        prior = ctx.skills.active(key)
+        if prior and ctx.skills.get(key).pending_recheck:
+            return "suspended"
+        if prior:
+            rejected = {v.artifact for v in ctx.skills.get(key).versions.values() if v.status == "rolled_back"}
+            if any(row.get("claim") in rejected for row in rows):
+                return "previously_rolled_back"
+        loop = LearningLoop(ctx, retriever=retriever)
+        result = loop.run_learning_cycle(question=f"关于{topic}，资料能共同证实什么？", query=topic, skill_id=key)
+        if result.get("skill_v1", {}).get("promoted"):
+            self.store._save(db, ctx)
+            return "promoted"
+        return result.get("stage", "rejected")
+
+    def run(self, stop, poll=10):
+        if not 1 <= poll <= 3600:
+            raise ValueError("poll must be 1..3600 seconds")
+        while not stop.is_set():
+            try:
+                stage = self.tick()
+                if stage != "idle":
+                    logging.info("learning cycle %s", stage)
+            except (OSError, ValueError, sqlite3.Error, AttributeError, TypeError, RecursionError) as exc:
+                logging.error("learning unavailable: %s", type(exc).__name__)
+            stop.wait(poll)
+
+
+@contextmanager
+def db_savepoint(db):
+    db.execute("SAVEPOINT learn")
+    try:
+        yield
+    except Exception:
+        db.execute("ROLLBACK TO learn")
+        raise
+    finally:
+        db.execute("RELEASE learn")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("database")
+    parser.add_argument("corpus")
+    parser.add_argument("--interval", type=int, default=3600)
+    parser.add_argument("--poll", type=int, default=10)
+    parser.add_argument("--checks", help="Trusted JSON map from topics to required answer fragments")
+    parser.add_argument("--once", action="store_true")
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO)
+    worker = Worker(SkillStore(args.database), args.corpus, interval=args.interval, checks=args.checks)
+    if args.once:
+        print(worker.tick())
+        return
+    stop = threading.Event()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, lambda *_: stop.set())
+    worker.run(stop, args.poll)
+
+
+if __name__ == "__main__":
+    main()

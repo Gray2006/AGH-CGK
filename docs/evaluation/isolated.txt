@@ -1,0 +1,8 @@
+["before", "验收码：10010010010010010", [], false, null]
+promoted
+["learned", "验收码是 PQ741。", ["skill:星桥@v-q-001"], true, null]
+promoted
+["0", "验收码是 ZX938。", ["skill:星桥@v-q-006"], false, {"rolled_back": false}]
+["1", "ZX938", ["skill:星桥@v-q-006"], false, {"rolled_back": false}]
+["2", "ZX938", ["skill:星桥@v-q-006"], false, {"rolled_back": true, "change": {"skill_id": "skill:星桥", "from_version": "v-q-006", "to_version": "v-q-001", "reason": "three failed evaluations"}}]
+["after", "验收码是 PQ741。", ["skill:星桥@v-q-001"], true, null]

@@ -16,6 +16,8 @@ A Python framework for AI agents that learn from feedback, track evidence, and r
 
 AGH-CGK 是一个面向智能体开发者的 Python 库。它把**对话偏好、知识检索、技能版本和审计记录**接到同一个会话里。你可以沿用现有模型和工具，逐步接入需要的能力。
 
+**开发分支** · [后台自主学习与跨进程恢复](docs/background.md) · [本地 Qwen 多轮实测](docs/model-evaluation.md)
+
 ## v0.9.0 有哪些变化
 
 | 场景 | 系统的处理方式 |

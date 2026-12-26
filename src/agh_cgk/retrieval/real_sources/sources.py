@@ -14,11 +14,13 @@ class LocalCorpusRetriever:
     """Searches a local JSONL corpus (one {uri,type,content,claim,license} per line)."""
 
     default_sources = ("local",)
-    corpus_path: Path
+    corpus_path: Path | None
     _items: list[RetrievalResult] = field(default_factory=list, init=False)
     calls: list[dict[str, Any]] = field(default_factory=list, init=False)
 
     def __post_init__(self) -> None:
+        if self.corpus_path is None:
+            return
         self.corpus_path = Path(self.corpus_path)
         if self.corpus_path.exists():
             import json
@@ -27,15 +29,25 @@ class LocalCorpusRetriever:
                 if not line.strip():
                     continue
                 row = json.loads(line)
-                self._items.append(
-                    RetrievalResult(
-                        source_uri=row.get("uri", ""),
-                        source_type=row.get("type", "local"),
-                        content=row.get("content", ""),
-                        claim=row.get("claim", ""),
-                        license=row.get("license", "cc0"),
-                    )
-                )
+                self._add_row(row)
+
+    @classmethod
+    def from_rows(cls, rows):
+        obj = cls(None)
+        for row in rows:
+            obj._add_row(row)
+        return obj
+
+    def _add_row(self, row):
+        self._items.append(
+            RetrievalResult(
+                source_uri=row.get("uri", ""),
+                source_type=row.get("type", "local"),
+                content=row.get("content", ""),
+                claim=row.get("claim", ""),
+                license=row.get("license", "cc0"),
+            )
+        )
 
     def add(self, result: RetrievalResult) -> None:
         self._items.append(result)

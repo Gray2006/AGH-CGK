@@ -82,6 +82,7 @@ EVENT_REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
     ),
     "sycophancy.flagged": ("response_id", "signals", "score"),
     "performative_depth.flagged": ("response_id", "signals", "score"),
+    "skill.restored": ("skills", "snapshot_digest"),
     "skill.candidate": ("skill_id", "version", "parent_version", "scope", "artifact_hash", "source_question_id"),
     "skill.verified": ("skill_id", "version", "passed", "checks", "metrics"),
     "skill.promoted": ("skill_id", "version", "lease_id", "replay_head", "rollback_point", "tier"),
