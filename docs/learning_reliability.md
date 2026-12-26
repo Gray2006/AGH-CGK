@@ -10,13 +10,13 @@ from agh_cgk.adapters.retrieval import MockRetriever, RetrievalResult
 from agh_cgk.loop import CGKContext, LearningLoop
 
 claim = "A queue removes elements in first-in first-out order"
-retriever = MockRetriever([
-    RetrievalResult("mock://demo/queue", "mock-web", claim, claim)
-])
+retriever = MockRetriever([RetrievalResult("mock://demo/queue", "mock-web", claim, claim)])
 ctx = CGKContext()
 loop = LearningLoop(ctx, retriever=retriever)
 result = loop.run_learning_cycle(
-    question="How does a queue work?", query="queue", claim=claim,
+    question="How does a queue work?",
+    query="queue",
+    claim=claim,
 )
 assert result["ok"] and result["memory_retrieved"]
 assert not result["skill_v1"]["promoted"]
