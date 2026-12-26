@@ -296,7 +296,17 @@ class DialogueMemory:
     def prompt(self, query: str, references: list[dict[str, str]]) -> str:
         context: dict[str, Any] = {}
         if self.history:
-            context["近期对话（用户、回复）"] = self.history
+            # Personal definitions are injected explicitly when the current
+            # message uses the alias. For unrelated turns, don't let an earlier
+            # recall answer dominate the model's small context window.
+            followup = bool(re.match(r"^(?:那|这个|刚才|这样|接着|继续|所以)", query.strip()))
+            history = [
+                (user, reply)
+                for user, reply in self.history
+                if followup or not any(key in user + reply and key not in query for key in self.prefs.aliases)
+            ]
+            if history:
+                context["近期对话（用户、回复）"] = history
         if references:
             context["词义参考"] = references
         if not context:

@@ -249,3 +249,12 @@ def test_general_memory_question_does_not_claim_missing_alias():
     relation = chat(ScriptedModel("你能提醒我一下是哪一个项目吗？"))
     result = relation.converse(user_message="还记得我说的项目吗？", learn_unknown=False)
     assert result["revision"] != "memory_miss" and len(relation.ctx.llm.calls) == 1
+
+
+def test_unrelated_prompt_excludes_personal_alias_history():
+    relation = chat(ScriptedModel("先缓一缓。"))
+    relation.converse(user_message="我把又怕又期待的状态叫作小风筝。", reply_text="明白。")
+    relation.converse(user_message="小风筝是什么意思？", learn_unknown=False)
+    relation.converse(user_message="别急着鼓励我，让我缓一缓。", learn_unknown=False)
+    prompt = relation.ctx.llm.calls[-1]["prompt"]
+    assert "小风筝" not in prompt and "又怕又期待" not in prompt
