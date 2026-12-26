@@ -4,6 +4,14 @@ All notable changes are documented here. Version policy: X = major breakthrough,
 Y = feature addition, Z = optimization and fixes. Published releases use immutable
 git tags (vX.Y.Z); the source version and package metadata remain in sync.
 
+## 0.14.0 (2026-12-27)
+
+- Add layered emotional continuity: recent 30-day summaries and bounded 180-day milestones from explicitly important or independently spaced self-reports. Older recall is clearly labelled, reads never refresh retention, and targeted forgetting clears rollback checkpoints.
+- Add opt-in structured event outcome memory (interview/exam/project/creative), independent of emotion; retain only fixed categories/outcome labels and timestamps. Explicit recall and abstention require no model call. New clear controls work in privacy-only mode.
+- Transfer style only from positive feedback across at least two compatible scenes, respecting negative evidence and explicit local preferences; correct conflicting or negated style guidance and direct-style feedback attribution.
+- Retain non-text generic phrase category IDs in the bounded outcome window to recognise stock replies after restart without storing transcripts, adding model classifiers, or expanding revision budgets.
+- Add 108-turn multi-session real-model evaluation harness with a simulated 190-day timeline and targeted regression coverage; distinguish scripted feedback, local rules and model quality.
+
 ## 0.13.0 (2026-12-27)
 
 - Add opt-in contextual proactive dialogue: bounded recent event categories, open topics, relative due times, host-approved catalog extensions and public-update signals. Never store verbatim chat or arbitrary retrieved instructions in event memory.

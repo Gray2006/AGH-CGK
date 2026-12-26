@@ -36,6 +36,34 @@ def _normalize(text: str) -> str:
     return re.sub(r"[^\w\u4e00-\u9fff]", "", text.casefold())
 
 
+# Fixed IDs, not user text, hashes, or embeddings. Full-match only: a reply
+# that includes concrete details is not a stock motif even if it opens alike.
+_MOTIF_PATTERNS = {
+    "validation": (
+        r"(?:我(?:很|能|可以|完全)?理解你(?:的感受|的心情)?|我懂你(?:的感受|的心情)?|"
+        r"我能体会你的心情|这很正常)"
+    ),
+    "reassurance": r"(?:加油|相信自己|别担心|一切都会好起来的|你会没事的|继续加油)",
+    "pause": r"(?:慢慢来|不用急|不必急|先休息(?:一下)?|缓一缓|歇一歇)",
+}
+MOTIFS = frozenset(_MOTIF_PATTERNS)
+
+
+def generic_motif(text: str) -> str:
+    clauses = [part.strip() for part in re.split(r"[，。！、；,.!;]+", text.strip()) if part.strip()]
+    if not clauses or len(clauses) > 3:
+        return ""
+    for key, pattern in _MOTIF_PATTERNS.items():
+        if all(re.fullmatch(pattern, clause) for clause in clauses):
+            return key
+    return ""
+
+
+def durable_motif_repeat(text: str, recent: list[str]) -> bool:
+    motif = generic_motif(text)
+    return bool(motif and recent[-5:].count(motif) >= 2)
+
+
 @dataclass
 class SemanticDetector:
     """Optional host-supplied encoder must run locally; this class does no I/O.

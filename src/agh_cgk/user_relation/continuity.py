@@ -7,8 +7,11 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .expression import expression_scene
+from .semantic import MOTIFS
 
-TTL_MS = 30 * 24 * 60 * 60 * 1000
+DAY_MS = 24 * 60 * 60 * 1000
+TTL_MS = 30 * DAY_MS
+MILESTONE_TTL_MS = 180 * DAY_MS
 SCENES = {
     "anxiety": "担心或紧张",
     "hurt": "失落或委屈",
@@ -84,8 +87,37 @@ def valid_topics(data: dict[str, Any]) -> bool:
     )
 
 
-def current_topics(data: dict[str, dict[str, Any]], now: int) -> dict[str, dict[str, Any]]:
-    return {key: value.copy() for key, value in data.items() if 0 <= now - value["last_ms"] <= TTL_MS}
+def current_topics(data: dict[str, dict[str, Any]], now: int, *, ttl_ms: int = TTL_MS) -> dict[str, dict[str, Any]]:
+    return {key: value.copy() for key, value in data.items() if 0 <= now - value["last_ms"] <= ttl_ms}
+
+
+def consolidate_topic(
+    milestones: dict[str, dict[str, Any]],
+    previous: dict[str, dict[str, Any]],
+    observed: dict[str, dict[str, Any]],
+    text: str,
+    now: int,
+) -> dict[str, dict[str, Any]]:
+    """One bounded coarse milestone per topic, only explicit or separated evidence.
+
+    A read, repeated reference within a day, hypothetical, or third-party report
+    cannot refresh the longer retention interval. No content text is retained.
+    """
+    retained = current_topics(milestones, now, ttl_ms=MILESTONE_TTL_MS)
+    topic = personal_topic(text)
+    if not topic or topic not in observed or observed[topic] == previous.get(topic):
+        return retained
+    value = observed[topic]
+    old = current_topics(previous, now).get(topic)
+    text = re.sub(r'“[^”]*”|「[^」]*」|"[^"]*"|‘[^’]*’', "", text)
+    important = bool(
+        re.search(r"这件事对我很重要|这对我很重要|请(?:长期|一直)记住|我想长期记住|请记住这件事", text)
+        and not re.search(r"不要记|别记|不用记|不想记|假设|如果|假如", text)
+    )
+    separated = bool(old and now - old["last_ms"] >= DAY_MS)
+    if important or separated:
+        retained[topic] = value.copy()
+    return retained
 
 
 def observe_topic(data: dict[str, dict[str, Any]], text: str, now: int) -> dict[str, dict[str, Any]]:
@@ -98,7 +130,11 @@ def observe_topic(data: dict[str, dict[str, Any]], text: str, now: int) -> dict[
         or scene not in SCENES
         or _RECALL.search(text)
         or not re.search(r"我|自己|\bI\b|\bmy\b", text, re.I)
-        or re.search(r"以后|下次|希望你|假设|例如|比如|你应该|我把|我说的", text)
+        or re.search(
+            r"以后|下次|希望你|假设|假如|如果|例如|比如|你应该|我把|我说的|替[他她]问|帮[他她]问|"
+            r"不要记|别记|不用记|不想记|不要保存|别保存|不想保存",
+            text,
+        )
     ):
         return active
     old = active.get(topic)
@@ -111,9 +147,19 @@ def observe_topic(data: dict[str, dict[str, Any]], text: str, now: int) -> dict[
     return active
 
 
-def topic_reference(data: dict[str, dict[str, Any]], query: str, now: int) -> dict[str, Any] | None:
+def topic_reference(
+    data: dict[str, dict[str, Any]],
+    query: str,
+    now: int,
+    *,
+    milestones: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any] | None:
     key = personal_topic(query)
     value = current_topics(data, now).get(key or "")
+    older = False
+    if not value and milestones and asks_topic_recall(query):
+        value = current_topics(milestones, now, ttl_ms=MILESTONE_TTL_MS).get(key or "")
+        older = value is not None
     if not value:
         return None
     return {
@@ -121,6 +167,7 @@ def topic_reference(data: dict[str, dict[str, Any]], query: str, now: int) -> di
         "category": _TOPICS[key][1],
         "prior_scene": SCENES[value["scene"]],
         "prior_transition": SCENES.get(value["previous"]),
+        **({"memory_tier": "milestone"} if older else {}),
     }
 
 
@@ -136,9 +183,19 @@ def contextual_style(text: str) -> tuple[str, str] | None:
     scene = expression_scene(text)
     if scene not in SCENES or not re.search(r"(?:时|的时候|每当|以后我)", text):
         return None
+    # Prefer the last clear instruction in a correction, not the first cue.
+    final = re.split(r"但(?:是)?|不过|改成|而是|现在希望", text)[-1]
+    matches = []
     for style, pattern in _STYLE_PATTERNS.items():
-        if re.search(pattern, text, re.I):
-            return scene, style
+        for match in re.finditer(pattern, final, re.I):
+            before = final[max(0, match.start() - 8) : match.start()]
+            if re.search(r"(?:不想|不要|别|不用|不必|不喜欢)(?:太|那么|总是|过于)?$", before):
+                continue
+            matches.append((match.start(), style))
+    if matches:
+        return scene, max(matches)[1]
+    if re.search(r"(?:不要|别|不想|不用)(?:太|那么|过于)?(?:温柔|委婉|幽默|俏皮|简短|直接)", final):
+        return scene, "natural"
     return None
 
 
@@ -175,6 +232,7 @@ class OutcomeWindow:
         input_tokens: int = 0,
         output_tokens: int = 0,
         retry_kind: str = "none",
+        motif: str = "",
     ) -> None:
         from .expression import EXPRESSION_KEYS
 
@@ -185,12 +243,13 @@ class OutcomeWindow:
             "flags": sorted(flags & _FLAGS),
             "repaired": repaired,
             "strategy": strategy if strategy in EXPRESSION_KEYS else "",
-            "style": style if style in STYLES else "natural",
+            "style": "plain" if style == "direct" else style if style in STYLES else "natural",
             "draft_problem": bool(draft_problem),
             "model_calls": model_calls,
             "input_tokens": input_tokens,
             "output_tokens": output_tokens,
             "retry_kind": retry_kind,
+            "motif": motif if motif in MOTIFS else "",
         }
         if len(self.rows) > 64:
             del self.rows[next(iter(self.rows))]
@@ -257,6 +316,7 @@ class OutcomeWindow:
                 "input_tokens": 0,
                 "output_tokens": 0,
                 "retry_kind": "none",
+                "motif": "",
                 **row,
             }
             if (
@@ -272,11 +332,13 @@ class OutcomeWindow:
                     "input_tokens",
                     "output_tokens",
                     "retry_kind",
+                    "motif",
                 }
                 or type(row["model_calls"]) is not int
                 or not 0 <= row["model_calls"] <= 2
                 or any(type(row[k]) is not int or row[k] < 0 for k in ("input_tokens", "output_tokens"))
                 or row["retry_kind"] not in ("none", "optional", "critical")
+                or row["motif"] not in (*MOTIFS, "")
                 or row["scene"] not in (*SCENES, "neutral")
                 or type(row["repaired"]) is not bool
                 or type(row["draft_problem"]) is not bool
