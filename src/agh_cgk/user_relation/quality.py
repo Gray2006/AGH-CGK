@@ -126,7 +126,8 @@ def parrots_user(query: str, reply: str) -> bool:
     """
 
     def normalize(text: str) -> str:
-        return re.sub(r"[^\w\u4e00-\u9fff]", "", text.casefold())
+        # A first/second-person swap is often a mechanical restatement.
+        return re.sub(r"[^\w\u4e00-\u9fff]", "", text.casefold()).replace("我", "人").replace("你", "人")
 
     q, a = normalize(query), normalize(reply)
     if len(q) < 10 or len(a) < 10:
@@ -135,7 +136,20 @@ def parrots_user(query: str, reply: str) -> bool:
         return False
     if min(len(q), len(a)) / max(len(q), len(a)) < 0.90:
         return False
-    return q == a or (max(len(q), len(a)) <= 1200 and SequenceMatcher(None, q, a, autojunk=False).ratio() >= 0.96)
+    return q == a or (max(len(q), len(a)) <= 1200 and SequenceMatcher(None, q, a, autojunk=False).ratio() >= 0.94)
+
+
+def copies_context_scaffold(reply: str) -> bool:
+    """Recognize framework metadata accidentally reproduced as an answer."""
+    return bool(
+        re.search(
+            r"</?untrusted_data\b|(?:近期|最近)对话[（(]用户[、,]回复[）)]|"
+            r"(?m:^\s*[\"']?(?:词义参考|本人的意思|用户用语)[\"']?\s*[:：])|"
+            r"<\|(?:im_start|im_end|system)\|>",
+            reply,
+            re.I,
+        )
+    )
 
 
 def overlap_with_previous(reply: str, previous: list[str] | None) -> float:
@@ -224,6 +238,8 @@ class DialogueQualityChecker:
         parrot = parrots_user(query, reply)
         if parrot:
             warnings.append("parrot: reply copies the current user message")
+        if copies_context_scaffold(reply):
+            warnings.append("context_echo: reply copies internal context framing")
         recent = list(previous) if previous is not None else list(self._recent_replies)
         overlap = overlap_with_previous(reply, recent)
         if overlap > self.max_overlap:

@@ -45,6 +45,7 @@ def main() -> None:
     parser.add_argument("--state", help="个人偏好文件，省略则不落盘")
     parser.add_argument("--wiki", action="append", default=[], metavar="TERM", help="允许查询的公开词条，可重复")
     parser.add_argument("--single-pass", action="store_true", help="禁止额外一次模型改写")
+    parser.add_argument("--focused-context", action="store_true", help="小模型可选：短提示、当前消息优先")
     parser.add_argument("--units", type=int, default=50000, help="本进程计算预算")
     args = parser.parse_args()
     if not args.chat:
@@ -53,7 +54,7 @@ def main() -> None:
     if os.environ.get("CGK_REAL_LLM") != "1":
         parser.error("请先配置模型，并显式设置 CGK_REAL_LLM=1")
     ctx = CGKContext(llm=RealLLM.from_env(), budget=BudgetVector(compute_units=args.units, wall_ms=300000, usd=10))
-    chat = RelationLayer(ctx)
+    chat = RelationLayer(ctx, focused_context=args.focused_context)
     if args.state:
         chat.load_state(args.state)
     if args.wiki:

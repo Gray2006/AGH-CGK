@@ -9,7 +9,8 @@ All notable changes are documented here. Versions follow Semantic Versioning
 - Distinguish near-verbatim copying of the latest user utterance from topical relevance; attempt one budgeted repair.
 - Include independent acceptance-rule content in background job fingerprints and suspend active skills that fail changed or missing rules.
 - Honor offline requests at the direct curiosity entry point; add Python 3.11 to CI.
-- Add synthetic continuity regressions and a reproducible local-model evaluation entry point.
+- Add opt-in focused context, context-scaffold recovery and abstention for explicitly requested unverified identifiers.
+- Add synthetic continuity regressions and a reproducible paired local-model evaluation with raw synthetic outputs.
 
 ## 0.9.0 (2026-12-26)
 

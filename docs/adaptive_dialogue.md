@@ -42,7 +42,7 @@ Windows PowerShell 可用 .\.venv\Scripts\Activate.ps1 激活环境。演示中�
     export CGK_LLM_MODEL=qwen2.5:7b
     python examples/adaptive_chat.py --chat --state .tmp/alice.json --single-pass
 
-命令行支持 /like、/dislike 太长了，以后直接点、/undo 和 /quit。不传 --state 就只保留本次会话的学习状态。
+小模型可选加 --focused-context，减少旧话题和提示格式干扰；默认标准模式不变。命令行支持 /like、/dislike 太长了，以后直接点、/undo 和 /quit。不传 --state 就只保留本次会话的学习状态。
 
 ## 对话中的变化
 

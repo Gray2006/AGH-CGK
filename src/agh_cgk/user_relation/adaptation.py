@@ -207,6 +207,18 @@ class Preferences:
 
         return re.sub(pattern, resolve, text)
 
+    def confirmed_definition(self, text: str) -> tuple[str, str] | None:
+        """Only acknowledge a standalone definition actually accepted by the profile."""
+        body = text.strip().rstrip("。！!，, ")
+        match = _NICKNAME.fullmatch(body)
+        if match:
+            key, value = match[2], match[1]
+        elif match := _ALIAS.fullmatch(body):
+            key, value = match[1], match[2]
+        else:
+            return None
+        return (key, value) if self.aliases.get(key) == value else None
+
     @staticmethod
     def requested_recall(text: str) -> str | None:
         # Ordinary questions about a previous event/project are not requests
@@ -293,9 +305,11 @@ class DialogueMemory:
         if retain:
             self.history = [*self.history[-2:], (query[:180], reply[:240])]
 
-    def prompt(self, query: str, references: list[dict[str, str]]) -> str:
+    def prompt(
+        self, query: str, references: list[dict[str, str]], *, include_history: bool = True, focused: bool = False
+    ) -> str:
         context: dict[str, Any] = {}
-        if self.history:
+        if self.history and include_history:
             # Personal definitions are injected explicitly when the current
             # message uses the alias. For unrelated turns, don't let an earlier
             # recall answer dominate the model's small context window.
@@ -305,6 +319,17 @@ class DialogueMemory:
                 for user, reply in self.history
                 if followup or not any(key in user + reply and key not in query for key in self.prefs.aliases)
             ]
+            if focused and history:
+                # A concise focal prompt is useful for smaller models: keep the
+                # latest turn only when the user explicitly follows up or shares
+                # a meaningful two-character/word span with that turn.
+                def spans(value: str) -> set[str]:
+                    normalized = re.sub(r"[^\w\u4e00-\u9fff]", "", value.casefold())
+                    return {normalized[i : i + 2] for i in range(len(normalized) - 1)}
+
+                current = spans(query)
+                previous = spans(history[-1][0])
+                history = history[-1:] if followup or len(current & previous) >= 2 else []
             if history:
                 context["近期对话（用户、回复）"] = history
         if references:
@@ -312,7 +337,10 @@ class DialogueMemory:
         if not context:
             return query
         data = json.dumps(context, ensure_ascii=False).replace("<", r"\u003c").replace(">", r"\u003e")
-        return query + "\n" + wrap_untrusted(data, source="dialogue")
+        wrapped = wrap_untrusted(data, source="dialogue")
+        if focused:
+            return wrapped + "\n请回应下面这条当前消息：\n" + query
+        return query + "\n" + wrapped
 
     def export(self) -> dict[str, Any]:
         return {

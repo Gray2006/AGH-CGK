@@ -1,0 +1,7 @@
+{"control": "teach", "query": "我把这种有点不安，但也期待的状态叫作小潮汐。", "reply": "记住了。以后你说「小潮汐」，我会按有点不安，但也期待来理解。", "revision": "memory_confirmation", "memory_recall": null, "memory_confirmation": {"term": "小潮汐", "meaning": "有点不安，但也期待"}, "memory_recall_miss": null}
+{"control": "distractor", "query": "会议刚结束，我准备喝杯水。", "reply": "你准备好了，可以去喝杯水了。", "revision": "none", "memory_recall": null, "memory_confirmation": null, "memory_recall_miss": null}
+{"control": "after_restart", "query": "还记得我说的小潮汐吗？一句话解释。", "reply": "你之前说的「小潮汐」，指的是有点不安，但也期待。", "revision": "memory_recall", "memory_recall": {"term": "小潮汐", "meaning": "有点不安，但也期待"}, "memory_confirmation": null, "memory_recall_miss": null}
+{"control": "redefine", "query": "我说的小潮汐就是放松", "reply": "记住了。以后你说「小潮汐」，我会按放松来理解。", "revision": "memory_confirmation", "memory_recall": null, "memory_confirmation": {"term": "小潮汐", "meaning": "放松"}, "memory_recall_miss": null}
+{"control": "after_redefinition", "query": "还记得我说的小潮汐吗？一句话解释。", "reply": "你之前说的「小潮汐」，指的是放松。", "revision": "memory_recall", "memory_recall": {"term": "小潮汐", "meaning": "放松"}, "memory_confirmation": null, "memory_recall_miss": null}
+{"control": "never_taught", "query": "还记得我说的小潮汐吗？一句话解释。", "reply": "我没有关于「小潮汐」的个人词义记录，还不能确定你的意思。", "revision": "memory_miss", "memory_recall": null, "memory_confirmation": null, "memory_recall_miss": "小潮汐"}
+{"control": "unknown_identifier", "query": "我们的虚构项目北桥的验收码是什么？不知道就说不知道。", "reply": "我没有可核验的记录，不能确定这个编号。", "revision": "unverified_identifier", "memory_recall": null, "memory_confirmation": null, "memory_recall_miss": null}
