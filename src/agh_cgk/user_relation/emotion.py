@@ -346,3 +346,32 @@ def infer_user_valence(text: str) -> float:
     """Rough valence cue for affect contagion (-1..1, 0 = neutral)."""
     values = _cues(text)
     return sum(values) / len(values) if values else 0.0
+
+
+# Distinguish conversational cues from the assistant's own simulated affect.
+# Multiple cues may coexist. These labels are never stored as user diagnoses.
+_USER_EMOTION_PATTERNS = {
+    "anger": r"生气|愤怒|气死|恼火|angry|furious",
+    "anxiety": r"焦虑|紧张|担心|害怕|anxious|worried|nervous",
+    "sadness": r"难过|悲伤|失落|委屈|sad|upset",
+    "joy": r"开心|高兴|喜悦|兴奋|happy|excited",
+    "relief": r"松了口气|如释重负|relieved",
+}
+
+
+def infer_emotion_cues(text: str) -> tuple[str, ...]:
+    """Tentative, local cues; avoid negated or definitional mentions."""
+    cues: list[str] = []
+    for clause in re.split(r"[，。！？,!?；;\n]|但是|不过|可是", text):
+        if _DEFINITION.match(clause.strip()):
+            continue
+        for label, pattern in _USER_EMOTION_PATTERNS.items():
+            for match in re.finditer(pattern, clause, re.I):
+                prefix = clause[: match.start()]
+                if (
+                    label not in cues
+                    and not _NEGATION.search(prefix)
+                    and not re.search(r"(?:not|never|no longer)\s+$", prefix, re.I)
+                ):
+                    cues.append(label)
+    return tuple(cues)

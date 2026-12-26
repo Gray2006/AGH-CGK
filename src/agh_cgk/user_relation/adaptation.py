@@ -60,10 +60,12 @@ def reaction(text: str) -> str | None:
 
 
 def mode_for(text: str, appraisal: Appraisal) -> str:
-    if _LISTEN.search(text):
-        return "listen"
-    if _HELP.search(text):
-        return "help"
+    # Explicit later requests override an earlier instruction in the same turn.
+    # An earlier "只想吐槽" does not override "现在帮我想办法".
+    listen = list(_LISTEN.finditer(text))
+    help_ = list(_HELP.finditer(text))
+    if listen or help_:
+        return "help" if help_ and (not listen or help_[-1].start() > listen[-1].start()) else "listen"
     if appraisal.goal_congruence < 0.35:
         return "listen"
     if appraisal.goal_congruence > 0.65:
@@ -98,20 +100,23 @@ class Preferences:
     def observe(self, text: str, *, note: bool = False) -> None:
         # A one-off instruction ("这次简短点") must not change future turns.
         if note or re.search(r"以后|之后都|下次|我喜欢你|我希望你|我更喜欢|别总|不要总|别每次", text):
-            if re.search(r"太长|简短|简洁|简明|短一点|少说|别.{0,2}啰嗦|shorter", text):
-                self.length = "short"
-            elif re.search(r"太短|展开|详细|多讲|too short", text):
+            if re.search(r"(?:别|不要|不用|不必|不喜欢)(?:再|太|过于)?(?:简短|简洁|简明)", text) or (
+                re.search(r"太短|展开|详细|多讲|too short", text)
+                and not re.search(r"(?:别|不要|不用|不必)(?:再|太|过于)?(?:详细|展开|多讲)", text)
+            ):
                 self.length = "full"
+            elif re.search(r"太长|简短|简洁|简明|短一点|少说|别.{0,2}啰嗦|shorter", text):
+                self.length = "short"
             if re.search(r"别|不要|不用|不喜欢|总是|老是|每次都", text) and re.search(
                 r"反问|追问|问我|问句|问号", text
             ):
                 self.followups = False
             elif re.search(r"可以(?:再)?(?:反问|追问)|多问我", text):
                 self.followups = True
-            if re.search(r"直接|套话|客服|别安慰|别.{0,3}客套", text):
-                self.direct = True
-            elif re.search(r"温柔|柔和|多安慰", text):
+            if re.search(r"(?:别|不要|不用|不必|不喜欢)(?:再|太|过于)?直接|温柔|柔和|多安慰", text):
                 self.direct = False
+            elif re.search(r"直接|套话|客服|别安慰|别.{0,3}客套", text):
+                self.direct = True
         if not note and len(text) < 100:
             if re.search(r"哈哈|[啊呀嘛呗啦哦哎唉嘿][，。？！~！\s]*$|咱们|咋办|咋样", text):
                 self.register = min(4, self.register + 1)
@@ -130,7 +135,21 @@ class Preferences:
         if not self.aliases:
             return text
         pattern = "|".join(map(re.escape, sorted(self.aliases, key=len, reverse=True)))
-        return re.sub(pattern, lambda m: self.aliases[m[0]], text)
+
+        def replace(match: re.Match[str]) -> str:
+            # Personal affect aliases apply to the speaker, not a device/object.
+            if match[0] == "没电" and re.search(
+                r"手机|电脑|电池|充电|遥控器|耳机|平板|设备|遥控", text[max(0, match.start() - 12) : match.end() + 8]
+            ):
+                return match[0]
+            if match[0].isascii() and (
+                (match.start() > 0 and text[match.start() - 1].isascii() and text[match.start() - 1].isalnum())
+                or (match.end() < len(text) and text[match.end()].isascii() and text[match.end()].isalnum())
+            ):
+                return match[0]
+            return self.aliases[match[0]]
+
+        return re.sub(pattern, replace, text)
 
     def adjust(self, move: str, delta: int) -> None:
         if move and delta:

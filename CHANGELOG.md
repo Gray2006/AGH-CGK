@@ -3,6 +3,16 @@
 All notable changes are documented here. Versions follow Semantic Versioning
 (MAJOR.MINOR.PATCH) and each release has a matching git tag (`vX.Y.Z`).
 
+## Unreleased — learning and dialogue reliability
+
+- Separate the fixed mock sky demonstration from the generic evidence-backed learning entry point.
+- Match signed claim hashes exactly, abandon unsupported or contradictory claims, and treat an opted-in LLM verdict as an additional veto.
+- Honor registered skill verifiers even when caller flags are true; reject rollback to an unpromoted version.
+- Release reservations on provider errors and avoid retrying a potentially billable model call after an internal TypeError.
+- Respect common explicit offline requests, preserve compound English concepts, distinguish multiple conversational emotion cues, and correct negative preference interpretation.
+- Retain original replies for factual-anchor-sensitive stylistic rewrites. This is a conservative heuristic, not general semantic equivalence.
+- Add regression tests and Python 3.11 to the CI matrix.
+
 ## 0.8.0 (2026-12-25)
 
 More colloquial expression and a dialogue quality self-check (from workspace say_check ideas):

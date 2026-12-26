@@ -11,6 +11,7 @@ signed event. Nothing here calls a real model or network.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from inspect import Parameter, signature
 from typing import Any
 
 from .adapters.agh_adapter import BudgetVector
@@ -131,10 +132,22 @@ class CGKContext:
             session_id=self.session_id,
         )
         try:
+            # Detect legacy signatures before dispatch. A provider may raise TypeError
+            # after sending a billable request; never retry that request implicitly.
+            complete = self.llm.complete
             try:
-                text = self.llm.complete(prompt, max_tokens=max_tokens, system=system)
-            except TypeError:
-                text = self.llm.complete(prompt, max_tokens=max_tokens)
+                params = signature(complete).parameters
+            except (TypeError, ValueError):
+                params = None
+            accepts_system = (
+                params is None
+                or "system" in params
+                or any(param.kind == Parameter.VAR_KEYWORD for param in params.values())
+            )
+            if accepts_system:
+                text = complete(prompt, max_tokens=max_tokens, system=system)
+            else:
+                text = complete(prompt, max_tokens=max_tokens)
         except Exception:
             self.adapter.release(reservation)
             raise
@@ -341,7 +354,24 @@ class LearningLoop:
             purpose="exploration",
         )
         started = self.ctx.clock.now_ms() if wall_limit_ms is not None else 0
-        results = self.retriever.search(query, sources=plan.sources, max_tokens=max_tokens)
+        try:
+            results = self.retriever.search(query, sources=plan.sources, max_tokens=max_tokens)
+        except Exception:
+            self.ctx.adapter.release(reservation)
+            self._emit(
+                "search.completed",
+                {
+                    "search_id": search_id,
+                    "question_id": question_id,
+                    "lease_id": reservation.public_id,
+                    "actual": BudgetVector().model_dump(),
+                    "results_count": 0,
+                    "evidence_refs": [],
+                    "rejected_count": 0,
+                },
+                purpose="exploration",
+            )
+            return {"ok": False, "reason": "retrieval_failed", "search_id": search_id}
         elapsed = max(1, self.ctx.clock.now_ms() - started) if wall_limit_ms is not None else 10
         timed_out = wall_limit_ms is not None and elapsed > estimate.wall_ms
         if timed_out:
@@ -550,6 +580,9 @@ class LearningLoop:
                     task_type="hypothesis_verdict",
                     idempotency_key=f"{hypothesis_id}:reason_llm",
                 )
+            except Exception:
+                self.ctx.adapter.release(reservation)
+                raise
             finally:
                 self.ctx.llm_purpose = previous_purpose
         evidence_claims = [self.ctx.evidence.get(ref).claim_hash for ref in evidence_refs]
@@ -639,8 +672,8 @@ class LearningLoop:
         approver: str = "system:cgk-verifier",
         human_approved: bool = False,
         user_facing: bool = False,
-        replay_ok: bool = True,
-        contract_ok: bool = True,
+        replay_ok: bool | None = None,
+        contract_ok: bool | None = None,
         diversity_required: bool = True,
     ) -> dict[str, Any]:
         update_reservation = self.ctx.adapter.reserve(
@@ -652,23 +685,31 @@ class LearningLoop:
             idempotency_key=f"{skill_id}:{version}:update:reserve",
             session_id=self.ctx.session_id,
         )
-        candidate = self.ctx.skills.candidate(
-            skill_id=skill_id,
-            version=version,
-            scope=scope,
-            artifact=artifact,
-            source_question_id=question_id,
-            statement=artifact,
-        )
+        try:
+            candidate = self.ctx.skills.candidate(
+                skill_id=skill_id,
+                version=version,
+                scope=scope,
+                artifact=artifact,
+                source_question_id=question_id,
+                statement=artifact,
+            )
+        except Exception:
+            self.ctx.adapter.release(update_reservation)
+            raise
         self._emit("skill.candidate", candidate.to_event_payload(), purpose="update")
-        verification = self.ctx.skills.verify(
-            skill_id,
-            version,
-            replay_ok=replay_ok,
-            contract_ok=contract_ok,
-            diversity_required=diversity_required,
-            candidate_text=artifact,
-        )
+        try:
+            verification = self.ctx.skills.verify(
+                skill_id,
+                version,
+                replay_ok=replay_ok,
+                contract_ok=contract_ok,
+                diversity_required=diversity_required,
+                candidate_text=artifact,
+            )
+        except Exception:
+            self.ctx.adapter.release(update_reservation)
+            raise
         self._emit(
             "skill.verified",
             {"skill_id": skill_id, "version": version, **verification},
@@ -806,7 +847,7 @@ class LearningLoop:
 
     def run_mock_learning_cycle(self) -> dict[str, Any]:
         """Full local demo (mock retrieval): question -> ... -> skill promotion -> rollback -> flag."""
-        result = self.run_learning_cycle(use_llm=False, budget_units=100, wall_ms=10_000, usd=0.2)
+        result = self._run_sky_demo(budget_units=100, wall_ms=10_000, usd=0.2)
         if "skill_v1" in result:
             result["promoted"] = result.pop("skill_v1")
         return result
@@ -814,9 +855,84 @@ class LearningLoop:
     def run_learning_cycle(
         self,
         *,
-        question: str = "Why is the sky blue?",
-        query: str = "sky blue Rayleigh scattering",
+        question: str,
+        query: str,
+        claim: str | None = None,
         use_llm: bool = False,
+        skill_id: str | None = None,
+        artifact: str | None = None,
+        version: str = "1.0.0",
+        budget_units: float = 200.0,
+        wall_ms: int = 20_000,
+        usd: float = 0.5,
+        sources: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Research a supplied question without inventing a claim or activating unchecked skills.
+
+        A claim is source-backed only when admitted evidence contains that exact
+        claim and (when opted in) the model does not veto it and returns SUPPORTED.
+        This is not proof of truth. Skill promotion additionally requires actual
+        replay and contract checkers registered by the integrating application.
+        """
+        qid = self.create_question(
+            trigger="coverage_gap",
+            question=question,
+            expected_info_gain=0.8,
+            exploration_budget=BudgetVector(compute_units=budget_units, wall_ms=wall_ms, usd=usd),
+        )
+        search = self.search_and_ingest(question_id=qid, query=query, max_tokens=16, max_usd=0.02, sources=sources)
+        result = {"ok": False, "question_id": qid, "search": search}
+        if not search["ok"] or not search.get("evidence") or not claim or not claim.strip():
+            self.close_question(qid, resolution="abandoned", summary="Missing admitted evidence or explicit claim.")
+            return {**result, "stage": "search_or_claim"}
+        refs = [
+            ref
+            for ref in search["evidence"]
+            if not self.ctx.evidence.get(ref).counter_evidence
+            and self.ctx.evidence.get(ref).claim_hash == self._sha({"claim": claim})
+        ]
+        if not refs or any(self.ctx.evidence.get(ref).counter_evidence for ref in search["evidence"]):
+            self.close_question(
+                qid, resolution="abandoned", summary="Claim unsupported or conflicting evidence present."
+            )
+            return {**result, "stage": "verification"}
+        hypothesis = self.propose_and_verify(
+            question_id=qid,
+            statement=claim,
+            claim=claim,
+            features=query.split(),
+            evidence_refs=refs,
+            llm=use_llm,
+        )
+        verdict = str(hypothesis.get("llm_verdict") or "").strip().split()
+        if not hypothesis["supported"] or (use_llm and (not verdict or verdict[0].rstrip(":").upper() != "SUPPORTED")):
+            self.close_question(qid, resolution="abandoned", summary="Verification did not support the claim.")
+            return {**result, "stage": "verification", "llm_verdict": hypothesis.get("llm_verdict")}
+        memory_id = self.commit_memory(question_id=qid, memory_id=self._next("m"), content=claim, evidence_refs=refs)
+        skill = {"promoted": False, "reason": "no_verified_candidate"}
+        if (
+            skill_id
+            and artifact
+            and self.ctx.skills.replay_checker
+            and self.ctx.skills.contract_checker
+            and (skill_id not in self.ctx.skills._skills or version not in self.ctx.skills.get(skill_id).versions)
+        ):
+            skill = self.learn_skill(
+                question_id=qid, skill_id=skill_id, version=version, artifact=artifact, replay_ok=None, contract_ok=None
+            )
+        self.close_question(qid, resolution="answered", summary="Source-backed claim recorded.", evidence_refs=refs)
+        return {
+            **result,
+            "ok": True,
+            "memory_id": memory_id,
+            "memory_retrieved": self.retrieve_memory(memory_id=memory_id, query=query),
+            "skill_v1": skill,
+            "llm_verdict": hypothesis.get("llm_verdict"),
+        }
+
+    def _run_sky_demo(
+        self,
+        *,
         skill_id: str = "skill:explain-sky",
         base_version: str = "1.0.0",
         next_version: str = "1.1.0",
@@ -824,14 +940,16 @@ class LearningLoop:
         wall_ms: int = 20_000,
         usd: float = 0.5,
     ) -> dict[str, Any]:
-        """Run one full learning cycle; optionally asks the configured LLM for a verdict.
-
-        Retrieval goes through `self.retriever` so real sources can be injected.
-        All budget/evidence/governance rules apply identically to mock and real runs.
-        """
+        """Deterministic synthetic-fixture demo, never used by generic learning."""
+        question = "Why is the sky blue?"
+        query = "sky blue Rayleigh scattering"
+        if not isinstance(self.retriever, MockRetriever):
+            raise TypeError("the sky demo requires MockRetriever")
         from .adapters.retrieval import RetrievalResult
 
-        if not getattr(self.retriever, "corpus", None):
+        if isinstance(self.retriever, MockRetriever) and not any(
+            r.source_uri == "mock://kb/1" for r in self.retriever.corpus
+        ):
             self.retriever.add(
                 RetrievalResult(
                     source_uri="mock://kb/1",
@@ -847,22 +965,15 @@ class LearningLoop:
             exploration_budget=BudgetVector(compute_units=budget_units, wall_ms=wall_ms, usd=usd),
         )
         search = self.search_and_ingest(question_id=qid, query=query, max_tokens=16, max_usd=0.02)
-        if not search["ok"]:
+        if not search["ok"] or not search.get("evidence"):
             return {"ok": False, "stage": "search", "detail": search}
-        memory_id = self.commit_memory(
-            question_id=qid,
-            memory_id="m-001",
-            content="The sky is blue due to Rayleigh scattering.",
-            evidence_refs=search["evidence"],
-        )
-        retrieved = self.retrieve_memory(memory_id=memory_id, query=query)
         h1 = self.propose_and_verify(
             question_id=qid,
             statement="Rayleigh scattering makes the sky blue.",
             evidence_refs=search["evidence"],
             features=["rayleigh", "blue", "scattering"],
             claim="The sky is blue due to Rayleigh scattering",
-            llm=use_llm,
+            llm=False,
         )
         h2 = self.propose_and_verify(
             question_id=qid,
@@ -870,8 +981,18 @@ class LearningLoop:
             evidence_refs=search["evidence"],
             features=["water", "reflection", "blue"],
             claim="Water reflection makes the sky blue",
-            llm=use_llm,
+            llm=False,
         )
+        if not h1["supported"] or h2["supported"]:
+            self.close_question(qid, resolution="abandoned", summary="Synthetic fixture verification failed.")
+            return {"ok": False, "stage": "verification"}
+        memory_id = self.commit_memory(
+            question_id=qid,
+            memory_id=self._next("m"),
+            content="The sky is blue due to Rayleigh scattering.",
+            evidence_refs=search["evidence"],
+        )
+        retrieved = self.retrieve_memory(memory_id=memory_id, query=query)
         arbitration = self.arbitrate(
             question_id=qid,
             hypotheses=[
@@ -888,6 +1009,11 @@ class LearningLoop:
         artifact_v2 = (
             "Describe Rayleigh scattering: shorter wavelengths scatter more, making the daytime sky look blue."
         )
+        # This is deliberately a rollback demonstration, not a generic learner.
+        if skill_id in self.ctx.skills._skills:
+            existing = self.ctx.skills.get(skill_id).versions
+            if base_version in existing or next_version in existing:
+                base_version, next_version = f"{base_version}+{qid}", f"{next_version}+{qid}"
         skill1 = self.learn_skill(
             question_id=qid,
             skill_id=skill_id,

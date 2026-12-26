@@ -32,7 +32,7 @@ addopts = "-q"
 [tool.ruff]
 line-length = 120
 exclude = [".tmp"]
-target-version = "py312"
+target-version = "py311"
 src = ["src", "tests", "examples"]
 
 [tool.ruff.lint]

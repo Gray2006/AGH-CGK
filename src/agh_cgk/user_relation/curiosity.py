@@ -56,7 +56,9 @@ _PRIVATE = re.compile(
     r"secret|password|token|api.?key|https?://|@|\d{5}",
     re.I,
 )
-_TERM = re.compile(r"[\u4e00-\u9fffA-Za-z][\u4e00-\u9fffA-Za-z0-9-]{1,23}")
+_TERM = re.compile(
+    r"(?:[\u4e00-\u9fffA-Za-z][\u4e00-\u9fffA-Za-z0-9-]{1,23}|[A-Za-z][A-Za-z-]{1,23}(?: [A-Za-z][A-Za-z-]{1,23}){1,3})"
+)
 _MENTION = re.compile(
     r"(?:研究|在学|接触|提到|听说|碰到|了解|遇到|有种|有点|陷入)(?:了|过)?\s*"
     r'[「“《"]?([\u4e00-\u9fffA-Za-z-]{2,16}?)(?:[」”》"]|(?=了?[。！？，、,\s]|了?$))'
@@ -77,14 +79,22 @@ def safe_topic(term: str) -> bool:
 def may_explore(text: str) -> bool:
     return not (
         _PRIVATE.search(text)
-        or re.search(r"(?:别|不要|不用|禁止|不许|无需|不准)(?:再|去|帮我|自动)?(?:查|搜|联网|上网|检索)|我说的?", text)
+        or re.search(
+            r"(?:别|不要|不用|禁止|不许|无需|不准|不希望|不需要|请勿|不能|不想|拒绝)"
+            r"[^，。！？,!?；;]{0,12}(?:查|搜|联网|上网|检索|访问网络)|"
+            r"(?:仅|只)(?:在)?(?:本地|离线)|我说的?|"
+            r"\b(?:do not|don't|never|no|without|avoid)\b.{0,25}"
+            r"\b(?:search|lookup|look up|browse|internet|online|web|network)\b|\boffline only\b",
+            text,
+            re.I,
+        )
     )
 
 
 # Concept hypotheses only. Match situations locally; the provider only sees
 # a public concept name, never the description or an assertion about the user.
 _SITUATIONS = {
-    "情绪颗粒度": r"(?:分不清|说不清|区分不了).{0,12}(?:难过|委屈|生气|失望|情绪|感受)",
+    "情绪颗粒度": r"(?:分不清|说不清|区分不了|分辨不出|分辨不了|辨别不出).{0,12}(?:难过|委屈|生气|失望|情绪|感受)",
     "心流": r"(?:专注|投入|写代码|画画|写作).{0,14}(?:忘了时间|忘记时间|没注意时间)",
     "情绪劳动": r"(?:上班|工作|面对顾客).{0,16}(?:强颜欢笑|假装开心|装作开心|赔笑)",
     "内耗": r"(?:反复|一遍遍|一直).{0,8}(?:自我怀疑|怀疑自己|纠结).{0,12}(?:累|停不下来|睡不着)",
@@ -128,9 +138,10 @@ def _clean_term(raw: str) -> str:
         if term.startswith(filler) and len(term) > len(filler):
             term = term[len(filler) :].strip()
     if " " in term:
-        # ASCII phrase: keep last word; CJK: drop spaces
-        last = term.split()[-1]
-        term = last if last else term
+        # Keep bounded English compound concepts intact (e.g. cognitive dissonance).
+        term = " ".join(term.split())
+        if not re.fullmatch(r"[A-Za-z-]+(?: [A-Za-z-]+){1,3}", term):
+            term = term.split()[-1]
     return term.strip("「」“”")
 
 
@@ -159,7 +170,11 @@ def extract_query_term(text: str) -> str | None:
                 term = _clean_term(rest)
             if term and term not in _FILLER_TERMS:
                 return term
-    match = re.search(r"what(?:\u0027s| is) ([A-Za-z][A-Za-z-]{1,24})", body, flags=re.IGNORECASE)
+    match = re.search(
+        r"what(?:\u0027s| is) ([A-Za-z][A-Za-z-]{1,24}(?: [A-Za-z][A-Za-z-]{1,24}){0,3})(?=[?!.;,]|$)",
+        body,
+        flags=re.IGNORECASE,
+    )
     if match:
         return match.group(1)
     return None

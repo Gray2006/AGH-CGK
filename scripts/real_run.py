@@ -107,7 +107,23 @@ def main() -> int:
         learning: dict = {}
         relation_res: dict = {}
         try:
-            learning = loop.run_learning_cycle(use_llm=True)
+            from agh_cgk.adapters.retrieval import RetrievalResult
+
+            claim = "The sky is blue due to Rayleigh scattering"
+            loop.retriever.add(
+                RetrievalResult(
+                    source_uri="mock://kb/demo-sky",
+                    source_type="mock-web",
+                    content=claim,
+                    claim=claim,
+                )
+            )
+            learning = loop.run_learning_cycle(
+                question="Why is the sky blue?",
+                query="sky blue Rayleigh scattering",
+                claim=claim,
+                use_llm=True,
+            )
             run_ok = bool(learning.get("ok"))
         except Exception as exc:  # network/provider failure must not stop the whole report
             error = f"{type(exc).__name__}: {exc}"[:300]

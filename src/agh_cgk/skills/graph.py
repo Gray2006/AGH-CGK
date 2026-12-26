@@ -109,10 +109,10 @@ class SkillGraph:
     ) -> dict[str, Any]:
         skill = self._skills[skill_id]
         cand = skill.versions[version]
-        replay = replay_ok if replay_ok is not None else (self.replay_checker(cand) if self.replay_checker else True)
-        contract = (
-            contract_ok if contract_ok is not None else (self.contract_checker(cand) if self.contract_checker else True)
-        )
+        if cand.status in ("promoted", "rolled_back"):
+            raise SkillRejected(skill_id, version, "historical candidate is immutable")
+        replay = replay_ok is not False and (self.replay_checker(cand) if self.replay_checker else True)
+        contract = contract_ok is not False and (self.contract_checker(cand) if self.contract_checker else True)
         # Diversity is always measured so a later user-facing promotion cannot
         # rely on a stale `checks.diversity=True` from a non-user-facing verify.
         report: DiversityReport = self.diversity.check(candidate_text if candidate_text is not None else cand.artifact)
@@ -149,7 +149,7 @@ class SkillGraph:
         cand = skill.versions[version]
         if cand.status != "verified":
             raise SkillRejected(skill_id, version, "candidate not verified")
-        if not checks.get("replay") or not checks.get("contract"):
+        if not all(checks.get(k) and cand.verified_checks.get(k) for k in ("replay", "contract")):
             raise SkillRejected(skill_id, version, "replay and contract checks must pass before promotion")
         if user_facing and not (checks.get("diversity") and cand.verified_checks.get("diversity")):
             raise SkillRejected(skill_id, version, "diversity gate required for user-facing skill")
@@ -212,6 +212,8 @@ class SkillGraph:
         The candidate goes live with pending_recheck=True; recheck() must later
         pass or the skill rolls back to the previous version.
         """
+        if user_facing and not checks.get("diversity"):
+            raise SkillRejected(skill_id, version, "user-facing candidate requires completed diversity check")
         combined = dict(checks)
         combined["diversity"] = True
         result = self.promote(
@@ -224,7 +226,7 @@ class SkillGraph:
             approver=approver,
             human_approved=human_approved,
             formal_proof_hash=formal_proof_hash,
-            user_facing=False,
+            user_facing=user_facing,
             change=change,
         )
         skill = self._skills[skill_id]
@@ -258,9 +260,16 @@ class SkillGraph:
             raise SkillRejected(skill_id, "none", "no active skill to roll back")
         from_version = skill.active_version
         target = to_version or skill.versions[from_version].parent_version
-        if target is None or target not in skill.versions:
-            raise SkillRejected(skill_id, from_version, "no rollback target available")
+        if (
+            target is None
+            or target == from_version
+            or target not in skill.versions
+            or target not in skill.history
+            or skill.versions[target].status != "promoted"
+        ):
+            raise SkillRejected(skill_id, from_version, "no previously promoted rollback target available")
         skill.active_version = target
+        skill.pending_recheck = False
         skill.versions[from_version].status = "rolled_back"
         skill.history.append(f"rollback:{from_version}->{target}")
         return {"skill_id": skill_id, "from_version": from_version, "to_version": target, "reason": reason}
