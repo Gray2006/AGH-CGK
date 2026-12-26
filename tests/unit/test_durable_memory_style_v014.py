@@ -51,7 +51,7 @@ def test_explicit_milestone_survives_30_days_and_restart(tmp_path):
     clock.advance(40 * DAY_MS)
     path = tmp_path / "profile.json"
     rel.persist_state(path)
-    assert "面试失败我很失落" not in path.read_text()
+    assert "面试失败我很失落" not in path.read_text(encoding="utf-8")
     restored = make(clock)
     restored.load_state(path)
     result = restored.converse(user_message=RECALL)
@@ -172,10 +172,10 @@ def test_motif_no_raw_record_and_repeat_after_restart(tmp_path):
     rel.converse(user_message="我很委屈。", learn_unknown=False)
     path = tmp_path / "profile.json"
     rel.persist_state(path)
-    saved = json.loads(path.read_text())
+    saved = json.loads(path.read_text(encoding="utf-8"))
     rows = saved["dialogue"]["outcomes"]
     assert [r["motif"] for r in rows.values()] == ["validation", "validation"]
-    assert "我理解你的感受" not in path.read_text()
+    assert "我理解你的感受" not in path.read_text(encoding="utf-8")
     resumed = make(clock, "我能理解你的感受。", optional_revision_limit=0)
     resumed.load_state(path)
     result = resumed.converse(user_message="我还是很难过。", learn_unknown=False)
@@ -211,7 +211,7 @@ def test_opt_in_event_outcome_memory_recalls_fact_not_emotion(tmp_path):
     assert out["revision"] == "event_outcome_recall"
     assert out["event_outcome_recall"]["outcome"] == "没有通过"
     assert not resumed.ctx.llm.calls
-    assert "我上次面试没通过" not in path.read_text()
+    assert "我上次面试没通过" not in path.read_text(encoding="utf-8")
     say(resumed, "我这次面试通过了。")
     assert resumed.converse(user_message="你还记得我之前面试的结果吗？")["event_outcome_recall"]["outcome"] == "通过了"
     clock.advance(MILESTONE_TTL_MS + 1)
