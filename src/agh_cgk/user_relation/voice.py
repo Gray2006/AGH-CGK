@@ -106,48 +106,78 @@ class VoiceProfile:
 
 
 _COMPOSE_ZH = {
-    "concerned": [
-        ("这搁谁身上都", ("顶不住", "难受", "堵得慌", "不好消化")),
-        ("听着就", ("堵", "闷", "难受", "不是滋味")),
-        ("换我", ("也得缓一会儿", "也会烦", "也顶不住", "也坐不住")),
-        ("唉，", ("真够呛", "这可不好办", "是挺熬人的")),
-        ("啧，", ("又是这个", "够折腾的", "真不省心")),
-    ],
-    "serious": [
-        ("那就", ("不绕了", "直说", "摊开讲")),
-        ("行，", ("我直说", "按事实来", "说重点")),
-        ("我", ("直说了", "说句实在的", "不兜圈子")),
-        ("咱", ("先把事说清", "把话挑明", "看事实")),
-    ],
-    "warm": [
-        ("嗯", ("这不错", "可以啊", "挺好")),
-        ("诶，", ("有点意思", "这可以", "不赖")),
-        ("不错", ("啊", "嘛", "嗯")),
-        ("那", ("挺好", "可以", "稳了")),
-    ],
+    "concerned": {
+        "clauses": (
+            "这可真够呛",
+            "听着就挺熬人的",
+            "换我也得难受一阵",
+            "搁谁身上都堵得慌",
+            "这事儿真够折腾的",
+            "真不容易",
+            "这也太磨人了",
+            "听着都替你累",
+            "够呛",
+            "这可不好办",
+        ),
+        "particles": ("", "", "唉，", "啧，", "嗯，", "诶，", "哎哟，", "好家伙，"),
+        "tags": ("", "换我也烦", "慢慢来吧", "先缓缓", "谁碰上都一样", "真替你觉得堵"),
+        "ends": ("。", "。", "。", "！"),
+    },
+    "serious": {
+        "clauses": (
+            "我直说了",
+            "不绕弯子了",
+            "按事实来",
+            "把话挑明",
+            "摊开说",
+            "咱把事说清",
+            "说句实在的",
+            "我讲重点",
+            "咱不兜圈子",
+        ),
+        "particles": ("", "行，", "嗯，", "得，"),
+        "tags": ("", "就这么办", "别绕弯子", "按这个来"),
+        "ends": ("。", "。", "。", "！"),
+    },
+    "warm": {
+        "clauses": (
+            "这不错",
+            "有点意思",
+            "这挺稳的",
+            "可以啊",
+            "挺好啊",
+            "这波可以",
+            "有点东西",
+            "成了",
+            "可以可以",
+        ),
+        "particles": ("", "", "哟，", "诶，", "嗯，", "嘿，", "哈，"),
+        "tags": ("", "我记下了", "这思路行", "这波不亏"),
+        "ends": ("。", "。", "。", "！"),
+    },
 }
 _COMPOSE_EN = {
-    "concerned": [
-        ("That's", ("a rough one", "heavy", "a lot to carry", "tough")),
-        ("Yeah,", ("that stings", "that's rough", "that's hard", "that sucks")),
-        ("Honestly,", ("that sounds exhausting", "that's a lot", "I get why that's frustrating")),
-    ],
-    "serious": [
-        ("Okay,", ("let's be straight", "straight up", "let's look at it")),
-        ("Right,", ("let's not dance around it", "here's the thing", "let me be direct")),
-        ("Look,", ("the facts first", "here's what I see", "no sugar-coating")),
-    ],
-    "warm": [
-        ("Nice,", ("that works", "I like it", "that's a good one")),
-        ("Ha,", ("fair enough", "okay, I see it", "that's solid")),
-        ("Alright,", ("good", "that's clean", "nice")),
-    ],
-}
-
-_COMPOSE_LEAD_ZH = {
-    "concerned": ("", "嗯，", "唉，", "诶，"),
-    "serious": ("", "嗯，", "行，", "诶，"),
-    "warm": ("", "诶，", "嗯，", "哟，"),
+    "concerned": {
+        "clauses": (
+            "that's a rough one",
+            "that sounds heavy",
+            "that's a lot to carry",
+            "that's rough",
+            "yeah, that stings",
+        ),
+        "particles": ("", "Honestly, ", "Look, ", "Yeah, "),
+        "tags": ("", "I get why", "take it slow", "no rush"),
+    },
+    "serious": {
+        "clauses": ("let's be straight", "straight up", "let's look at it", "here's the thing", "no sugar-coating"),
+        "particles": ("", "Okay, ", "Right, ", "Look, "),
+        "tags": ("", "facts first", "stay on it", "no dancing around"),
+    },
+    "warm": {
+        "clauses": ("that works", "I like it", "that's a good one", "that's solid", "that's clean"),
+        "particles": ("", "Nice, ", "Ha, ", "Alright, "),
+        "tags": ("", "I'll remember that", "that's the move", "good stuff"),
+    },
 }
 
 _INTENT_CUES: tuple[tuple[str, str], ...] = (
@@ -230,26 +260,46 @@ class VoiceLearner:
         self.profile.phrase_weights[f"{function}:{'zh' if _cjk(phrase) else 'en'}:{phrase}"] = weight
         return True
 
-    def composition(self, *, tone: str, cjk: bool, turn: int) -> str:
-        """Compose a colloquial opener from stem + tail + optional particle, not from the fixed bank."""
+    def composition(self, *, tone: str, cjk: bool, turn: int, intensity: float = 0.0) -> str:
+        """Build a fresh colloquial opener from particle + clause + optional tag.
+
+        Not a fixed bank line: the pieces are independent slots and the pick
+        depends on turn and affect intensity, so the same tone keeps changing.
+        """
         key = tone if tone in ("concerned", "serious", "warm") else "serious"
         if cjk:
-            pool = _COMPOSE_ZH[key]
-            stem, tails = pool[turn % len(pool)]
-            tail = tails[(turn // 3) % len(tails)]
-            particle = ("", "", "吧", "啊", "呢")[turn % 5]
-            leads = _COMPOSE_LEAD_ZH[key]
-            lead = leads[(turn // 2) % len(leads)]
-            # do not stack a lead on a stem that already opens with an interjection/particle
-            if stem[:1] in "唉啧诶嗯行那咱我":
-                lead = ""
-            if particle and not tail.endswith(("吧", "啊", "呢")):
-                tail = tail + particle
-            return f"{lead}{stem}{tail}。 "
-        pool = _COMPOSE_EN[key]
-        stem, tails = pool[turn % len(pool)]
-        tail = tails[(turn // 3) % len(tails)]
-        return f"{stem} {tail}. "
+            spec = _COMPOSE_ZH[key]
+            clauses = spec["clauses"]
+            particles = spec["particles"]
+            tags = spec["tags"]
+            clause = clauses[turn % len(clauses)]
+            particle = particles[(turn * 3) % len(particles)]
+            tag = tags[(turn * 5 + 1) % len(tags)]
+            # avoid an interjection directly followed by "真" or a duplicated lead
+            if particle and clause.startswith(particle[:1]):
+                particle = ""
+            end = "！" if intensity >= 0.7 else spec["ends"][turn % len(spec["ends"])]
+            if end == "！" and tag:
+                end = "。"
+            if tag and _shares_two_chars(clause, tag):
+                tag = ""
+            body = f"{particle}{clause}"
+            if tag:
+                body = f"{body}，{tag}"
+            return f"{body}{end} "
+        spec = _COMPOSE_EN[key]
+        clauses = spec["clauses"]
+        particles = spec["particles"]
+        tags = spec["tags"]
+        clause = clauses[turn % len(clauses)]
+        particle = particles[(turn * 3) % len(particles)]
+        tag = tags[(turn * 5 + 1) % len(tags)]
+        if tag and _shares_two_chars(clause, tag):
+            tag = ""
+        body = f"{particle}{clause}"
+        if tag:
+            body = f"{body}, {tag}"
+        return f"{body}. "
 
     def observe_user_text(self, text: str) -> list[str]:
         """Pull short, reusable expressions from what the user wrote (particles, short clauses)."""
@@ -376,6 +426,10 @@ class VoiceLearner:
 
 def _clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
     return max(low, min(high, value))
+
+
+def _shares_two_chars(a: str, b: str) -> bool:
+    return any(a[i : i + 2] in b for i in range(max(0, len(a) - 1)))
 
 
 def _cjk(text: str) -> bool:

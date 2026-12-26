@@ -1,6 +1,6 @@
 # 对话场景与情感情绪语言表达：实际应用示例
 
-> 版本 0.4.2 · 全部离线确定性运行，不调用模型、不消耗 Token（`RelationLayer.respond()` / `express()`）。
+> 版本 0.8.0 · 全部离线确定性运行，不调用模型、不消耗 Token（`RelationLayer.respond()` / `express()`）。
 > 这些输出由 `examples/relation_scenarios.py` 真实产生，可直接复跑核对。
 
 ## 怎么用
@@ -30,7 +30,7 @@ print(out["emotion_label"], out["text"])
 - 输入语义：`构建在 test_parse_empty_input 失败，因为空列表时函数返回了 None。`
 - Appraisal：`goal_congruence=0.15, agency=circumstance, controllability=0.2, certainty=0.8`
 - 系统判定：情绪 **sadness**；策略 `acknowledge → answer`；`acknowledgement=True`
-- 输出：`听着就沉。 构建在 test_parse_empty_input 失败，因为空列表时函数返回了 None。`
+- 输出：`这确实不好受。 构建在 test_parse_empty_input 失败，因为空列表时函数返回了 None。`
 - 说明：先接住情绪，再给事实；短句风格会收紧长答案，不新编安慰。
 
 ## 场景 2：用户说“终于过了，全绿！”
@@ -62,7 +62,7 @@ print(out["emotion_label"], out["text"])
 - 输入语义：`被裁这件事很突然，先别急着做决定，把手上的补偿和社保确认清楚。`
 - Appraisal：`goal_congruence=0.1, agency=circumstance, controllability=0.15, certainty=0.85`
 - 系统判定：情绪 **sadness**；策略 `acknowledge → answer`；`acknowledgement=True`
-- 输出：`听着就沉。 被裁这件事很突然，先别急着做决定，把手上的补偿和社保确认清楚。`
+- 输出：`我懂那种卡住的感觉。 被裁这件事很突然，先别急着做决定，把手上的补偿和社保确认清楚。`
 - 说明：中文共情开场本地化（`听着就沉`），不破坏中文大小写；先接住情绪，再给可操作的一步；
   不做心理诊断、不承诺结果。
 
@@ -89,9 +89,9 @@ print(out["emotion_label"], out["text"])
 实际输出（`examples/relation_scenarios.py` 的 `multi_turn`）：
 
 ```json
-{"turn": 6, "emotion": "concerned", "valence": -0.7194, "text": "听着就沉。 构建又挂了。"}
-{"turn": 7, "emotion": "concerned", "valence": -0.7491, "text": "这确实不好受。 构建又挂了。"}
-{"turn": 8, "emotion": "concerned", "valence": -0.7495, "text": "换我也有点顶不住。 构建又挂了。"}
+{"turn": 6, "emotion": "concerned", "valence": -0.7194, "text": "换我也有点顶不住。 构建又挂了。"}
+{"turn": 7, "emotion": "concerned", "valence": -0.7491, "text": "够呛，真替你觉得堵。 构建又挂了。"}
+{"turn": 8, "emotion": "concerned", "valence": -0.7495, "text": "听着就沉。 构建又挂了。"}
 {"turn": 9, "emotion": "joy", "valence": 0.3574, "text": "终于全绿了。"}
 {"turn": 10, "emotion": "joy", "valence": 0.6993, "text": "终于全绿了。"}
 {"turn": 11, "emotion": "joy", "valence": 0.7977, "text": "终于全绿了。"}
@@ -137,7 +137,7 @@ print(out["emotion_label"], out["text"])
 
 - `converse()` 会调用 `voice.learn_from_user_text(user_message)`，把用户话里带语气词的短表达（如“确实啊”“哈哈哈”）
   收进 `learned_phrases`；结果里 `adopted_phrases` 列出本次吸收的表达。
-- 开场句每三轮会改用 `composition()` 现场组合（词干 + 尾巴 + 语气词），不是固定句池里的原样复制。
+- 开场句与 `composition()` 隔轮混用（起手词 + 短句 + 尾巴），不是固定句池里的原样复制。
 - 示例：
 
 ```python
@@ -147,12 +147,26 @@ print(out["adopted_phrases"])  # ['真的啊', '这也太烦了吧']
 
 ## 口语化与质量自查（v0.8.0）
 
-- 组合开场改为口语化词干 + 尾巴 + 语气词 + 起手词（如“这搁谁身上都顶不住吧”“啧，够折腾的”“诶，有点意思”），
-  不再复用固定句。
+- 组合开场改为口语化槽位：起手词 + 短句 + 尾巴 + 语气 + 句末（如“够呛，真替你觉得堵。”“哎哟，换我也得难受一阵，真替你觉得堵。”“哟，可以啊！”），
+  各槽位按回合与情绪强度独立取样，不连续重复，不再复用固定句。
 - `humanize` 会把书面连接词换成口语（因此→所以、是否→是不是、尽快→赶紧），去掉“好的/收到了”式开头。
 - `respond(query=...)` 与 `converse()` 会返回 `quality` 与 `quality_warnings`：
   `echo`（是否接住问句内容）、`overlap`（是否复读上文）、`long`、`repetitive_opener`（开头字是否集中）、`ai_tell`；
   只告警，不拦截发送。
+
+### v0.8.0 组合开场实测
+
+```text
+concerned 0  这可真够呛，换我也烦。
+concerned 4  嗯，这事儿真够折腾的，先缓缓。
+concerned 5  好家伙，真不容易，慢慢来吧。
+warm 1       诶，有点意思，这思路行。
+warm 2       哈，这挺稳的，这波不亏。
+serious 1    得，不绕弯子了。
+serious 5    得，咱把事说清，别绕弯子。
+```
+
+各槽位（起手词 / 短句 / 尾巴 / 句末）按回合和情绪强度独立取样，重复两字以上的尾巴会被丢弃。
 
 ## 跑一遍
 

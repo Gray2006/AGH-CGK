@@ -315,7 +315,9 @@ class RelationLayer:
             opening = self.voice.pick("acknowledge", cjk=cjk, turn=turn)
             # alternate the fixed pool with composition so the same situation never sounds canned
             if opening is not None and turn % 2 == 0:
-                opening = self.voice.composition(tone=tone, cjk=cjk, turn=turn)
+                opening = self.voice.composition(
+                    tone=tone, cjk=cjk, turn=turn, intensity=state.intensity if state is not None else 0.0
+                )
         closing = self.voice.choose_closer(cjk=cjk, turn=turn) if style != "short" else ""
         if opening:
             self.voice.mark_used("", "acknowledge", "zh" if cjk else "en", opening, turn)
