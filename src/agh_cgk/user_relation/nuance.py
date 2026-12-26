@@ -130,7 +130,7 @@ class AffectiveReading:
             "completion_contrast": self.completion_contrast,
         }
 
-    def guide(self) -> str:
+    def guide(self, *, lean: bool = False) -> str:
         if self.intent == "preference":
             return "这是沟通偏好，不是当前感受；简短确认调整。"
         if self.relation == "continuation":
@@ -138,6 +138,13 @@ class AffectiveReading:
         if self.relation == "eased":
             return "感受减弱，以现在为准，不擅自推断开心。"
         if not self.current:
+            return ""
+        if lean and self.relation == "single" and set(self.current) <= _BASIC:
+            # Standard scene strategy already communicates this basic emotion.
+            if self.intensity == "tentative":
+                return "措辞留余地。"
+            if self.intensity == "strong":
+                return "语气稳一些。" if self.scene != "joy" else "可以轻快，不夸大。"
             return ""
         if self.completion_contrast and "joy" not in self.current:
             return "回应完成目标与随后空落的反差，不先恭喜，不解释原因；一两句自然接话。"

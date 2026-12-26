@@ -16,6 +16,7 @@ class ProviderConfig:
     timeout_s: float = 90.0
     usd_per_1k_tokens: float = 0.0
     thinking: str | None = None  # optional documented DeepSeek chat-completions switch
+    temperature_supported: bool = False  # opt-in for known compatible endpoints
 
 
 PROVIDER_PRESETS: dict[str, ProviderConfig] = {
@@ -63,6 +64,14 @@ def provider_from_env(environ: dict[str, str]) -> ProviderConfig:
         if configured not in ("enabled", "disabled", "auto"):
             raise ValueError("CGK_DEEPSEEK_THINKING must be enabled, disabled, or auto")
         thinking = None if configured == "auto" else configured
+    support = environ.get("CGK_LLM_TEMPERATURE_SUPPORT", "auto").strip().lower()
+    if support not in ("auto", "enabled", "disabled"):
+        raise ValueError("CGK_LLM_TEMPERATURE_SUPPORT must be auto, enabled, or disabled")
+    host = urlsplit(base_url).hostname
+    known = (
+        name == "deepseek" and api == "openai-completions" and host == "api.deepseek.com" and thinking == "disabled"
+    ) or (name == "ollama" and api == "openai-completions" and host in ("127.0.0.1", "localhost", "::1", "ollama.com"))
+    temperature_supported = known if support == "auto" else support == "enabled"
     return ProviderConfig(
         name=name,
         api=api,
@@ -70,6 +79,7 @@ def provider_from_env(environ: dict[str, str]) -> ProviderConfig:
         api_key_env=environ.get("CGK_LLM_API_KEY_ENV", base.api_key_env),
         model=model,
         thinking=thinking,
+        temperature_supported=temperature_supported,
         timeout_s=float(environ.get("CGK_LLM_TIMEOUT_S", base.timeout_s)),
         usd_per_1k_tokens=float(environ.get("CGK_LLM_USD_PER_1K", base.usd_per_1k_tokens)),
     )

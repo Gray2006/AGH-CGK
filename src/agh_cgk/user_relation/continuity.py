@@ -249,6 +249,8 @@ class OutcomeWindow:
         motif: str = "",
         opener: str = "",
         opening_repeat: bool = False,
+        revision_input_tokens: int | None = None,
+        revision_output_tokens: int | None = None,
     ) -> None:
         from .expression import EXPRESSION_KEYS
 
@@ -268,12 +270,20 @@ class OutcomeWindow:
             "motif": motif if motif in MOTIFS else "",
             "opener": opener if opener in OPENER_IDS else "",
             "opening_repeat": bool(opening_repeat and opener in OPENER_IDS),
+            "revision_input_tokens": revision_input_tokens,
+            "revision_output_tokens": revision_output_tokens,
         }
         if len(self.rows) > 64:
             del self.rows[next(iter(self.rows))]
 
     def summary(self, rated: dict[str, str]) -> dict[str, Any]:
         def aggregate(rows):
+            optional = [r for r in rows if r["retry_kind"] == "optional"]
+            split_known = all(r.get("revision_input_tokens") is not None for r in optional)
+            optional_tokens = (
+                sum(r["revision_input_tokens"] + r["revision_output_tokens"] for r in optional) if split_known else None
+            )
+            total_tokens = sum(r["input_tokens"] + r["output_tokens"] for r in rows)
             return {
                 "turns": len(rows),
                 "warning_turns": sum(bool(set(row["flags"]) - {"fallback"}) for row in rows),
@@ -288,7 +298,11 @@ class OutcomeWindow:
                 "extra_model_calls": sum(max(0, row["model_calls"] - 1) for row in rows),
                 "input_tokens": sum(row["input_tokens"] for row in rows),
                 "output_tokens": sum(row["output_tokens"] for row in rows),
-                "optional_retry_attempts": sum(row["retry_kind"] == "optional" for row in rows),
+                "optional_retry_attempts": len(optional),
+                "optional_revision_tokens": optional_tokens,
+                "optional_revision_token_share": round(optional_tokens / total_tokens, 4)
+                if optional_tokens is not None and total_tokens
+                else None,
             }
 
         rows = list(self.rows.values())
@@ -338,6 +352,8 @@ class OutcomeWindow:
                 "motif": "",
                 "opener": "",
                 "opening_repeat": False,
+                "revision_input_tokens": None,
+                "revision_output_tokens": None,
                 **row,
             }
             if (
@@ -356,6 +372,8 @@ class OutcomeWindow:
                     "motif",
                     "opener",
                     "opening_repeat",
+                    "revision_input_tokens",
+                    "revision_output_tokens",
                 }
                 or type(row["model_calls"]) is not int
                 or not 0 <= row["model_calls"] <= 2
@@ -365,6 +383,16 @@ class OutcomeWindow:
                 or row["opener"] not in (*OPENER_IDS, "")
                 or type(row["opening_repeat"]) is not bool
                 or (row["opening_repeat"] and not row["opener"])
+                or (row["revision_input_tokens"] is None) != (row["revision_output_tokens"] is None)
+                or any(
+                    row["revision_" + key] is not None
+                    and (
+                        type(row["revision_" + key]) is not int
+                        or not 0 <= row["revision_" + key] <= row[key]
+                        or (row["model_calls"] < 2 and row["revision_" + key] != 0)
+                    )
+                    for key in ("input_tokens", "output_tokens")
+                )
                 or row["scene"] not in (*SCENES, "neutral")
                 or type(row["repaired"]) is not bool
                 or type(row["draft_problem"]) is not bool
