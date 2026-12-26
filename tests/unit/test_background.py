@@ -227,3 +227,55 @@ def test_store_isolation_and_explicit_opt_out(parts, tmp_path):
     chat.converse(user_message="星桥是什么意思？", reply_text="待查", learn_unknown=False)
     assert not chat.ctx.skills.relevant("星桥")
     assert not other.status()
+
+
+def test_rule_invalidated_skill_requires_fresh_evidence_and_cannot_return(parts, tmp_path):
+    store, feed = parts
+    checks = tmp_path / "rules.json"
+    checks.write_text('{"星桥":["PQ741"]}', encoding="utf8")
+    worker = Worker(store, feed, checks=checks)
+    assert worker.tick() == "promoted"
+    checks.write_text('{"星桥":["ZX938"]}', encoding="utf8")
+    due(store)
+    assert worker.tick() == "suspended_by_checks"
+    updated = FEED.replace("PQ741", "ZX938")
+    feed.write_text(updated.splitlines()[0], encoding="utf8")
+    due(store)
+    assert worker.tick() == "suspended_by_checks"
+    feed.write_text(updated, encoding="utf8")
+    due(store)
+    assert Worker(SkillStore(store.path), feed, checks=checks).tick() == "promoted"
+    ctx = CGKContext()
+    store.refresh(ctx)
+    assert len(ctx.skills.get(KEY).versions) == 2
+    new = ctx.skills.active(KEY)
+    assert "ZX938" in new.artifact and new.parent_version is None
+    for i in range(3):
+        result = store.record_outcome(KEY, new.version, sample_id=str(i), passed=False)
+    assert result["suspended"]
+    due(store)
+    assert worker.tick() == "suspended"
+    store.refresh(ctx)
+    assert not ctx.skills.relevant("星桥")
+
+
+def test_rule_blocks_parent_even_when_active_passes(parts, tmp_path):
+    store, feed = parts
+    checks = tmp_path / "rules.json"
+    checks.write_text('{"星桥":["PQ741"]}', encoding="utf8")
+    worker = Worker(store, feed, checks=checks)
+    assert worker.tick() == "promoted"
+    feed.write_text(FEED.replace("交付日期", "提交日期"), encoding="utf8")
+    due(store)
+    assert worker.tick() == "promoted"
+    checks.write_text('{"星桥":["提交日期"]}', encoding="utf8")
+    due(store)
+    assert worker.tick() == "unchanged"
+    ctx = CGKContext()
+    store.refresh(ctx)
+    active = ctx.skills.active(KEY)
+    for i in range(3):
+        result = store.record_outcome(KEY, active.version, sample_id=str(i), passed=False)
+    assert result["suspended"]
+    store.refresh(ctx)
+    assert not ctx.skills.relevant("星桥")

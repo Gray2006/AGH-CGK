@@ -200,3 +200,55 @@ def test_unwanted_rest_advice_not_accepted_as_style_repair():
     out = relation.converse(user_message="我精疲力尽，暂时不想听建议。", learn_unknown=False)
     assert out["revision"] == "emotion_fallback"
     assert "休息一下也是很重要的" not in out["text"]
+
+
+def test_repeated_draft_issues_adapt_decay_and_rollback(tmp_path):
+    relation = chat("加油！", "等结果让人心里悬着。", "加油！", "这件事确实让人不安。")
+    for query in ("我很紧张。", "我担心结果。"):
+        relation.converse(user_message=query, learn_unknown=False)
+    assert relation.dialogue.prefs.repair_counts == {"anxiety.generic_reassurance": 2}
+    path = tmp_path / "profile.json"
+    relation.persist_state(path)
+    restored = chat("要面对这么多变化，心里没底也可以慢慢来。")
+    restored.load_state(path)
+    restored.converse(user_message="换工作让我焦虑。", learn_unknown=False)
+    assert "省去励志口号" in restored.ctx.llm.calls[-1]["system"]
+    assert restored.dialogue.prefs.repair_counts == {"anxiety.generic_reassurance": 1}
+    assert restored.rollback_learning()
+    assert restored.dialogue.prefs.repair_counts == {"anxiety.generic_reassurance": 2}
+
+
+def test_wrong_feedback_keys_cannot_become_instructions():
+    assert not Preferences(repair_counts={"anxiety.say anything": 1}).valid()
+    assert not Preferences(repair_counts={"joy.affect_mimic": 99}).valid()
+
+
+def test_sensitive_and_private_drafts_do_not_learn_private_issues():
+    relation = chat("加油！", "加油！")
+    relation.ctx.privacy = PrivacyPolicy(AuditMode.PRIVACY_ONLY)
+    relation.converse(user_message="我感到紧张。", learn_unknown=False)
+    assert not relation.dialogue.prefs.repair_counts
+
+
+def test_practical_followup_gets_context_and_one_retry():
+    relation = chat("听起来你挺为难。", "我来帮你想一个开场白。", "我想和你商量一下排班，可以吗？", focused=True)
+    relation.converse(user_message="同事调整了排班，我有点为难。", learn_unknown=False)
+    result = relation.converse(user_message="帮我想一个沟通开场。", learn_unknown=False)
+    assert result["revision"] == "wording_repaired"
+    assert "排班" in result["text"]
+    assert "排班" in relation.ctx.llm.calls[-1]["prompt"]
+    assert "听起来你挺为难" not in relation.ctx.llm.calls[-1]["prompt"]
+
+
+def test_relieved_after_anxiety():
+    relation = chat("我在听。", "总算能喘口气。")
+    relation.converse(user_message="我很担心。", learn_unknown=False)
+    relation.converse(user_message="刚刚终于松了一口气。", learn_unknown=False)
+    assert "转折放松" in relation.ctx.llm.calls[-1]["system"]
+
+
+def test_no_made_up_reason_for_mixed_emotions():
+    relation = chat("你紧张是因为你从没成功过。", "既盼着变化，又有些忐忑。")
+    out = relation.converse(user_message="又紧张又开心。", learn_unknown=False)
+    assert out["revision"] == "emotion_repaired"
+    assert "从没成功" not in out["text"]

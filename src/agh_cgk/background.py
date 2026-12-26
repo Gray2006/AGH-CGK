@@ -199,6 +199,9 @@ class Worker:
         ctx.skills.contract_checker = self.contract
         key = "skill:" + topic
         prior = ctx.skills.active(key)
+        replacing = False
+        if prior and ctx.skills.get(key).pending_recheck and prior.status != "invalidated":
+            return "suspended"
         if self.checks:
             valid = (
                 isinstance(expected, list)
@@ -207,6 +210,7 @@ class Worker:
             )
             if not valid:
                 if prior:
+                    prior.status = "invalidated"
                     ctx.skills.get(key).pending_recheck = True
                     self.store._save(db, ctx)
                 return "missing_checks"
@@ -214,11 +218,21 @@ class Worker:
             ctx.skills.contract_checker = lambda c: topic in c.artifact and len(c.artifact) <= 600
             # Re-evaluate the active artifact when new independent rules arrive,
             # even if the data did not change. Do not silently use rejected knowledge.
-            if prior and not (ctx.skills.replay_checker(prior) and ctx.skills.contract_checker(prior)):
-                ctx.skills.get(key).pending_recheck = True
-                self.store._save(db, ctx)
-                return "suspended_by_checks"
-        if prior and ctx.skills.get(key).pending_recheck:
+            if prior:
+                skill = ctx.skills.get(key)
+                changed = False
+                for candidate in skill.versions.values():
+                    if candidate.status == "promoted" and not (
+                        ctx.skills.replay_checker(candidate) and ctx.skills.contract_checker(candidate)
+                    ):
+                        candidate.status = "invalidated"
+                        changed = True
+                replacing = prior.status == "invalidated"
+                if replacing:
+                    skill.pending_recheck = True
+                if changed:
+                    self.store._save(db, ctx)
+        if prior and ctx.skills.get(key).pending_recheck and not replacing:
             return "suspended"
         retriever = LocalCorpusRetriever.from_rows(rows)
         if prior:
@@ -226,11 +240,15 @@ class Worker:
             if any(row.get("claim") in rejected for row in rows):
                 return "previously_rolled_back"
         loop = LearningLoop(ctx, retriever=retriever)
+        if replacing:
+            # Even a restored rule requires a fresh evidence pass. An invalid
+            # parent must never become the automatic recovery target.
+            ctx.skills.get(key).active_version = None
         result = loop.run_learning_cycle(question=f"关于{topic}，资料能共同证实什么？", query=topic, skill_id=key)
         if result.get("skill_v1", {}).get("promoted"):
             self.store._save(db, ctx)
             return "promoted"
-        return result.get("stage", "rejected")
+        return "suspended_by_checks" if replacing else result.get("stage", "rejected")
 
     def run(self, stop, poll=10):
         if not 1 <= poll <= 3600:

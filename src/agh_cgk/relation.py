@@ -35,7 +35,10 @@ from .user_relation.curiosity import (
 from .user_relation.emotion import Appraisal, infer_appraisal, infer_user_valence
 from .user_relation.exploration import investigate
 from .user_relation.expression import (
+    REPAIR_KEYS,
     acceptable_expression_replacement,
+    empty_promise,
+    expression_context,
     expression_fallback,
     expression_issues,
     safe_expression_retry,
@@ -813,6 +816,11 @@ class RelationLayer:
                 + preferences.guidance(move, style=style)
                 + expression.guidance
             )
+            if style != "verbatim" and not wants_verbatim(user_message):
+                previous = self.dialogue.history[-1][0] if not private and self.dialogue.history else ""
+                extra = expression_context(expression, user_message, previous, preferences.repair_counts)
+                concise_system += extra
+                system += extra
             if self.focused_context:
                 system = concise_system
             prompt = self.dialogue.prompt(user_message, references, focused=self.focused_context)
@@ -867,6 +875,7 @@ class RelationLayer:
         if not (wants_verbatim(user_message) or style == "verbatim" or is_verbatim(text)):
             text = text.strip()
         tokens = {"in": record["tokens_in"], "out": record["tokens_out"]}
+        first_issues = expression_issues(expression, text, query=user_message)
         revision = "none"
         if not text.strip():
             requested = (extract_query_term(user_message) or "").lower()
@@ -883,7 +892,8 @@ class RelationLayer:
             parrot = parrots_user(user_message, draft)
             scaffold = copies_context_scaffold(text)
             emotion_retry = safe_expression_retry(expression, user_message, draft or text, move)
-            fresh_retry = parrot or scaffold or emotion_retry
+            promise = empty_promise(user_message, draft)
+            fresh_retry = parrot or scaffold or emotion_retry or promise
             reasons = self.quality.repeats(draft)
             if reasons or fresh_retry:
                 revised_system = (
@@ -898,7 +908,9 @@ class RelationLayer:
                     else system + "上次草稿与近期回复重复。换一个切入点和句式，保持事实、条件和数字。"
                 )
                 retry_prompt = (
-                    self.dialogue.prompt(user_message, references, include_history=False, focused=self.focused_context)
+                    self.dialogue.prompt(
+                        user_message, references, include_history=promise, focused=self.focused_context
+                    )
                     if fresh_retry
                     else (
                         prompt
@@ -931,6 +943,7 @@ class RelationLayer:
                         if (
                             cleaned
                             and self.renderer.check_boundary(cleaned)[0]
+                            and not empty_promise(user_message, cleaned)
                             and not parrots_user(user_message, cleaned)
                             and not copies_context_scaffold(cleaned)
                             and not self.quality.repeats(cleaned)
@@ -944,11 +957,21 @@ class RelationLayer:
                         ):
                             text, system = candidate, revised_system
                             revision = (
-                                "context_repaired" if scaffold else "parrot_repaired" if parrot else "emotion_repaired"
+                                "wording_repaired"
+                                if promise
+                                else "context_repaired"
+                                if scaffold
+                                else "parrot_repaired"
+                                if parrot
+                                else "emotion_repaired"
                             )
                     elif self._better_revision(user_message, draft, candidate):
                         text, system, revision = candidate, revised_system, "accepted"
-                if fresh_retry and revision not in ("parrot_repaired", "context_repaired", "emotion_repaired"):
+                if (
+                    fresh_retry
+                    and not promise
+                    and revision not in ("parrot_repaired", "context_repaired", "emotion_repaired")
+                ):
                     if emotion_retry and not scaffold:
                         text = expression_fallback(expression, user_message, self.quality._recent_replies)
                         revision = "emotion_fallback"
@@ -994,12 +1017,24 @@ class RelationLayer:
             and out["boundary_check"]
             and out["response_id"] in self.dialogue.moves
         ):
+            trial = deepcopy(self.dialogue.prefs)
+            for key in sorted(REPAIR_KEYS):
+                scene, issue = key.split(".")
+                if scene != expression.scene:
+                    continue
+                count = trial.repair_counts.get(key, 0)
+                if issue in first_issues:
+                    trial.repair_counts[key] = min(3, count + 1)
+                elif count and revision == "none" and not out["expression_warnings"]:
+                    if count == 1:
+                        del trial.repair_counts[key]
+                    else:
+                        trial.repair_counts[key] = count - 1
             if revision == "emotion_fallback":
-                trial = deepcopy(self.dialogue.prefs)
                 trial.adjust_expression(expression.key, -1)
-                if self._update(trial, "expression_quality", out["response_id"]):
-                    out["learning_version"] = self.dialogue.version
-            elif revision not in ("empty", "context_unresolved", "parrot_unresolved"):
+            if trial != self.dialogue.prefs and self._update(trial, "expression_quality", out["response_id"]):
+                out["learning_version"] = self.dialogue.version
+            if revision not in ("empty", "context_unresolved", "parrot_unresolved", "emotion_fallback"):
                 self.dialogue.expression_moves[out["response_id"]] = expression.key
         return out
 

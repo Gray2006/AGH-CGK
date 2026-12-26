@@ -839,7 +839,13 @@ class LearningLoop:
     def record_outcome(self, skill_id: str, version: str, *, sample_id: str, passed: bool) -> dict[str, Any]:
         """Host-supplied evaluations. Roll back after three distinct consecutive failures."""
         active = self.ctx.skills.active(skill_id)
-        if not active or active.version != version or not sample_id or type(passed) is not bool:
+        if (
+            not active
+            or active.status == "invalidated"
+            or active.version != version
+            or not sample_id
+            or type(passed) is not bool
+        ):
             raise ValueError("expected active skill, evaluation ID and boolean outcome")
         if sample_id in active.outcomes:
             return {"duplicate": True}
@@ -848,8 +854,9 @@ class LearningLoop:
             del active.outcomes[next(iter(active.outcomes))]
         if list(active.outcomes.values())[-3:] != [False] * 3:
             return {"rolled_back": False}
-        if active.parent_version is None:
-            self.ctx.skills.get(skill_id).pending_recheck = True
+        skill = self.ctx.skills.get(skill_id)
+        if active.parent_version is None or skill.versions[active.parent_version].status == "invalidated":
+            skill.pending_recheck = True
             return {"rolled_back": False, "suspended": True}
         return {"rolled_back": True, "change": self.rollback_skill(skill_id, reason="three failed evaluations")}
 

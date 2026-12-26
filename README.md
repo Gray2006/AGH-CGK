@@ -1,6 +1,6 @@
 <div align="center">
 
-# AGH-CGK · v0.10.0
+# AGH-CGK · v0.10.1
 
 **让 AI 智能体从反馈中学习，让每次技能更新都有据可查、可以回滚。**
 
@@ -16,9 +16,13 @@ A Python framework for AI agents that learn from feedback, track evidence, and r
 
 AGH-CGK 是一个面向智能体开发者的 Python 库。它把**对话偏好、知识检索、技能版本和审计记录**接到同一个会话里。你可以沿用现有模型和工具，逐步接入需要的能力。
 
-**本版新增** · [后台自主学习与跨进程恢复](docs/background.md) · [本地 Qwen 多轮实测](docs/model-evaluation.md) · [长对话连续性回归](docs/dialogue-continuity.md) · [情绪表达与反馈学习](docs/emotional-expression.md)
+**开发指南** · [后台自主学习与跨进程恢复](docs/background.md) · [本地 Qwen 多轮实测](docs/model-evaluation.md) · [长对话连续性回归](docs/dialogue-continuity.md) · [情绪表达与反馈学习](docs/emotional-expression.md)
 
-## v0.10.0 有哪些变化
+## v0.10.1 优化
+
+对话会根据上一轮和当前感受调整语气。反复出现的表达问题会影响同类场景的下一次提示，改善后逐渐减弱。后台技能因规则变更失效后，可用新证据重新验证并生成独立版本。详见[实测结果与限制](docs/emotional-expression.md)。
+
+## 使用场景
 
 | 场景 | 系统的处理方式 |
 | --- | --- |

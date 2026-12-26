@@ -4,6 +4,12 @@ All notable changes are documented here. Version policy: X = major breakthrough,
 Y = feature addition, Z = optimization and fixes. Published releases use immutable
 git tags (vX.Y.Z); the source version and package metadata remain in sync.
 
+## 0.10.1 (2026-12-26)
+
+- Refine emotional cues and transitions, preserve the prior user context for requests for wording, and retry empty promises once.
+- Track recurring draft issues by scene in the existing reversible preference state. Decay the signal after clean turns.
+- Rebuild rule-invalidated skills only after rechecking evidence and acceptance criteria. Exclude invalidated ancestors from rollback.
+
 ## 0.10.0 (2026-12-26)
 
 ### New functionality
