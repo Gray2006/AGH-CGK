@@ -302,9 +302,37 @@ def requests_wording(query):
 
 
 def empty_promise(query, reply):
+    practical = bool(re.search(r"(?:给我|帮我想|告诉我|说说).{0,18}(?:方法|办法|方案|步骤|建议)", query))
+    if practical and re.fullmatch(
+        r"(?:好的[，,。]?)?我(?:可以|来|会|将)?(?:为你|帮你)?(?:提供|给出|想|准备).{0,15}(?:方法|办法|方案|步骤|建议)[。！!]*",
+        reply.strip(),
+    ):
+        return True
     return requests_wording(query) and bool(
         re.fullmatch(
             r"(?:好的[，,。]?)?我(?:可以|来|会)?帮你(?:想|写|准备|组织|拟).{0,14}(?:开场白?|措辞|话|说法)[。！!]*",
             reply.strip(),
         )
     )
+
+
+def nuance_context(query: str) -> str:
+    """Additional distinct emotion guidance, without inventing a diagnosis or storing raw words."""
+    text = re.sub(r'“[^”]*”|「[^」]*」|"[^"]*"', "", query)
+    hints = {
+        "regret": (r"后悔|愧疚|自责|内疚", "区分对行为的遗憾和对自我的否定；若求助，探索可以补救的部分。"),
+        "gratitude": (r"感激|感谢|多亏|被帮助", "具体回应对方珍惜的帮助，不把感谢变成社交压力。"),
+        "surprise": (r"惊喜|惊讶|没想到|意外", "给惊讶或惊喜留一点空间，不替对方确定是好事还是坏事。"),
+        "loneliness": (r"孤独|孤单|没人理解|没人说话", "回应孤单感和想被理解的需要，不宣称只有助手能理解对方。"),
+        "pride": (r"自豪|有成就感|为自己骄傲", "承认已经实现的具体进展，不过度吹捧。"),
+        "envy": (r"羡慕|嫉妒", "可以承认比较带来的复杂感受，不评价人格或揣测他人。"),
+    }
+    out = []
+    for pattern, hint in hints.values():
+        for match in re.finditer(pattern, text):
+            prefix = re.split(r"[，。！？；]|但是|不过", text[: match.start()])[-1]
+            if _NEGATED.search(prefix) or (_THIRD_PARTY.search(prefix) and not _SELF.search(prefix)):
+                continue
+            out.append(hint)
+            break
+    return "".join(out[:2])

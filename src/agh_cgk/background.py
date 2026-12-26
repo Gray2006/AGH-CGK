@@ -9,7 +9,8 @@ import sqlite3
 import threading
 import time
 from contextlib import closing, contextmanager
-from dataclasses import asdict
+from copy import deepcopy
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from .adapters.agh_adapter import sha256_hex
@@ -23,6 +24,7 @@ class SkillStore:
 
     def __init__(self, path):
         self.path = Path(path)
+        self._snapshot_cache = None  # validated immutable template, never shared with a context
         if not self.path.exists():
             self.path.touch(mode=0o600, exist_ok=True)
         with self.transaction() as db:
@@ -37,30 +39,38 @@ class SkillStore:
             yield db
 
     @staticmethod
-    def _restore(db, ctx):
-        row = db.execute("SELECT body,digest FROM snapshot WHERE id=1").fetchone()
+    def _decode(row, cache=None):
+        if row is None:
+            return None, {}, 0
+        body, digest = row
+        if hashlib.sha256(body.encode()).hexdigest() != digest:
+            raise ValueError("damaged skill snapshot")
+        if cache is not None and cache[0] == digest:
+            return cache
+        data = json.loads(body)
+        if data["schema"] != 1:
+            raise ValueError("unknown snapshot format")
         skills = {}
-        if row:
-            body, digest = row
-            if hashlib.sha256(body.encode()).hexdigest() != digest:
-                raise ValueError("damaged skill snapshot")
-            data = json.loads(body)
-            if data["schema"] != 1:
-                raise ValueError("unknown snapshot format")
-            for key, raw in data["skills"].items():
-                versions = {v: SkillCandidate(**c) for v, c in raw.pop("versions").items()}
-                s = Skill(versions=versions, **raw)
-                if key != s.skill_id or (s.active_version is not None and s.active_version not in versions):
-                    raise ValueError("invalid active skill")
-                for v, c in versions.items():
-                    if (
-                        v != c.version
-                        or key != c.skill_id
-                        or c.artifact_hash != sha256_hex({"artifact": c.artifact})
-                        or (c.parent_version is not None and c.parent_version not in versions)
-                    ):
-                        raise ValueError("invalid skill version")
-                skills[key] = s
+        for key, raw in data["skills"].items():
+            versions = {v: SkillCandidate(**c) for v, c in raw.pop("versions").items()}
+            skill = Skill(versions=versions, **raw)
+            if key != skill.skill_id or (skill.active_version is not None and skill.active_version not in versions):
+                raise ValueError("invalid active skill")
+            for v, c in versions.items():
+                if (
+                    v != c.version
+                    or key != c.skill_id
+                    or c.artifact_hash != sha256_hex({"artifact": c.artifact})
+                    or (c.parent_version is not None and c.parent_version not in versions)
+                ):
+                    raise ValueError("invalid skill version")
+            skills[key] = skill
+        return digest, skills, data["sequence"]
+
+    @staticmethod
+    def _apply(snapshot, ctx, *, clone=True):
+        digest, skills, sequence = snapshot
+        if digest is not None:
             if getattr(ctx.skills, "_restored_digest", None) != digest:
                 metadata = {
                     k: {
@@ -75,8 +85,51 @@ class SkillStore:
                     idempotency_key=f"restore:{digest}:{len(ctx.store.events)}",
                 )
                 ctx.skills._restored_digest = digest
-            ctx.loop_sequence = max(ctx.loop_sequence, data["sequence"])
-        ctx.skills._skills = skills
+            ctx.loop_sequence = max(ctx.loop_sequence, sequence)
+        # Preserve the old replacement semantics even if a caller modified its local graph.
+        ctx.skills._skills = (
+            {
+                key: replace(
+                    skill,
+                    history=list(skill.history),
+                    versions={
+                        v: replace(
+                            candidate,
+                            outcomes=deepcopy(candidate.outcomes),
+                            verified_checks=deepcopy(candidate.verified_checks),
+                        )
+                        for v, candidate in skill.versions.items()
+                    },
+                )
+                for key, skill in skills.items()
+            }
+            if clone
+            else skills
+        )
+
+    @staticmethod
+    def _restore(db, ctx):
+        SkillStore._apply(
+            SkillStore._decode(db.execute("SELECT body,digest FROM snapshot WHERE id=1").fetchone()), ctx, clone=False
+        )
+
+    def _read_snapshot(self):
+        with closing(sqlite3.connect(self.path, timeout=10)) as db:
+            row = db.execute("SELECT body,digest FROM snapshot WHERE id=1").fetchone()
+        snapshot = self._decode(row, self._snapshot_cache)
+        self._snapshot_cache = snapshot
+        return snapshot
+
+    def active_keys(self):
+        """Read verified active IDs without creating a full cognitive context or emitting restore events."""
+        _, skills, _ = self._read_snapshot()
+        return {
+            key
+            for key, skill in skills.items()
+            if not skill.pending_recheck
+            and skill.active_version
+            and skill.versions[skill.active_version].status == "promoted"
+        }
 
     @staticmethod
     def _save(db, ctx):
@@ -93,8 +146,7 @@ class SkillStore:
 
     def refresh(self, ctx):
         """Replace the context's in-memory skills before the next conversation turn."""
-        with closing(sqlite3.connect(self.path)) as db:
-            self._restore(db, ctx)
+        self._apply(self._read_snapshot(), ctx)
 
     @contextmanager
     def edit(self):

@@ -101,16 +101,18 @@ class CGKContext:
         task_type: str = "default",
         idempotency_key: str,
         system: str | None = None,
+        purpose: str | None = None,
     ) -> dict[str, Any]:
         """Call the configured LLM under a pre-authorised reservation.
 
         Returns {"text", "tokens_in", "tokens_out", "estimated_tokens"}. Works
         with MockLLM (tokens estimated locally) and RealLLM (real usage).
         """
+        purpose = purpose or self.llm_purpose
         if self.llm is None:
             raise RuntimeError("no llm configured on CGKContext")
         model = getattr(getattr(self.llm, "config", None), "model", type(self.llm).__name__)
-        estimate = self.estimator.estimate(purpose=self.llm_purpose, model=model, task_type=task_type)
+        estimate = self.estimator.estimate(purpose=purpose, model=model, task_type=task_type)
         estimate_tokens = max(1, estimate.total_tokens)
         price = 0.0
         # History, references and revision drafts can grow much faster than a
@@ -125,7 +127,7 @@ class CGKContext:
                 # Same local accounting convention as the mock settlement below.
                 estimate_tokens = max(estimate_tokens, max(1, len(prompt) // 4) + max(16, estimate.tokens_out))
         reservation = self.adapter.reserve(
-            purpose=self.llm_purpose,
+            purpose=purpose,
             principal="cgk/agent",
             operation=operation,
             estimate=BudgetVector(compute_units=float(estimate_tokens), wall_ms=2000, usd=price * estimate_tokens),
@@ -165,10 +167,10 @@ class CGKContext:
             session_id=self.session_id,
         )
         self.estimator.record_usage(
-            purpose=self.llm_purpose, model=model, task_type=task_type, tokens_in=tokens_in, tokens_out=tokens_out
+            purpose=purpose, model=model, task_type=task_type, tokens_in=tokens_in, tokens_out=tokens_out
         )
         record = self.estimator.calibrate(
-            purpose=self.llm_purpose,
+            purpose=purpose,
             model=model,
             task_type=task_type,
             estimated_tokens=estimate_tokens,
@@ -177,7 +179,7 @@ class CGKContext:
         self.emit(
             "budget.calibration",
             record.to_event_payload(lease_id=reservation.public_id),
-            purpose=self.llm_purpose,
+            purpose=purpose,
             idempotency_key=f"budget.calibration:{idempotency_key}",
         )
         return {"text": text, "tokens_in": tokens_in, "tokens_out": tokens_out, "estimated_tokens": estimate_tokens}
@@ -573,8 +575,6 @@ class LearningLoop:
                 + f"\nHypothesis: {statement}\nClaim: {claim}\n"
                 "Return a short structured verdict line: SUPPORTED or REFUTED, followed by one reason."
             )
-            previous_purpose = getattr(self.ctx, "llm_purpose", "execution")
-            self.ctx.llm_purpose = "execution"
             try:
                 llm_record = self.ctx.call_llm(
                     prompt,
@@ -582,12 +582,11 @@ class LearningLoop:
                     operation="reason_llm",
                     task_type="hypothesis_verdict",
                     idempotency_key=f"{hypothesis_id}:reason_llm",
+                    purpose="execution",
                 )
             except Exception:
                 self.ctx.adapter.release(reservation)
                 raise
-            finally:
-                self.ctx.llm_purpose = previous_purpose
         evidence_claims = [
             claim
             for ref in evidence_refs
@@ -706,16 +705,10 @@ class LearningLoop:
         self._emit("skill.candidate", candidate.to_event_payload(), purpose="update")
         try:
             replay_ok = (
-                replay_ok is not False
-                and self.ctx.store.verify()
-                and not self.ctx.store.check_recorded_digests()
-                and (not self.ctx.skills.replay_checker or self.ctx.skills.replay_checker(candidate))
+                replay_ok is not False and self.ctx.store.verify() and not self.ctx.store.check_recorded_digests()
             )
             contract_ok = (
-                contract_ok is not False
-                and bool(artifact.strip())
-                and not self.ctx.injection_guard.rejects(artifact)
-                and (not self.ctx.skills.contract_checker or self.ctx.skills.contract_checker(candidate))
+                contract_ok is not False and bool(artifact.strip()) and not self.ctx.injection_guard.rejects(artifact)
             )
         except Exception:
             replay_ok = contract_ok = False
@@ -1020,6 +1013,7 @@ class LearningLoop:
         budget_units: float = 200,
         wall_ms: int = 20000,
         usd: float = 0.5,
+        retrieval_wall_limit_ms: int | None = None,
     ) -> dict[str, Any]:
         """Investigate a task. Require independent corroboration or an explicit model check."""
         question = question.strip() or query.strip()
@@ -1033,7 +1027,9 @@ class LearningLoop:
             exploration_budget=BudgetVector(compute_units=budget_units, wall_ms=wall_ms, usd=usd),
         )
         try:
-            search = self.search_and_ingest(question_id=qid, query=query, max_tokens=16, max_usd=0.02)
+            search = self.search_and_ingest(
+                question_id=qid, query=query, max_tokens=16, max_usd=0.02, wall_limit_ms=retrieval_wall_limit_ms
+            )
         except (TimeoutError, OSError):
             return {"ok": False, "stage": "retrieval_failed", "question_id": qid}
         refs = search.get("evidence", [])

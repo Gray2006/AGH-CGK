@@ -110,10 +110,13 @@ class SkillGraph:
     ) -> dict[str, Any]:
         skill = self._skills[skill_id]
         cand = skill.versions[version]
-        replay = replay_ok if replay_ok is not None else (self.replay_checker(cand) if self.replay_checker else True)
-        contract = (
-            contract_ok if contract_ok is not None else (self.contract_checker(cand) if self.contract_checker else True)
-        )
+        if cand.status in ("promoted", "rolled_back", "invalidated"):
+            raise SkillRejected(skill_id, version, "historical candidate is immutable")
+        try:
+            replay = replay_ok is not False and (self.replay_checker(cand) if self.replay_checker else True)
+            contract = contract_ok is not False and (self.contract_checker(cand) if self.contract_checker else True)
+        except Exception:
+            replay = contract = False
         # Diversity is always measured so a later user-facing promotion cannot
         # rely on a stale `checks.diversity=True` from a non-user-facing verify.
         report: DiversityReport = self.diversity.check(candidate_text if candidate_text is not None else cand.artifact)

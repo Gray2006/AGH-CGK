@@ -1,6 +1,6 @@
 <div align="center">
 
-# AGH-CGK · v0.11.0
+# AGH-CGK · v0.12.0
 
 **让 AI 智能体从反馈中学习，让每次技能更新都有据可查、可以回滚。**
 
@@ -17,6 +17,19 @@ A Python framework for AI agents that learn from feedback, track evidence, and r
 AGH-CGK 是一个面向智能体开发者的 Python 库。它把**对话偏好、知识检索、技能版本和审计记录**接到同一个会话里。你可以沿用现有模型和工具，逐步接入需要的能力。
 
 **开发指南** · [后台自主学习与跨进程恢复](docs/background.md) · [本地 Qwen 多轮实测](docs/model-evaluation.md) · [长对话连续性回归](docs/dialogue-continuity.md) · [情绪表达与反馈学习](docs/emotional-expression.md)
+
+## v0.12.0：向 AGI 认知架构推进
+
+不再只有用户提问才发生认知活动。新增可选 `CognitiveKernel`，将感知、内在动机、评价、动作选择、证据核验、技能迭代与反馈连成持久循环。
+
+- **内在好奇**：在宿主授权的公开主题和先修关系内自主选择知识缺口，失败退避、按日预算，应用独立验收标准。
+- **功能性情感**：自主研究中的不确定、进展与受阻驱动内部评价状态，闲置时自然衰减，不把用户沉默解释为拒绝。
+- **主动交流**：默认关闭；授权后可生成自然、可忽略的聊天邀请，通过宿主提供的发送适配器交付。静默时段、冷却、每日上限、撤回和跨进程防重保障用户控制。
+- **轻量化**：保留原有接口和数据；紧凑提示、零模型精确复述、局部记忆和评估、可控重写预算；技能快照缓存避免重复解析，保留隔离和完整性检查。新模块没有新增强制依赖。
+
+[认知架构及论文映射](docs/cognitive-architecture.md) · [实测、Token 与性能报告](docs/autonomy-evaluation.md) · [后台示例](examples/autonomous_agent.py)
+
+CGK 是**面向 AGI 的实验性认知架构**，不是已达到 AGI 的系统。内部情感是计算状态，不代表意识或主观感受。
 
 ## v0.11.0 新功能
 

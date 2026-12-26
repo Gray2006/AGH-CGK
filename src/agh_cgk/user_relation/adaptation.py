@@ -120,7 +120,7 @@ def reaction(text: str) -> str | None:
 
 
 def mode_for(text: str, appraisal: Appraisal) -> str:
-    text = re.split(r"但是|不过|但现在|而现在|现在请", text)[-1]
+    text = re.split(r"但是|不过|但现在|而现在|(?=现在(?:请|帮我|给我|想|我想))", text)[-1]
     if re.search(r"别只听|哪里看|具体办法|怎么办|帮我想|给个办法", text) and not re.search(r"不要|不想|别给", text):
         return "help"
     if _LISTEN.search(text):
@@ -390,7 +390,13 @@ class DialogueMemory:
             # message uses the alias. For unrelated turns, don't let an earlier
             # recall answer dominate the model's small context window.
             followup = bool(re.match(r"^(?:那|这个|刚才|这样|接着|继续|所以)", query.strip()))
-            handoff = focused and bool(re.search(r"帮我想.{0,8}开场|该怎么开口|怎么跟[他她]说", query))
+            handoff = focused and bool(
+                re.search(
+                    r"帮我想.{0,8}开场|该怎么开口|怎么跟[他她]说|"
+                    r"(?:这次|本次|现在|那就).{0,14}(?:给我.{0,8}(?:方法|办法|方案|步骤)|帮我想办法)",
+                    query,
+                )
+            )
             history = [
                 (user, reply)
                 for user, reply in self.history
