@@ -10,7 +10,7 @@ git tags (vX.Y.Z); the source version and package metadata remain in sync.
 - Add opt-in structured event outcome memory (interview/exam/project/creative), independent of emotion; retain only fixed categories/outcome labels and timestamps. Explicit recall and abstention require no model call. New clear controls work in privacy-only mode.
 - Transfer style only from positive feedback across at least two compatible scenes, respecting negative evidence and explicit local preferences; correct conflicting or negated style guidance and direct-style feedback attribution.
 - Retain non-text generic phrase category IDs in the bounded outcome window to recognise stock replies after restart without storing transcripts, adding model classifiers, or expanding revision budgets.
-- Add 108-turn multi-session real-model evaluation harness with a simulated 190-day timeline and targeted regression coverage; distinguish scripted feedback, local rules and model quality.
+- Add 26 targeted regressions (588 offline tests) and a paired 108-turn, 12-session Qwen 3B evaluation across 190 simulated days: older milestone recall 3/3 versus 0/3, expiry abstention 2/2, unchanged 90 model calls, 11,682 versus 11,869 total Tokens; heuristic language-quality results remain unchanged. Six event-outcome probes verify four zero-Token recall/abstention answers. Report the local DeepSeek 36-turn failures and retain raw logs; no official API or human-rating claims.
 
 ## 0.13.0 (2026-12-27)
 
