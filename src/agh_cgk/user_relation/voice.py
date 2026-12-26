@@ -105,6 +105,73 @@ class VoiceProfile:
         return self.phrase_weights.get(key, 1.0)
 
 
+_COMPOSE_ZH = {
+    "concerned": [
+        ("这搁谁身上都", ("顶不住", "难受", "堵得慌", "不好消化")),
+        ("听着就", ("堵", "闷", "难受", "不是滋味")),
+        ("换我", ("也得缓一会儿", "也会烦", "也顶不住", "也坐不住")),
+        ("唉，", ("真够呛", "这可不好办", "是挺熬人的")),
+        ("啧，", ("又是这个", "够折腾的", "真不省心")),
+    ],
+    "serious": [
+        ("那就", ("不绕了", "直说", "摊开讲")),
+        ("行，", ("我直说", "按事实来", "说重点")),
+        ("我", ("直说了", "说句实在的", "不兜圈子")),
+        ("咱", ("先把事说清", "把话挑明", "看事实")),
+    ],
+    "warm": [
+        ("嗯", ("这不错", "可以啊", "挺好")),
+        ("诶，", ("有点意思", "这可以", "不赖")),
+        ("不错", ("啊", "嘛", "嗯")),
+        ("那", ("挺好", "可以", "稳了")),
+    ],
+}
+_COMPOSE_EN = {
+    "concerned": [
+        ("That's", ("a rough one", "heavy", "a lot to carry", "tough")),
+        ("Yeah,", ("that stings", "that's rough", "that's hard", "that sucks")),
+        ("Honestly,", ("that sounds exhausting", "that's a lot", "I get why that's frustrating")),
+    ],
+    "serious": [
+        ("Okay,", ("let's be straight", "straight up", "let's look at it")),
+        ("Right,", ("let's not dance around it", "here's the thing", "let me be direct")),
+        ("Look,", ("the facts first", "here's what I see", "no sugar-coating")),
+    ],
+    "warm": [
+        ("Nice,", ("that works", "I like it", "that's a good one")),
+        ("Ha,", ("fair enough", "okay, I see it", "that's solid")),
+        ("Alright,", ("good", "that's clean", "nice")),
+    ],
+}
+
+_COMPOSE_LEAD_ZH = {
+    "concerned": ("", "嗯，", "唉，", "诶，"),
+    "serious": ("", "嗯，", "行，", "诶，"),
+    "warm": ("", "诶，", "嗯，", "哟，"),
+}
+
+_INTENT_CUES: tuple[tuple[str, str], ...] = (
+    ("谢谢", "close"),
+    ("辛苦了", "close"),
+    ("麻烦你", "close"),
+    ("烦死", "acknowledge"),
+    ("好累", "acknowledge"),
+    ("太难", "acknowledge"),
+    ("崩溃", "acknowledge"),
+    ("委屈", "acknowledge"),
+    ("气死", "acknowledge"),
+    ("着急", "acknowledge"),
+    ("搞定", "close"),
+    ("不错", "close"),
+    ("可以啊", "close"),
+    ("太离谱", "acknowledge"),
+    ("受不了", "acknowledge"),
+    ("顶不住", "acknowledge"),
+    ("无语", "acknowledge"),
+    ("受不了了", "acknowledge"),
+)
+
+
 class VoiceLearner:
     """Weighted phrase selection + feedback updates; deterministic with seed."""
 
@@ -164,37 +231,25 @@ class VoiceLearner:
         return True
 
     def composition(self, *, tone: str, cjk: bool, turn: int) -> str:
-        """Build a fresh short opener by combining a stem with a particle/variant (not in the bank)."""
+        """Compose a colloquial opener from stem + tail + optional particle, not from the fixed bank."""
+        key = tone if tone in ("concerned", "serious", "warm") else "serious"
         if cjk:
-            stems = {
-                "concerned": ("这事儿确实", "听着", "换我", "搁谁身上都"),
-                "serious": ("行，那", "那就", "我直说", "咱"),
-                "warm": ("嗯", "可以", "懂了", "不错"),
-            }
-            tails = {
-                "concerned": ("堵得慌", "挺难受", "有点顶不住", "不好受"),
-                "serious": ("按事实来", "说清楚", "直接说", "不绕了"),
-                "warm": ("这挺好啊", "有点意思", "挺好", "不赖"),
-            }
-            seps = ("，", "，", " ")
-        else:
-            stems = {
-                "concerned": ("Yeah, that's", "That's", "Honestly,", "Man,"),
-                "serious": ("Fair,", "Right,", "Okay,", "Look,"),
-                "warm": ("Nice,", "Alright,", "Good,", "Ha,"),
-            }
-            tails = {
-                "concerned": ("a rough one", "heavy", "a lot", "tough"),
-                "serious": ("let's be straight", "let's look", "I hear you", "straight up"),
-                "warm": ("that's good", "I like it", "fair enough", "makes sense"),
-            }
-            seps = (" ",)
-        stems_t = stems.get(tone, stems["serious"])
-        tails_t = tails.get(tone, tails["serious"])
-        s_i = turn % len(stems_t)
-        t_i = (turn // 2) % len(tails_t)
-        sep = seps[turn % len(seps)]
-        return f"{stems_t[s_i]}{sep}{tails_t[t_i]}。 " if cjk else f"{stems_t[s_i]} {tails_t[t_i]}. "
+            pool = _COMPOSE_ZH[key]
+            stem, tails = pool[turn % len(pool)]
+            tail = tails[(turn // 3) % len(tails)]
+            particle = ("", "", "吧", "啊", "呢")[turn % 5]
+            leads = _COMPOSE_LEAD_ZH[key]
+            lead = leads[(turn // 2) % len(leads)]
+            # do not stack a lead on a stem that already opens with an interjection/particle
+            if stem[:1] in "唉啧诶嗯行那咱我":
+                lead = ""
+            if particle and not tail.endswith(("吧", "啊", "呢")):
+                tail = tail + particle
+            return f"{lead}{stem}{tail}。 "
+        pool = _COMPOSE_EN[key]
+        stem, tails = pool[turn % len(pool)]
+        tail = tails[(turn // 3) % len(tails)]
+        return f"{stem} {tail}. "
 
     def observe_user_text(self, text: str) -> list[str]:
         """Pull short, reusable expressions from what the user wrote (particles, short clauses)."""
@@ -207,6 +262,12 @@ class VoiceLearner:
                 continue
             if re.search(r"[啊呀嘛哈呢吧哦嗯唉嘿咯啦呗]$|^(哈哈+|嗯+|行|好|懂了|可以|确实|真的)", piece):
                 found.append(piece)
+                continue
+            # short expressive sentence with an intensity cue (no particle needed)
+            if len(piece) <= 8 and re.search(
+                r"太.{0,4}(了|吧)|真是|好烦|好累|离谱|受不了|顶不住|无语|崩溃|委屈|气死|恶心|绝了", piece
+            ):
+                found.append(piece)
         return found[:3]
 
     def learn_from_user_text(self, text: str, *, function: str = "acknowledge") -> list[str]:
@@ -215,6 +276,24 @@ class VoiceLearner:
         for piece in self.observe_user_text(text):
             if self.learn_phrase(function, piece):
                 adopted.append(piece)
+        return adopted
+
+    def learn_from_dialogue(self, user_message: str, *, tone: str = "neutral") -> list[str]:
+        """Adopt short user expressions under a function inferred from the current tone.
+
+        Negative/concerned tone -> acknowledge; serious -> pivot; warm -> close.
+        """
+        function = {"concerned": "acknowledge", "serious": "pivot", "warm": "close"}.get(tone, "acknowledge")
+        adopted = self.learn_from_user_text(user_message, function=function)
+        # intent-level cues: short spans like "谢谢"/"辛苦了" are usable as closers, "烦死" as acknowledgements
+        for cue, target in _INTENT_CUES:
+            if cue in (user_message or ""):
+                if self.learn_phrase(target, cue):
+                    adopted.append(cue)
+                for piece in self.observe_user_text(user_message):
+                    if cue in piece and self.learn_phrase(target, piece):
+                        adopted.append(piece)
+                break
         return adopted
 
     def choose_opening(self, *, tone: str, cjk: bool, turn: int, intensity: float = 0.0) -> str:

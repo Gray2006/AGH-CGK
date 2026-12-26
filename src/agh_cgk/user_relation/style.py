@@ -121,8 +121,16 @@ class HumanLikenessScorer:
     ideal_max_words: int = 90
     persona_attributes: tuple[str, ...] = ()
 
-    def score(self, text: str, *, persona_signals: list[dict[str, Any]] | None = None) -> HumanLikenessScore:
+    def score(
+        self,
+        text: str,
+        *,
+        persona_signals: list[dict[str, Any]] | None = None,
+        query: str = "",
+        previous: list[str] | None = None,
+    ) -> HumanLikenessScore:
         from ..skills.diversity import DiversityGate
+        from .quality import echo_rate, overlap_with_previous
 
         tokens = DiversityGate._tokens(text)
         notes: list[str] = []
@@ -161,12 +169,23 @@ class HumanLikenessScorer:
             if any(re.search(p, text, flags=re.IGNORECASE) for p in patterns):
                 penalty += 0.5
         penalty = min(1.0, penalty)
+        echo = echo_rate(query, text) if query else 1.0
+        overlap = overlap_with_previous(text, previous)
+        if query and echo < 0.35:
+            penalty += 0.25
+            notes.append("off_topic_echo")
+        if overlap > 0.6:
+            penalty += 0.25
+            notes.append("repeat_overlap")
+        penalty = min(1.0, penalty)
         total = max(
             0.0,
-            0.30 * distinct_n
-            + 0.20 * length_score
-            + 0.20 * personalization
-            + 0.15 * engagement
+            0.25 * distinct_n
+            + 0.15 * length_score
+            + 0.15 * personalization
+            + 0.10 * engagement
+            + 0.10 * echo
+            + 0.10 * (1.0 - overlap)
             + 0.15
             - 0.40 * penalty,
         )

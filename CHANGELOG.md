@@ -3,6 +3,26 @@
 All notable changes are documented here. Versions follow Semantic Versioning
 (MAJOR.MINOR.PATCH) and each release has a matching git tag (`vX.Y.Z`).
 
+## 0.8.0 (2026-12-25)
+
+More colloquial expression and a dialogue quality self-check (from workspace say_check ideas):
+
+- `user_relation/quality.py`: `echo_rate` (does the reply pick up the question's content),
+  `overlap_with_previous` (repeat/parrot detection vs recent replies), `DialogueQualityChecker`
+  reporting off_topic / repeat / long / repetitive_opener / ai_tell warnings; flags only.
+- `HumanLikenessScorer` gained optional `query` / `previous`: scores echo and overlap; off-topic
+  or repeated replies lose points.
+- `VoiceLearner.composition` rewritten to be colloquial: stem + tail + particle + lead
+  (e.g. “这搁谁身上都顶不住吧”, “啧，够折腾的”, “诶，有点意思”), not a fixed skeleton;
+  `learn_from_dialogue` maps user expressions to acknowledge/pivot/close by current tone.
+- Renderer `_colloquialize`: drops written connectives and stiff confirmations
+  (“因此”→“所以”, “是否”→“是不是”, “尽快”→“赶紧”, strips leading 好的/收到了).
+- `respond(query=...)` and `converse()` attach `quality` / `quality_warnings`;
+  `converse()` learns user expressions via `learn_from_dialogue` (particles, short expressive
+  sentences with intensity cues, and intent phrases like 谢谢/辛苦了/太离谱).
+- User valence contagion wired end to end: `infer_user_valence` -> `converse()` -> `_step_affect`;
+  composition alternates with the learned bank every other turn; composition leads no longer stack.
+- Tests: 314 green, zero real tokens.
 ## 0.7.0 (2026-12-25)
 
 Dialogue-driven vocabulary growth:

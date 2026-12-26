@@ -98,3 +98,12 @@
 - RelationLayer.converse 调用 learn_from_user_text，结果含 adopted_phrases。
 - 参考了 G:\DeepSeek\工作区\神经网络 的 say_check/style_learn/say_check 思路（复述率、开头字、句尾标点、固定开场词自查），但未直接复制代码。
 - 测试 296 项；版本 0.7.0。
+
+## 2026-12-25 v0.8.0 口语化、质量自查、情绪传染
+
+- user_relation/quality.py：echo_rate（是否接住问句）、overlap_with_previous（是否复读）、DialogueQualityChecker（off_topic/repeat/long/repetitive_opener/ai_tell 告警，仅告警不拦截）。
+- HumanLikenessScorer 支持 query/previous，计入 echo/overlap 扣分。
+- VoiceLearner.composition 改为口语化（词干+尾巴+语气词+起手词，不叠加）；respond 每隔一轮混用；learn_from_dialogue 增加语义短句与意图词（谢谢/辛苦了/太离谱等）。
+- renderer._colloquialize：因此→所以、是否→是不是、尽快→赶紧 等；去掉好的/收到了 式开头。
+- infer_user_valence + converse 情绪传染；respond/reply_with_llm 接受 user_valence。
+- 测试 314 项；版本 0.8.0。

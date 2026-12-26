@@ -269,3 +269,41 @@ def infer_appraisal(text: str) -> Appraisal:
         controllability=control,
         novelty=0.35 if high_arousal else 0.2,
     )
+
+
+_VALENCE_HINTS: tuple[tuple[str, float], ...] = (
+    ("崩溃", -0.9),
+    ("绝望", -0.9),
+    ("气死", -0.8),
+    ("被裁", -0.8),
+    ("难过多", -0.7),
+    ("好烦", -0.6),
+    ("烦死", -0.7),
+    ("累死", -0.6),
+    ("挂了", -0.5),
+    ("失败", -0.5),
+    ("难过", -0.7),
+    ("焦虑", -0.6),
+    ("委屈", -0.7),
+    ("开心", 0.8),
+    ("太好了", 0.9),
+    ("全绿", 0.7),
+    ("搞定", 0.6),
+    ("谢谢", 0.6),
+    ("不错", 0.5),
+    ("喜欢", 0.6),
+)
+
+
+def infer_user_valence(text: str) -> float:
+    """Rough valence cue from the user's message for affect contagion (-1..1, 0 = neutral)."""
+    body = text or ""
+    total = 0.0
+    count = 0
+    for word, value in _VALENCE_HINTS:
+        if word in body:
+            total += value
+            count += 1
+    if count == 0:
+        return 0.0
+    return max(-1.0, min(1.0, total / count))

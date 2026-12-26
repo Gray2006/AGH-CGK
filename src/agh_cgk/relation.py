@@ -15,6 +15,7 @@ from .user_relation.affect import AffectDynamics
 from .user_relation.curiosity import CuriosityExplorer, GapDetector, LearnedLexicon
 from .user_relation.privacy import AuditMode, PrivacyPolicy
 from .user_relation.proactive import ProactiveGovernor
+from .user_relation.quality import DialogueQualityChecker
 from .user_relation.renderer import EMOTION_LABELS, EmotionRenderer
 from .user_relation.style import StyleAuditor
 from .user_relation.voice import VoiceLearner
@@ -47,6 +48,8 @@ class RelationLayer:
     voice: VoiceLearner = field(init=False)
     lexicon: LearnedLexicon = field(init=False)
     curiosity: CuriosityExplorer = field(init=False)
+    quality: DialogueQualityChecker = field(init=False)
+    _last_user_message: str = field(default="", init=False, repr=False)
     _last_emotion: dict[str, Any] = field(default_factory=dict, init=False, repr=False)
     _respond_counter: int = field(default=0, init=False, repr=False)
     _counter: int = field(default=0, init=False, repr=False)
@@ -64,6 +67,7 @@ class RelationLayer:
             lexicon=self.lexicon,
             injection_guard=self.ctx.injection_guard if hasattr(self.ctx, "injection_guard") else None,
         )
+        self.quality = DialogueQualityChecker()
 
     def _next(self, prefix: str) -> str:
         self._counter += 1
@@ -277,10 +281,12 @@ class RelationLayer:
             "boundary_check": rendered.boundary_check,
         }
 
-    def _step_affect(self, appraisal: Any) -> Any:
+    def _step_affect(self, appraisal: Any, *, user_valence: float | None = None) -> Any:
         """Advance the AI's own affect state one turn and emit `emotion.state`."""
         self._render_counter += 1
-        state = self.affect.step(appraisal, response_id=f"{self.ctx.session_id}:turn-{self._render_counter}")
+        state = self.affect.step(
+            appraisal, user_valence=user_valence, response_id=f"{self.ctx.session_id}:turn-{self._render_counter}"
+        )
         self._emit(
             "emotion.state",
             {
@@ -307,8 +313,8 @@ class RelationLayer:
         opening: str | None = None
         if want_ack and tone in ("concerned", "serious", "warm"):
             opening = self.voice.pick("acknowledge", cjk=cjk, turn=turn)
-            # every third turn (or when the bank has few options) compose a fresh phrasing
-            if opening is not None and turn % 3 == 0:
+            # alternate the fixed pool with composition so the same situation never sounds canned
+            if opening is not None and turn % 2 == 0:
                 opening = self.voice.composition(tone=tone, cjk=cjk, turn=turn)
         closing = self.voice.choose_closer(cjk=cjk, turn=turn) if style != "short" else ""
         if opening:
@@ -383,6 +389,8 @@ class RelationLayer:
         persona_signals: list[dict[str, Any]] | None = None,
         max_sentences: int = 4,
         response_id: str | None = None,
+        query: str | None = None,
+        user_valence: float | None = None,
     ) -> dict[str, Any]:
         """Single chat entry point: optional appraisal -> affect -> plan -> render -> audit.
 
@@ -394,7 +402,7 @@ class RelationLayer:
         plan = None
         state = None
         if appraisal is not None:
-            state = self._step_affect(appraisal)
+            state = self._step_affect(appraisal, user_valence=user_valence)
             plan = self.appraise_and_plan(
                 intent=intent, appraisal=appraisal, persona_signals=persona_signals, max_sentences=max_sentences
             )
@@ -418,6 +426,11 @@ class RelationLayer:
         out["voice"] = {"opening": opening or "", "closing": closing}
         if state is not None:
             out["affect"] = self.affect.to_dict()
+        q = query if query is not None else self._last_user_message
+        if q:
+            report = self.quality.check(query=q, reply=out["text"])
+            out["quality"] = report.to_dict()
+            out["quality_warnings"] = list(report.warnings)
         return out
 
     def feedback(self, response_id: str, signal: str, *, note: str = "") -> dict[str, Any]:
@@ -549,6 +562,7 @@ class RelationLayer:
         intent: str = "reply",
         max_tokens: int = 256,
         response_id: str | None = None,
+        user_valence: float | None = None,
     ) -> dict[str, Any]:
         """Chat turn with a real/mock LLM, still using CGK's appraisal, voice and audit.
 
@@ -559,7 +573,7 @@ class RelationLayer:
         """
         if getattr(self.ctx, "llm", None) is None:
             raise RuntimeError("reply_with_llm requires ctx.llm (RealLLM or MockLLM)")
-        state = self._step_affect(appraisal) if appraisal is not None else None
+        state = self._step_affect(appraisal, user_valence=user_valence) if appraisal is not None else None
         plan = (
             self.appraise_and_plan(intent=intent, appraisal=appraisal, max_sentences=4)
             if appraisal is not None
@@ -595,6 +609,8 @@ class RelationLayer:
             emotion_label=state.label if state is not None else None,
             style=style,
             response_id=response_id,
+            query=user_message,
+            user_valence=user_valence,
         )
         out["llm_tokens"] = {"in": llm_record.get("tokens_in"), "out": llm_record.get("tokens_out")}
         out["system_prompt_hash"] = sha256_hex(system)
@@ -617,9 +633,10 @@ class RelationLayer:
         - Otherwise `ctx.llm` must be configured; the model writes under CGK's system prompt.
         - Unknown emotion terms in the message are looked up under `exploration` budget.
         """
-        from .user_relation.emotion import infer_appraisal
+        from .user_relation.emotion import infer_appraisal, infer_user_valence
 
-        adopted = self.voice.learn_from_user_text(user_message)
+        self._last_user_message = user_message
+        adopted = self.voice.learn_from_dialogue(user_message, tone=self.affect.tone())
         learned: list[dict[str, Any]] = []
         if learn_unknown:
             try:
@@ -628,6 +645,7 @@ class RelationLayer:
             except Exception:
                 learned = []
         resolved_appraisal = appraisal if appraisal is not None else infer_appraisal(user_message)
+        inferred_valence = infer_user_valence(user_message)
         if reply_text is None:
             out = self.reply_with_llm(
                 user_message=user_message,
@@ -635,6 +653,7 @@ class RelationLayer:
                 style=style,
                 max_tokens=max_tokens,
                 response_id=response_id,
+                user_valence=inferred_valence if inferred_valence else None,
             )
         else:
             out = self.respond(
@@ -643,10 +662,15 @@ class RelationLayer:
                 appraisal=resolved_appraisal,
                 style=style,
                 response_id=response_id,
+                user_valence=inferred_valence if inferred_valence else None,
             )
         out["inferred_appraisal"] = resolved_appraisal.to_dict()
         out["learned_terms"] = learned
         out["adopted_phrases"] = adopted
+        if "quality" not in out:
+            report = self.quality.check(query=user_message, reply=out["text"])
+            out["quality"] = report.to_dict()
+            out["quality_warnings"] = list(report.warnings)
         return out
 
     # ------------------------------------------------------------ style audit

@@ -145,6 +145,15 @@ out = relation.converse(user_message="真的啊，这也太烦了吧", reply_tex
 print(out["adopted_phrases"])  # ['真的啊', '这也太烦了吧']
 ```
 
+## 口语化与质量自查（v0.8.0）
+
+- 组合开场改为口语化词干 + 尾巴 + 语气词 + 起手词（如“这搁谁身上都顶不住吧”“啧，够折腾的”“诶，有点意思”），
+  不再复用固定句。
+- `humanize` 会把书面连接词换成口语（因此→所以、是否→是不是、尽快→赶紧），去掉“好的/收到了”式开头。
+- `respond(query=...)` 与 `converse()` 会返回 `quality` 与 `quality_warnings`：
+  `echo`（是否接住问句内容）、`overlap`（是否复读上文）、`long`、`repetitive_opener`（开头字是否集中）、`ai_tell`；
+  只告警，不拦截发送。
+
 ## 跑一遍
 
 ```bash

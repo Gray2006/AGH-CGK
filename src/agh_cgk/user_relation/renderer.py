@@ -160,6 +160,7 @@ def humanize(
         if len(sentences) > limit:
             cleaned = " ".join(sentences[:limit])
             notes.append("tightened")
+    cleaned = _colloquialize(cleaned)
     if acknowledgement and opening is not None and opening and not _starts_with_ack(cleaned):
         cleaned = opening + cleaned if cleaned else opening.strip()
         notes.append("acknowledgement_added")
@@ -184,6 +185,32 @@ def _pick_opener(tone: str, cjk: bool, variant: int = 0) -> str:
     same_language = [g for g in group if _contains_cjk(g) == cjk]
     candidates = same_language or list(group)
     return candidates[variant % len(candidates)]
+
+
+def _colloquialize(text: str) -> str:
+    """Small, lossless colloquial touches: drop written-only connectives, soften stiff endings."""
+    out = text
+    for written, spoken in (
+        ("因此", "所以"),
+        ("然而", "不过"),
+        ("此外", "另外"),
+        ("同时", "也"),
+        ("可以看出", "能看出来"),
+        ("需要注意的是", ""),
+        ("综上所述", ""),
+        ("总而言之", ""),
+        ("即可", "就行"),
+        ("是否", "是不是"),
+        ("应当", "应该"),
+        ("尽快", "赶紧"),
+        ("非常", "挺"),
+        ("十分", "很"),
+    ):
+        out = out.replace(written, spoken)
+    # two-part confirmation: "嗯，对，..."-style redundant lead
+    out = re.sub(r"^(嗯|哦|好的|明白了|收到)[，,\s]+(?=\S)", "", out)
+    out = re.sub(r"[ \t]{2,}", " ", out)
+    return out.strip()
 
 
 def _starts_with_ack(text: str) -> bool:

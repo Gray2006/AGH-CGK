@@ -70,6 +70,7 @@ def main() -> int:
         )
         record = {
             "id": scene["id"],
+            "quality_warnings": result.get("quality_warnings", []),
             "user": scene["label"],
             "input": scene["semantic_content"],
             "emotion": result["emotion_label"],
