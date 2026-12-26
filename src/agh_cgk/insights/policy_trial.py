@@ -148,9 +148,13 @@ def review_trial(baseline: PolicyRun, candidate: PolicyRun, cases: tuple[CaseRul
         raise ValueError("independent cases must cover at least two sessions")
     regressions = []
     resolved = []
-    for before, after in zip(old_cases["cases"], new_cases["cases"], strict=True):
+    for case, before, after in zip(cases, old_cases["cases"], new_cases["cases"], strict=True):
         prior, current = set(before["failed_checks"]), set(after["failed_checks"])
-        if current - prior:
+        # A shared failure label can hide a different newly violated prohibition.
+        previous = old.rows[case.turn - 1]["reply"].casefold()
+        proposed = new.rows[case.turn - 1]["reply"].casefold()
+        introduced = any(t.casefold() in proposed and t.casefold() not in previous for t in case.forbidden)
+        if current - prior or introduced:
             regressions.append(before["case"])
         if prior - current:
             resolved.append(before["case"])

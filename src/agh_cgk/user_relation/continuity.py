@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .expression import expression_scene
+from .initiative import unreliable_memory
 from .nuance import OPENER_IDS, preference_nuance
 from .semantic import MOTIFS
 
@@ -129,6 +130,7 @@ def observe_topic(data: dict[str, dict[str, Any]], text: str, now: int) -> dict[
     if (
         topic is None
         or scene not in SCENES
+        or unreliable_memory(text)
         or _RECALL.search(text)
         or not re.search(r"我|自己|\bI\b|\bmy\b", text, re.I)
         or re.search(

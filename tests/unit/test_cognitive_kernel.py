@@ -416,3 +416,22 @@ def test_deepseek_style_first_person_interview_role_confusion():
     chat = RelationLayer(context("您好，我昨天面试也未能通过，感到非常失落。", "准备了那么久，没通过确实不容易接受。"))
     out = chat.converse(user_message="我昨天面试没通过，很失落。先听我说就好。", learn_unknown=False)
     assert out["revision"] == "role_repaired"
+
+
+def test_suspended_ancestor_blocks_indirect_research_after_restart(tmp_path):
+    topics = (
+        ResearchTopic("basic", "basic"),
+        ResearchTopic("middle", "middle", requires=("basic",)),
+        ResearchTopic("advanced", "advanced", requires=("middle",)),
+    )
+    k = make(tmp_path, topics=topics, provider=MockRetriever(sources("basic") + sources("middle")))
+    ctx = context()
+    assert k.tick(ctx)["topic"] == "basic"
+    assert k.tick(ctx)["topic"] == "middle"
+    assert k._active_topics() == {"basic", "middle"}
+    with k.skill_store.edit() as loop:
+        loop.ctx.skills.get("skill:basic").pending_recheck = True
+    k = make(tmp_path, topics=topics)
+    assert k._active_topics() == set()
+    assert k._select(k.store.snapshot(), ctx.clock.now_ms(), {"middle"}) is None
+    assert k._research_cycle(topics[-1], ctx, {}) == "suspended"

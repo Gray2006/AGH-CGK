@@ -367,16 +367,17 @@ class CognitiveKernel:
             raise ValueError("unknown prerequisite")
 
         # Reject cycles instead of keeping a permanently blocked curriculum.
-        done = set()
+        self._ancestors = {}
 
         def visit(key, path):
             if key in path:
                 raise ValueError("cyclic research prerequisites")
-            if key in done:
+            if key in self._ancestors:
                 return
             for parent in self.topics[key].requires:
                 visit(parent, path | {key})
-            done.add(key)
+            parents = self.topics[key].requires
+            self._ancestors[key] = frozenset(parents).union(*(self._ancestors[p] for p in parents))
 
         for key in self.topics:
             visit(key, set())
@@ -452,21 +453,25 @@ class CognitiveKernel:
         """Record interaction time plus (if explicitly enabled) a bounded event category, never verbatim chat."""
         if not self.policy.enabled:
             return
-        if ctx.privacy.mode == AuditMode.PRIVACY_ONLY:
-            # Withdrawal is a permission control, not a remembered event or interaction.
-            if message and self.policy.outreach_enabled and controls(message)[0]:
-                self.set_outreach_consent(False)
+        private = ctx.privacy.mode == AuditMode.PRIVACY_ONLY
+        stop, muted, resolved = (
+            controls(message, self.custom_events) if message and self.policy.outreach_enabled else (False, set(), set())
+        )
+        # Revocations take precedence even in private mode and on clock rollback.
+        # Neither path records conversational content, pacing or new events.
+        now = ctx.clock.now_ms()
+        if private and not (stop or muted or resolved):
             return
         with self.store.transaction() as s:
-            now = ctx.clock.now_ms()
-            if now < s["last_clock"]:
+            control_only = private or now < s["last_clock"]
+            if control_only and not (stop or muted or resolved):
                 return
-            s["last_user"] = now
+            if not control_only:
+                s["last_user"] = now
             s["activity_revision"] += 1
             if message and self.policy.outreach_enabled:
-                if needs_outreach_quiet(message):
+                if not control_only and needs_outreach_quiet(message):
                     s["outreach_snooze_until"] = max(s["outreach_snooze_until"], now + DAY)
-                stop, muted, resolved = controls(message, self.custom_events)
                 if stop:
                     s["outreach_revoked"] = True
                     s["recent_events"] = []
@@ -481,9 +486,14 @@ class CognitiveKernel:
                         return
                     s["muted_events"] = sorted(combined)
                 s["recent_events"] = [e for e in s["recent_events"] if e["category"] not in muted | resolved]
-                if self.policy.contextual_outreach and not s["outreach_revoked"]:
+                if (
+                    not control_only
+                    and self.policy.contextual_outreach
+                    and not s["outreach_revoked"]
+                    and not s["paused"]
+                ):
                     item = infer_event(message, now, self.policy.utc_offset_minutes)
-                    if item:
+                    if item and item["category"] not in resolved:
                         add_event(s, item["category"], item["phase"], now, item["due"], new=item["new"])
 
     def note_user_message(self, ctx: CGKContext, message: str):
@@ -558,14 +568,15 @@ class CognitiveKernel:
 
     def _active_topics(self) -> set[str]:
         active = self.skill_store.active_keys()
-        return {key for key, t in self.topics.items() if "skill:" + t.query in active}
+        available = {key for key, t in self.topics.items() if "skill:" + t.query in active}
+        return {key for key in available if self._ancestors[key] <= available}
 
     def _select(self, s: dict, now: int, active: set[str]):
         # If a topic gets repeatedly stuck, its curiosity score decays and it backs off.
         candidates = []
         for key, topic in self.topics.items():
             m = s["topics"].get(key, {})
-            if m.get("due", 0) > now or any(p not in active for p in topic.requires):
+            if m.get("due", 0) > now or not self._ancestors[key] <= active:
                 continue
             novelty = 1 / (1 + m.get("attempts", 0))
             uncertainty = m.get("uncertainty", 1.0)
@@ -760,6 +771,11 @@ class CognitiveKernel:
             db.execute("BEGIN")
             token = db.execute("SELECT digest FROM snapshot WHERE id=1").fetchone()
             self.skill_store._restore(db, ctx)
+        # A dependency may have been withdrawn after reservation, before this snapshot.
+        for key in self._ancestors[topic.key]:
+            parent_id = "skill:" + self.topics[key].query
+            if not ctx.skills.active(parent_id) or ctx.skills._skills[parent_id].pending_recheck:
+                return "suspended"
         skill_id = "skill:" + topic.query
         s = ctx.skills._skills.get(skill_id)
         rejected = (

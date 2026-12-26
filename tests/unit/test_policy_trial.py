@@ -250,3 +250,12 @@ def test_diagnostic_regression_moved_to_different_turn_still_vetoed():
 def test_diagnostics_cannot_echo_arbitrary_text():
     with pytest.raises(ValueError, match="bounded warning IDs"):
         run(change=lambda data: data[0].update(warnings=["private conversational text"]))
+
+
+def test_swapping_forbidden_literals_still_vetoes_cheaper_policy():
+    rules = (replace(RULES[0], forbidden=("你应该", "你必须")), *RULES[1:])
+    old = run(change=lambda data: data[0].update(reply="你应该忍耐。"))
+    new = run(ECONOMY, input_cost=18, change=lambda data: data[0].update(reply="你必须忍耐。"))
+    report = review_trial(old, new, rules)
+    assert report["case_regressions"] == ["listen"]
+    assert not report["eligible_for_host_review"]
