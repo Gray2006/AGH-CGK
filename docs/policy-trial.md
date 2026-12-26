@@ -83,3 +83,5 @@ python examples/review_generation_trial.py \
 ```
 
 对第16轮发现的明确平静纠正问题，另见 [平静纠正复测](calm-correction.md)。历史策略报告不因后续诊断更严格而重算或替换。
+
+对报告中第34轮“孤单且享受独处”的验收盲点，另建了[混合感受的独立验收](mixed-affect-holdout.md)。三种候选未达到完整门槛，未启用；历史报告不重写。

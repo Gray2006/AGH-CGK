@@ -37,14 +37,14 @@ class SamplingLocalModel(LargerLocalModel):
         return self.last_text
 
 
-def main():
+def main(fixtures=SESSIONS):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model")
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--embedding-cache")
     parser.add_argument("--mode", choices=("control", "economy", "adaptive"), required=True)
     parser.add_argument("--max-tokens", type=int, default=64)
-    parser.add_argument("--sessions", type=int, choices=range(1, len(SESSIONS) + 1), default=len(SESSIONS))
+    parser.add_argument("--sessions", type=int, choices=range(1, len(fixtures) + 1), default=len(fixtures))
     args = parser.parse_args()
     model = SamplingLocalModel(args.model, args.threads)
     encoder = None
@@ -57,7 +57,7 @@ def main():
         if args.mode == "control"
         else DialogueGenerationPolicy(sampling_enabled=(args.mode == "adaptive"), economy_enabled=True)
     )
-    sessions = SESSIONS[: args.sessions]
+    sessions = fixtures[: args.sessions]
     turn = 0
     with TemporaryDirectory() as tmp:
         path = str(Path(tmp) / "profile.json")

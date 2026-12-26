@@ -230,9 +230,9 @@ def read_affect(text: str, previous: str = "", *, prior: AffectiveReading | None
         parts = re.split(r"现在|如今|此刻|目前", text, maxsplit=1)
     current = _labels(parts[-1]) if len(parts) > 1 else _labels(text)
     earlier = _labels("，".join(parts[:-1])) if len(parts) > 1 else ()
-    if len(parts) == 1 and (previous or prior) and _FOLLOWUP.search(text):
-        # Only an explicit continuation can carry a previous cue. Unrelated new
-        # topics do not receive inherited emotional guidance.
+    if len(parts) == 1 and len(current) < 2 and (previous or prior) and _FOLLOWUP.search(text):
+        # Explicit mixed feelings in the current turn take priority over a
+        # vague continuation marker; a real time transition is handled above.
         previous_reading = prior or read_affect(previous)
         old = previous_reading.current or (
             previous_reading.earlier if previous_reading.relation == "continuation" else ()

@@ -334,3 +334,12 @@ def test_short_practical_followup_receives_actual_user_context_not_invented_topi
     assert "有机会可以试试看" not in call["prompt"]
     assert "不猜任务" in call["system"]
     assert out["llm_calls"] == 1
+
+
+def test_simultaneous_explicit_cues_do_not_inherit_vague_unrelated_history():
+    previous = "我对工作很焦虑。"
+    reading = read_affect("我有点内疚，但还是很感激。", previous)
+    assert reading.current == ("guilt", "gratitude")
+    assert reading.relation == "coexist" and not reading.earlier
+    shift = read_affect("之前很焦虑，但现在又开心又紧张。", previous)
+    assert shift.relation == "shift" and shift.earlier == ("anxiety",)
