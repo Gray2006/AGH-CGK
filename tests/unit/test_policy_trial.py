@@ -169,24 +169,28 @@ def test_sampling_telemetry_must_be_exercised_and_match():
         PolicyRun(IDENTITY, None, as_log(no_measurement))
 
 
-def test_checked_in_real_trial_reproduces_without_model_calls():
+@pytest.mark.parametrize("sessions,delta,tokens", ((2, -1, -11.32), (5, 0, 0.17)))
+def test_checked_in_real_trial_reproduces_without_model_calls(sessions, delta, tokens):
     import subprocess
     import sys
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[2]
+    path = "docs/evaluation/"
+    suffix = "-40" if sessions == 5 else ""
+    baseline = "policy-trial-adaptive-40.jsonl" if sessions == 5 else "practical-intent-adaptive-16.jsonl"
     result = subprocess.run(
         [
             sys.executable,
             "examples/review_generation_trial.py",
-            "docs/evaluation/practical-intent-adaptive-16.jsonl",
-            "docs/evaluation/policy-trial-economy-16.jsonl",
+            path + baseline,
+            path + f"policy-trial-economy-{sessions * 8}.jsonl",
             "--baseline-manifest",
-            "docs/evaluation/policy-trial-adaptive-manifest.json",
+            path + f"policy-trial-adaptive{suffix}-manifest.json",
             "--candidate-manifest",
-            "docs/evaluation/policy-trial-economy-manifest.json",
+            path + f"policy-trial-economy{suffix}-manifest.json",
             "--sessions",
-            "2",
+            str(sessions),
         ],
         cwd=root,
         capture_output=True,
@@ -194,11 +198,11 @@ def test_checked_in_real_trial_reproduces_without_model_calls():
         check=True,
     )
     report = json.loads(result.stdout)
-    expected = json.loads((root / "docs/evaluation/policy-trial-review.json").read_text(encoding="utf-8"))
+    expected = json.loads((root / (path + f"policy-trial-review{suffix}.json")).read_text(encoding="utf-8"))
     assert report == expected
-    assert report["eligible_for_host_review"] and report["fixture_sessions"] == 2
-    assert report["comparison"]["model_call_delta"] == -1
-    assert report["comparison"]["token_change_percent"] == -11.32
+    assert report["eligible_for_host_review"] and report["fixture_sessions"] == sessions
+    assert report["comparison"]["model_call_delta"] == delta
+    assert report["comparison"]["token_change_percent"] == tokens
 
 
 def test_cli_rejects_log_edited_after_manifest(tmp_path):

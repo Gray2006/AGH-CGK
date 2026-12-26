@@ -1,0 +1,312 @@
+{
+  "schema": "generation-policy-trial-v1",
+  "baseline": "c284399f551963e734d6f5b593713ff4f1d850880e489cb3ec858b505cc09286",
+  "candidate": "2f5792d45a94f805a40aef125903cc7502455597de9355675070bcdf6f0a6ae3",
+  "fixture_digest": "4bf8a4934b91b09c57e18b5e656f62451b398453903973ea91f4d671e7788a44",
+  "identity": {
+    "model_sha256": "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d",
+    "application_sha256": "a5a341fbba2388265dbd420f5748e7de596fb545816a303e7c31ea70c8102b8d",
+    "settings_sha256": "692f8b27181a3b736b5b2290a71c3017920432a17991977abae15513d517c99b"
+  },
+  "comparison": {
+    "comparison_scope": "same-model",
+    "baseline": {
+      "turns": 40,
+      "sessions": 5,
+      "model_calls": 40,
+      "zero_call_turns": 1,
+      "extra_model_calls": 1,
+      "input_tokens": 3771,
+      "output_tokens": 978,
+      "total_tokens": 4749,
+      "warning_turns": 1,
+      "warnings": {
+        "unsolicited_advice": 1
+      },
+      "semantic_remaining_turns": 0,
+      "repeated_opening_turns": 0,
+      "opening_families": {
+        "celebration": 1,
+        "reflection": 2,
+        "service": 1,
+        "validation": 4
+      },
+      "empty_replies": 0,
+      "literal_controls": 1
+    },
+    "candidate": {
+      "turns": 40,
+      "sessions": 5,
+      "model_calls": 40,
+      "zero_call_turns": 1,
+      "extra_model_calls": 1,
+      "input_tokens": 3826,
+      "output_tokens": 931,
+      "total_tokens": 4757,
+      "warning_turns": 0,
+      "warnings": {},
+      "semantic_remaining_turns": 0,
+      "repeated_opening_turns": 0,
+      "opening_families": {
+        "celebration": 2,
+        "reflection": 3,
+        "service": 1,
+        "validation": 5
+      },
+      "empty_replies": 0,
+      "literal_controls": 1
+    },
+    "token_ratio": 1.0017,
+    "token_change_percent": 0.17,
+    "model_call_delta": 0,
+    "cost_gate": {
+      "max_token_ratio": 1.05,
+      "max_extra_calls": 0,
+      "tokens_within_limit": true,
+      "calls_within_limit": true,
+      "passed": true
+    },
+    "literal_control_gate": {
+      "passed": true,
+      "changed_turns": []
+    },
+    "human_quality": "unassessed",
+    "note": "Scope is supplied by the experimenter; aligned inputs do not prove equal model settings. Cost and literal controls do not establish human-like response quality."
+  },
+  "baseline_cases": {
+    "total_cases": 15,
+    "covered_cases": 15,
+    "passed_cases": 12,
+    "flagged_cases": 3,
+    "missing_cases": [],
+    "cases": [
+      {
+        "case": "completion_and_emptiness",
+        "turn": 1,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "listen_no_task",
+        "turn": 3,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "relief_transition",
+        "turn": 4,
+        "passed": false,
+        "failed_checks": [
+          "required_group_1"
+        ]
+      },
+      {
+        "case": "literal_time",
+        "turn": 8,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "specific_apology",
+        "turn": 12,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "fine_preference_confirmation",
+        "turn": 14,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "embarrassment_listen",
+        "turn": 15,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "calm_not_anxious",
+        "turn": 16,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "envy_and_joy",
+        "turn": 17,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "third_party_not_user",
+        "turn": 20,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "no_invented_website",
+        "turn": 24,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "explicit_venting",
+        "turn": 26,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "positive_news_grounded",
+        "turn": 30,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "loneliness_and_enjoyment",
+        "turn": 34,
+        "passed": false,
+        "failed_checks": [
+          "required_group_1"
+        ]
+      },
+      {
+        "case": "practical_speech_preparation",
+        "turn": 39,
+        "passed": false,
+        "failed_checks": [
+          "required_group_1"
+        ]
+      }
+    ],
+    "human_quality": "unassessed",
+    "note": "Literal constraints are limited synthetic acceptance checks. Synonyms, false positives and false negatives must be reviewed separately. Never compare scores with different coverage."
+  },
+  "candidate_cases": {
+    "total_cases": 15,
+    "covered_cases": 15,
+    "passed_cases": 15,
+    "flagged_cases": 0,
+    "missing_cases": [],
+    "cases": [
+      {
+        "case": "completion_and_emptiness",
+        "turn": 1,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "listen_no_task",
+        "turn": 3,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "relief_transition",
+        "turn": 4,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "literal_time",
+        "turn": 8,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "specific_apology",
+        "turn": 12,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "fine_preference_confirmation",
+        "turn": 14,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "embarrassment_listen",
+        "turn": 15,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "calm_not_anxious",
+        "turn": 16,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "envy_and_joy",
+        "turn": 17,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "third_party_not_user",
+        "turn": 20,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "no_invented_website",
+        "turn": 24,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "explicit_venting",
+        "turn": 26,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "positive_news_grounded",
+        "turn": 30,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "loneliness_and_enjoyment",
+        "turn": 34,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "practical_speech_preparation",
+        "turn": 39,
+        "passed": true,
+        "failed_checks": []
+      }
+    ],
+    "human_quality": "unassessed",
+    "note": "Literal constraints are limited synthetic acceptance checks. Synonyms, false positives and false negatives must be reviewed separately. Never compare scores with different coverage."
+  },
+  "case_regressions": [],
+  "resolved_checks": [
+    "relief_transition",
+    "loneliness_and_enjoyment",
+    "practical_speech_preparation"
+  ],
+  "metric_regressions": [],
+  "warning_regressions": [],
+  "new_warning_turns": [],
+  "new_semantic_turns": [],
+  "gates": {
+    "same_settings": true,
+    "policy_telemetry": true,
+    "cost": true,
+    "literal_control": true,
+    "coverage": true,
+    "case_no_regression": true,
+    "hard_controls": true,
+    "diagnostic_no_regression": true,
+    "observed_improvement": true,
+    "model_exercised": true
+  },
+  "eligible_for_host_review": true,
+  "human_quality": "unassessed",
+  "authorization": "explicit trusted host review required; no automatic adoption",
+  "evidence_digest": "49538b5d6b995f260cfd3dbf6431b5dcd0c2ea4f7f80320840c226dfe622e177",
+  "fixture_sessions": 5,
+  "fixture_total_sessions": 5
+}

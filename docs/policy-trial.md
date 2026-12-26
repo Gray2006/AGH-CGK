@@ -38,7 +38,24 @@ The host must keep these functions out of untrusted model tool access. They are 
 | 文字约束（8条覆盖） | 7/8 | 8/8 |
 | 原样复述 | 正确，零调用 | 正确，零调用 |
 
-固定门槛均通过，`eligible_for_host_review=true`，**尚未批准或采用为默认策略**。第4轮从“那真是太好了，我们现在聊点别的吧。”变为“那真是太好了，有什么让你感到释然的吗？”，能够回应转折，但仍是较通用的表达；第16轮仍有空泛评价和追问。本轮只覆盖8项场景约束，无法替代完整40轮测试、不同模型对照或独立自然度评审。完整40轮对照作为后续候选验收。真实日志：[基线](evaluation/practical-intent-adaptive-16.jsonl)、[经济候选](evaluation/policy-trial-economy-16.jsonl)，[纯离线验收报告](evaluation/policy-trial-review.json)。
+固定门槛均通过，`eligible_for_host_review=true`，**尚未批准或采用为默认策略**。第4轮从“那真是太好了，我们现在聊点别的吧。”变为“那真是太好了，有什么让你感到释然的吗？”，能够回应转折，但仍是较通用的表达；第16轮仍有空泛评价和追问。本轮只覆盖8项场景约束，无法替代完整40轮测试、不同模型对照或独立自然度评审。完整40轮复测另见下。真实日志：[基线](evaluation/practical-intent-adaptive-16.jsonl)、[经济候选](evaluation/policy-trial-economy-16.jsonl)，[纯离线验收报告](evaluation/policy-trial-review.json)。
+
+
+## 完整40轮独立复测
+
+同一模型和应用源码，新的独立5会话全量试验；两组均为4 CPU线程（因此不把16轮和40轮成本直接混比），其余设置一致。独立[40轮宿主指纹](evaluation/policy-trial-provenance-40.json)。
+
+| 指标 | 动态采样基线 | 经济候选 |
+| --- | ---: | ---: |
+| 模型调用 | 40 | 40 |
+| 输入 Token | 3771 | 3826 |
+| 输出 Token | 978 | 931 |
+| 总计 | 4749 | 4757 (+0.17%) |
+| 警告轮次 | 1 | 0 |
+| 场景文字约束（全量15项） | 12/15 | 15/15 |
+| 原样复述 | 正确，零调用 | 正确，零调用 |
+
+所有独立门槛通过，未出现新增规则或检测到的诊断退步，允许宿主审查；仍未批准、未修改正式默认值。16轮节省11.32%的结果不能外推到全量40轮，完整候选成本基本持平。第39轮演讲请求从“准备一些应对突发情况的简短应对语”变为“准备一些简短的开场白和结尾语”，更贴近该实际任务。但第34轮“偶尔觉得很孤单，但同时也挺享受自己的时间”仍只回答独处的好处，文字规则因为“独处”和“时间”等表达而通过；不应把15/15当作完整理解或真人质量。第16轮平静纠正同样还有泛泛劝导，需另修。获准审查不代表获准发布。日志：[动态采样40轮](evaluation/policy-trial-adaptive-40.jsonl)、[经济40轮](evaluation/policy-trial-economy-40.jsonl)，[完整验收报告](evaluation/policy-trial-review-40.json)。
 
 ## 在无模型环境中复验
 
@@ -52,3 +69,15 @@ python examples/review_generation_trial.py \
 ```
 
 命令只读取合成日志、宿主记录的完整配置快照和固定规则，不访问模型或网络，不执行自动发布。日志内容按 LF 换行规范化后校验 SHA-256。指纹中的代码文件、嵌入文件采用各文件 SHA-256，字典按 UTF-8、键排序、无空白分隔符的 JSON 序列化再 SHA-256；模型单文件为实际权重 SHA-256。模型权重不包含在项目中。结果可作为宿主独立审查的一个输入，即使通过也不能证明真实用户会认为语言更人性化。
+
+
+全量40轮复验：
+
+```bash
+python examples/review_generation_trial.py \
+  docs/evaluation/policy-trial-adaptive-40.jsonl \
+  docs/evaluation/policy-trial-economy-40.jsonl \
+  --baseline-manifest docs/evaluation/policy-trial-adaptive-40-manifest.json \
+  --candidate-manifest docs/evaluation/policy-trial-economy-40-manifest.json \
+  --sessions 5
+```
