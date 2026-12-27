@@ -88,10 +88,53 @@ def lookup(data, text, now):
     }
 
 
+def trim_decode_loop(text):
+    """Detect two copies followed by a truncated third, with no novel ending."""
+    parts = re.split(r"(?<=[。！？])", text.rstrip())
+    if len(parts) < 3 or not re.match(r"^[一-鿿]{8}", parts[-1].strip()):
+        return text
+    first, second, tail = (part.strip() for part in parts[-3:])
+    if not second.startswith(tail) or not first.startswith(tail[:8]):
+        return text
+    if not first.startswith(second[:-1]):
+        # A redundant closing clause must already occur verbatim,
+        # and the rest may only differ in grammatical particles.
+        body, sep, closing = second[:-1].rpartition("，")
+        if not sep or not closing or closing not in "".join(parts[:-3]):
+            return text
+        if re.sub("[是的]", "", first[:-1]) != re.sub("[是的]", "", body):
+            return text
+    keep = "".join(parts[:-2]).rstrip()
+    if first.startswith(("这个回答", "该回答", "这段回复")) and len(parts) > 3:
+        keep = "".join(parts[:-3]).rstrip()
+    return keep or text
+
+
 def polish(text, query, specific, history):
     """Only remove detachable material; never invent missing body text."""
     if re.search("引用|复述|翻译|原文|原样|免责声明|你是.*AI|证明", query, re.I):
         return text
+    if (
+        not re.search(r"剧本|对话|角色|示例|例子|代码|模拟|脚本|台词|举例|示范|写|格式|模板", query)
+        and "```" not in text
+    ):
+        # Stop at an invented next turn only after a complete response.
+        text = re.split(r"(?<=[。！？!?])[ \t]*\n\s*(?:用户|User)[:：]", text, maxsplit=1)[0]
+        text = trim_decode_loop(text)
+        # Repeated closing lines are a common decoding loop. Do not
+        # suppress repeated words within a sentence or across speakers.
+        lines = text.rstrip().splitlines()
+        while len(lines) > 1 and lines[-1].strip() and lines[-1].strip()[-1] in "。！？!?":
+            previous = len(lines) - 2
+            while previous >= 0 and not lines[previous].strip():
+                previous -= 1
+            if previous < 0 or lines[previous].strip() != lines[-1].strip():
+                break
+            del lines[previous + 1 :]
+        if lines and len(lines) > 1 and re.fullmatch(r"用户[，,]你好[！!。]", lines[-1].strip()):
+            lines.pop()
+        if lines and len(lines) < len(text.rstrip().splitlines()):
+            text = "\n".join(lines).rstrip() or text
     clean = re.sub(
         r"^(?:作为(?:一个|一名)?\s*AI(?:语言模型|助手|模型)?[，,]\s*|As an AI(?: language model)?[, ]+)",
         "",
@@ -126,6 +169,10 @@ def select_recall(record, concise, recent):
         if record.get("memory_tier") != "milestone":
             candidates.append(recall_feeling(record, followup=True))
 
+    return least_recent(candidates, recent)
+
+
+def least_recent(candidates, recent):
     def rank(answer):
         signature = key(re.sub(r"[^一-鿿a-zA-Z]", "", answer))
         return recent.index(signature) if signature in recent else -1

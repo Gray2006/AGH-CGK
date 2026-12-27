@@ -15,7 +15,7 @@ from ..adapters.agh_adapter import BudgetExceeded, BudgetVector
 from ..leases.lease import LeaseDenied
 from ..ledger_adapter import PurposeCapExceeded
 from ..retrieval.injection import wrap_untrusted
-from . import open_memory
+from . import goals, open_memory
 from .continuity import (
     SCENES,
     STYLE_KEYS,
@@ -237,6 +237,7 @@ class Preferences:
     emotional_style: str = "natural"
     repair_counts: dict[str, int] = field(default_factory=dict)
     expression_scores: dict[str, int] = field(default_factory=dict)
+    goal_links: dict[str, dict[str, Any]] = field(default_factory=dict)
     named_events: dict[str, dict[str, Any]] = field(default_factory=dict)
     emotion_topics: dict[str, dict[str, Any]] = field(default_factory=dict)
     emotion_milestones: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -259,6 +260,7 @@ class Preferences:
             and type(self.register) is int
             and -4 <= self.register <= 4
             and self.emotional_style in ("natural", "gentle")
+            and goals.valid(self.goal_links)
             and open_memory.valid(self.named_events)
             and valid_topics(self.emotion_topics)
             and valid_topics(self.emotion_milestones)

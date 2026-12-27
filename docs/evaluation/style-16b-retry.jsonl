@@ -1,0 +1,8 @@
+{"query": "明天第一次给全组做汇报，我很紧张。", "enabled": false, "style": "natural", "reply": "你紧张的时候，可以尝试深呼吸，专注于当前的任务，而不是担心结果。", "calls": 1, "short_complete": true}
+{"query": "明天第一次给全组做汇报，我很紧张。", "enabled": true, "style": "concise", "reply": "你这个担心是很多人都会有的情绪，尤其在关键时刻。但愿你汇报顺利，一切顺利。", "calls": 1, "short_complete": true}
+{"query": "我很焦虑，毕业论文还差一大截。", "enabled": false, "style": "natural", "reply": "写论文确实是一个挑战，尤其是在毕业阶段，你可能会感到焦虑和压力。但是，如果你能够确定你的毕业论文还差一大截，那么你已经找到了一种方法来减轻你的焦虑和压力。", "calls": 1, "short_complete": false}
+{"query": "我很焦虑，毕业论文还差一大截。", "enabled": true, "style": "concise", "reply": "你焦虑的心情可以理解，但愿你能够顺利完成毕业论文。", "calls": 1, "short_complete": true}
+{"query": "我担心明天的面试，紧张得睡不着。", "enabled": false, "style": "natural", "reply": "你担心明天的面试，紧张得睡不着。", "calls": 1, "short_complete": true}
+{"query": "我担心明天的面试，紧张得睡不着。", "enabled": true, "style": "concise", "reply": "你担心的是什么呢？", "calls": 1, "short_complete": true}
+{"query": "第一次一个人出远门，我很紧张。", "enabled": false, "style": "natural", "reply": "紧张是正常的，尤其第一次独自旅行。旅游或出差经常需要离开熟悉的环境，旅行或出差可能会带来紧张，这是常有的事情。", "calls": 1, "short_complete": false}
+{"query": "第一次一个人出远门，我很紧张。", "enabled": true, "style": "concise", "reply": "你紧张的心情，我们理解。你正在经历一个适应和过渡期，这是很常见的。你正在经历一个适应和过渡期，这很常见，我们理解。", "calls": 1, "short_complete": false}

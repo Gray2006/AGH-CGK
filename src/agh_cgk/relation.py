@@ -20,6 +20,7 @@ from .adapters.llm_real.client import LLMError
 from .ledger_adapter import PurposeCapExceeded
 from .memory.persona import PersonaGraph
 from .retrieval.injection import wrap_untrusted
+from .user_relation import goals, validation
 from .user_relation import open_memory as named
 from .user_relation.adaptation import (
     DialogueMemory,
@@ -148,6 +149,8 @@ class RelationLayer:
     optional_revision_limit: int = field(default=2, kw_only=True)
     cognitive_kernel: Any = field(default=None, kw_only=True, repr=False)
     longitudinal_feedback: bool = field(default=False, kw_only=True)
+    verified_style: bool = field(default=False, kw_only=True)
+    goal_memory: bool = field(default=False, kw_only=True)
     open_memory: bool = field(default=False, kw_only=True)
     remember_emotions: bool = field(default=True, kw_only=True)
     remember_outcomes: bool = field(default=False, kw_only=True)
@@ -782,6 +785,7 @@ class RelationLayer:
         dialogue = deepcopy(self.dialogue.export())
         now = self.ctx.clock.now_ms()
         for prefs in [dialogue["prefs"], *(c["prefs"] for c in dialogue["checkpoints"])]:
+            prefs["goal_links"] = goals.active(prefs.get("goal_links", {}), now)
             prefs["named_events"] = named.active(prefs.get("named_events", {}), now)
             prefs["emotion_topics"] = current_topics(prefs.get("emotion_topics", {}), now)
             prefs["event_outcomes"] = current_outcomes(prefs.get("event_outcomes", {}), now)
@@ -814,12 +818,14 @@ class RelationLayer:
         data = json.loads(target.read_text(encoding="utf-8"))
         memory = DialogueMemory.restore(data.get("dialogue", {}))
         now = self.ctx.clock.now_ms()
+        memory.prefs.goal_links = goals.active(memory.prefs.goal_links, now)
         memory.prefs.named_events = named.active(memory.prefs.named_events, now)
         memory.prefs.emotion_topics = current_topics(memory.prefs.emotion_topics, now)
         memory.prefs.event_outcomes = current_outcomes(memory.prefs.event_outcomes, now)
         memory.prefs.emotion_milestones = current_topics(memory.prefs.emotion_milestones, now, ttl_ms=MILESTONE_TTL_MS)
         for checkpoint in memory.checkpoints:
             prefs = checkpoint["prefs"]
+            prefs["goal_links"] = goals.active(prefs.get("goal_links", {}), now)
             prefs["named_events"] = named.active(prefs.get("named_events", {}), now)
             prefs["emotion_topics"] = current_topics(prefs.get("emotion_topics", {}), now)
             prefs["event_outcomes"] = current_outcomes(prefs.get("event_outcomes", {}), now)
@@ -855,6 +861,16 @@ class RelationLayer:
             else (0.82 if self.semantic_encoder else 0.88),
         )
         return {"loaded": True, "path": str(target)}
+
+    def forget_goal(self, label=None):
+        memory = self.dialogue
+        memory.history.clear()
+        memory.recall_signatures.clear()
+        for data in [memory.prefs.goal_links, *(c["prefs"].setdefault("goal_links", {}) for c in memory.checkpoints)]:
+            if label is None:
+                data.clear()
+            else:
+                data.pop(goals.key(label), None)
 
     def forget_named_event(self, label=None):
         """Erase named experiences and their aliases from every snapshot."""
@@ -942,6 +958,7 @@ class RelationLayer:
         summary = self.dialogue.outcomes.summary(self.dialogue.rated)
         if self.longitudinal_feedback:
             ratings = self._comparison_ratings()
+            summary["style_validation"] = validation.evaluate(self.dialogue.outcomes.rows, ratings)
             summary["strategy_trials"] = self.dialogue.outcomes.strategy_trials(ratings)
             summary["substitution_vetoes"] = self.dialogue.outcomes.substitution_vetoes(ratings)
             summary["replacement_review"] = self.dialogue.outcomes.replacement_review(ratings)
@@ -1033,6 +1050,20 @@ class RelationLayer:
             if longitudinal:
                 ratings = self._comparison_ratings()
                 outcomes = self.dialogue.outcomes
+                if (
+                    self.verified_style
+                    and dynamic
+                    and scene not in preferences.style_by_scene
+                    and not any(n in preferences.style_by_nuance for n in (reading.current if reading else ()))
+                    and not preferences.direct
+                    and preferences.emotional_style == "natural"
+                ):
+                    review = validation.evaluate(outcomes.rows, ratings).get(scene)
+                    contextual = (
+                        review["candidate"]
+                        if review and review["status"] == "validated"
+                        else preferences.emotional_style
+                    )
                 substitutions = outcomes.strategy_trials(ratings) | outcomes.strategy_rollbacks(ratings)
             expression = select_expression(
                 meaning,
@@ -1741,6 +1772,15 @@ class RelationLayer:
         memory = self.dialogue
         previous = next(reversed(memory.moves), "")
         private = self.ctx.privacy.mode == AuditMode.PRIVACY_ONLY
+        goal_answer = (
+            goals.answer(memory.prefs.goal_links, user_message, self.ctx.clock.now_ms())
+            if self.goal_memory
+            and not private
+            and reply_text is None
+            and style != "verbatim"
+            and not wants_verbatim(user_message)
+            else None
+        )
         experience = (
             named.lookup(memory.prefs.named_events, user_message, self.ctx.clock.now_ms())
             if self.open_memory and self.remember_emotions and not private
@@ -1755,7 +1795,8 @@ class RelationLayer:
                 and style != "verbatim"
                 and not wants_verbatim(user_message)
                 and (
-                    (self.remember_emotions and (experience is not None or asks_topic_recall(user_message)))
+                    goal_answer is not None
+                    or (self.remember_emotions and (experience is not None or asks_topic_recall(user_message)))
                     or (self.remember_outcomes and asks_outcome_recall(user_message))
                     or memory.prefs.recall(user_message)
                     or (requested_term is not None and requested_term not in memory.prefs.aliases)
@@ -1789,6 +1830,8 @@ class RelationLayer:
                 self.feedback(previous, signal, note=user_message)
             prefs = deepcopy(memory.prefs)
             prefs.observe(user_message)
+            if self.goal_memory:
+                prefs.goal_links = goals.observe(prefs.goal_links, user_message, self.ctx.clock.now_ms())
             if self.remember_emotions:
                 now = self.ctx.clock.now_ms()
                 if self.open_memory:
@@ -1844,6 +1887,7 @@ class RelationLayer:
             and not confirmed_definition
             and not recalled
             and not missing_recall
+            and goal_answer is None
             and not emotion_recall
             and not event_recall
             and may_explore(user_message)
@@ -1897,6 +1941,22 @@ class RelationLayer:
                 references=[],
                 system_prompt_hash=None,
                 revision="memory_confirmation",
+                llm_tokens={"in": 0, "out": 0},
+            )
+        elif goal_answer:
+            out = self.respond(
+                semantic_content=named.least_recent(goal_answer, memory.recall_signatures),
+                appraisal=resolved,
+                style="verbatim",
+                response_id=response_id,
+                user_valence=valence,
+                query=user_message,
+            )
+            out.update(
+                revision="goal_recall",
+                applied_skills=[],
+                references=[],
+                system_prompt_hash=None,
                 llm_tokens={"in": 0, "out": 0},
             )
         elif recalled:
