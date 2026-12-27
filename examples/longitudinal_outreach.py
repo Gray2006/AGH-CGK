@@ -79,7 +79,7 @@ class FlashProbe:
         return self.client.last_usage()
 
 
-def evaluate(model, directory, candidate):
+def evaluate(model, directory, candidate, *, sessions=SESSIONS):
     path = str(Path(directory) / "profile.json")
     policy = AutonomyPolicy(
         enabled=True,
@@ -88,7 +88,7 @@ def evaluate(model, directory, candidate):
         research_daily=0,
         **({"conversational_outreach": True} if candidate else {}),
     )
-    for session, (day, key, phase, signal, first, second, topic) in enumerate(SESSIONS, 1):
+    for session, (day, key, phase, signal, first, second, topic) in enumerate(sessions, 1):
         clock = FakeClock((20000 + day) * DAY + 12 * HOUR)
         ctx = CGKContext(clock=clock, llm=model, budget=BudgetVector(compute_units=1000000, wall_ms=3600000, usd=1))
         sent = []

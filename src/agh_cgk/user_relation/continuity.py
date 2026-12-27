@@ -34,9 +34,11 @@ _TOPICS = {
     "study": (r"考试|学习|课程|作业|\b(?:exam|study)\b", "学习"),
     "work": (r"工作|同事|加班|报告|项目|\b(?:work|colleague)\b", "工作"),
     "creative": (r"画画|写作|创作|绘画|\b(?:drawing|writing)\b", "创作"),
-    "relationship": (r"朋友|伴侣|家人|\b(?:friend|partner|family)\b", "关系"),
+    "partner": (r"伴侣|\bpartner\b", "伴侣"),
+    "friendship": (r"朋友|\bfriend\b", "朋友"),
+    "family": (r"家人|\bfamily\b", "家人"),
 }
-TOPICS = frozenset(_TOPICS)
+TOPICS = frozenset(_TOPICS) | {"relationship"}  # legacy profiles
 STYLES = frozenset(("gentle", "natural", "listening", "concise", "playful", "plain"))
 STYLE_KEYS = frozenset(f"{scene}.{style}" for scene in SCENES for style in STYLES)
 _STYLE_PATTERNS = {
@@ -138,13 +140,26 @@ def consolidate_topic(
     return retained
 
 
+def _personal_report(text):
+    """Allow a bounded shared experience with a separate first-person feeling."""
+    social = re.fullmatch(
+        r"(?:我(?:和|跟|与)(?:朋友|同事|同学|家人)(?:吵架|争吵|闹矛盾|和好|团聚|见面|聚会|合作|一起工作)(?:了)?|"
+        r"(?:同事|同学|朋友|家人)(?:抢了我的功劳|表扬了我|批评了我|误会了我|帮助了我|支持了我))[，,]\s*"
+        r"(我(?:现在|当时|真的|觉得|感到|有点|特别|很|非常|挺|太)*"
+        r"(?:难过|伤心|失落|开心|高兴|生气|愤怒|紧张|焦虑|委屈|松了口气))[。！!]?",
+        text.strip(),
+    )
+    return social[1] if social else text
+
+
 def observe_topic(data: dict[str, dict[str, Any]], text: str, now: int) -> dict[str, dict[str, Any]]:
     """Only explicit first-person self-report tied to one allowed category."""
     active = current_topics(data, now)
     topic = personal_topic(text)
+    report = _personal_report(text)
     if (
         topic is None
-        or unreliable_memory(text)
+        or unreliable_memory(report)
         or mentions_topic_recall(text)
         or not re.search(r"我|自己|\bI\b|\bmy\b", text, re.I)
         or re.search(
@@ -156,13 +171,13 @@ def observe_topic(data: dict[str, dict[str, Any]], text: str, now: int) -> dict[
         return active
     # Prefer the current explicit report rather than a historical/retracted
     # cue. Legacy cues are only a fallback when no finer reading is present.
-    reading = read_affect(text)
+    reading = read_affect(report)
     if reading.current:
         scene = "calm" if reading.current == ("calm",) else reading.scene
     elif reading.earlier or reading.intent != "normal":
         return active
     else:
-        scene = expression_scene(text)
+        scene = expression_scene(report)
     if scene not in MEMORY_SCENES:
         return active
     old = active.get(topic)
@@ -185,9 +200,13 @@ def topic_reference(
     if not data and not milestones:
         return None
     recalling = mentions_topic_recall(query)
-    if _REFERENCE_DENIAL.search(query) or (not recalling and (unreliable_memory(query) or _NEW_EPISODE.search(query))):
+    if _REFERENCE_DENIAL.search(query) or (
+        not recalling and (unreliable_memory(_personal_report(query)) or _NEW_EPISODE.search(query))
+    ):
         return None
     key = personal_topic(query)
+    if not recalling and re.search(r"(?:朋友|家人|同事|同学)(?:说|觉得|感到|告诉我|很|特别)", query):
+        return None
     value = current_topics(data, now).get(key or "")
     older = False
     if not value and milestones and recalling:
@@ -215,13 +234,15 @@ def topic_reference(
 
 def transition_hint(reference, text, scene):
     """Use only coarse, recent self-reports; shared categories need not denote the same event."""
-    if not reference or not scene or not re.search(r"我|自己", text) or unreliable_memory(text):
+    if not reference or not scene or not re.search(r"我|自己", text) or unreliable_memory(_personal_report(text)):
         return ""
     if re.search("别记|不用记|不要保存|忘掉|不想记|不要记|下次|以后|另一次|另一个|新的", text):
         return ""
     prior = reference["prior_scene"]
     if scene == "relief" and prior in (SCENES["anxiety"], SCENES["fatigue"]):
         return "这次能松口气，顺着当下的轻松回应，不推断结果或认定是同一件事。"
+    if scene == "joy" and prior in (SCENES["hurt"], SCENES["anger"]):
+        return "顺着这次说的开心回应，不重提之前的不快，不推断矛盾已经化解。"
     if scene == "hurt" and prior == SCENES["joy"]:
         return "当前的失落优先，别沿用先前庆祝的口吻，不把两次经历强行串联。"
     if scene == "anxiety" and prior == SCENES["relief"]:
@@ -381,15 +402,32 @@ class OutcomeWindow:
             }
         return trends
 
+    def substitution_vetoes(self, rated):
+        attempts = {}
+        for rid, row in self.rows.items():
+            if row["replaced"] and row["strategy"]:
+                pair = f"{row['replaced']}->{row['strategy']}"
+                attempts.setdefault(pair, []).append((row, rated.get(rid)))
+        vetoes = {}
+        for pair, history in attempts.items():
+            recent = history[-4:]
+            if any(row["flags"] for row, _ in recent):
+                vetoes[pair] = "quality_warning"
+            elif len(recent) >= 2 and all(signal in ("disliked", "corrected") for _, signal in recent[-2:]):
+                vetoes[pair] = "negative_streak"
+        return vetoes
+
     def strategy_rollbacks(self, rated: dict[str, str]) -> dict[str, str]:
         histories = self._votes(rated)
         # A single reversal cannot trigger a rollback. New votes or eviction can lift it.
         stable = {k: v[-4:].count(1) for k, v in histories.items() if len(v) >= 4}
         decisions = {}
+        blocked = self.substitution_vetoes(rated)
         for key, positives in stable.items():
             if positives > 1:
                 continue
             peers = [k for k, count in stable.items() if count >= 3 and k.partition(".")[0] == key.partition(".")[0]]
+            peers = [p for p in peers if f"{key}->{p}" not in blocked]
             if peers:
                 decisions[key] = max(peers, key=stable.get)
         return decisions
@@ -457,6 +495,9 @@ class OutcomeWindow:
                     else "no_gain"
                 ),
             )
+        for pair, reason in self.substitution_vetoes(rated).items():
+            if pair in reviews and reviews[pair]["verdict"] == "improved":
+                reviews[pair].update(verdict="needs_review", reason=reason)
         return reviews
 
     def rolling_scores(self, rated: dict[str, str], base: dict[str, int]) -> dict[str, int]:

@@ -98,7 +98,7 @@ _HYPOTHETICAL = re.compile(
     re.I,
 )
 _UNCERTAIN = re.compile(
-    r"可能|也说不准|说不准|没准|或许|说不好|不确定|没空|没想好|没决定|未确定|没确认|未确认|待定|看情况|据说|也许|大概|不一定|说不定|好像|似乎|估计|希望|打算|考虑|暂定|未必|不清楚|还没决定|"
+    r"(?:没(?:有)?|未)(?:最终|正式|完全)(?:确定|确认|决定)|可能|也说不准|说不准|没准|或许|说不好|不确定|没空|没想好|没决定|未确定|没确认|未确认|待定|看情况|据说|也许|大概|不一定|说不定|好像|似乎|估计|希望|打算|考虑|暂定|未必|不清楚|还没决定|"
     r"\b(?:might|maybe|perhaps|probably|possibly|unsure|not sure|may|could be)\b",
     re.I,
 )
@@ -204,7 +204,9 @@ def controls(text: str, custom_labels: dict[str, str] | None = None) -> tuple[bo
     mute, resolved = set(), set()
     stop = False
     for clause in _clauses(_QUOTES.sub("。", text)):
-        if re.search(r'["「」“”‘’`『』]', clause) or _UNCERTAIN.search(clause.replace("希望你", "")):
+        if _MUTE.search(clause) or _STOP_ALL.search(clause):
+            clause = re.sub(r"^(?:我)?希望(?:你)?(?=(?:以后|今后|从现在起)?(?:别|不要|不用|停止|禁止))", "", clause)
+        if re.search(r'["「」“”‘’`『』]', clause) or _UNCERTAIN.search(clause):
             continue
         if re.search(r"不是(?:说|让你|叫你)?(?:别|不要)|没(?:有)?(?:说|让你|叫你)(?:别|不要)", clause):
             continue
@@ -243,8 +245,14 @@ def infer_event(text: str, now: int, offset: int) -> dict | None:
         or re.search(r'["「」“”‘’`『』]', text)
     ):
         return None
-    if re.search(r"[,，]\s*(?:但(?:是)?|不过)?还?(?:不确定|不一定|没定|没确定|没决定|可能取消|尚未确定|未确认)", text):
-        return None
+    # Keep the qualifier attached to the preceding event, before clause splitting.
+    text = re.sub(
+        r"(?:[,，]\s*(?:但(?:是)?|不过)?|但(?:是)?|不过)\s*(?:也|还|其实|目前|现在|尚)*"
+        r"(?:(?:可能|也许|或许|说不定)(?:会)?(?:取消|延期|改期|不去|不参加)(?=\s*(?:[，,。；;！？!?]|了|$))|"
+        r"(?:没(?:有)?|未|不)(?:最终|完全|正式)?(?:确定|决定|确认|定)|不一定|待定)",
+        "待定，",
+        text,
+    )
     candidates = []
     contradicted = set()
     for clause in _clauses(text):

@@ -9,14 +9,14 @@ from agh_cgk.user_relation.initiative import LABELS
 from longitudinal_outreach import SESSIONS
 
 
-def summarize(rows):
-    if len(rows) != 4 * len(SESSIONS):
+def summarize(rows, *, sessions=SESSIONS):
+    if len(rows) != 4 * len(sessions):
         raise ValueError("incomplete timeline")
     messages = []
     drafts = []
     for i, row in enumerate(rows):
         session, turn = divmod(i, 4)
-        day, key, _, signal, first, second, topic = SESSIONS[session]
+        day, key, _, signal, first, second, topic = sessions[session]
         expected = (first, second, f"你还记得我之前谈到{topic}时的心情吗？", None)[turn]
         if (row["session"], row["day"], row["turn"], row["query"]) != (session + 1, day, turn + 1, expected):
             raise ValueError("unexpected session, turn, day or input")

@@ -485,24 +485,33 @@ class Preferences:
     ) -> str:
         mode, action = move.split(".")
         parts = [_MOVES[mode][action]] if include_move else []
-        if style in ("short", "concise") or preferred_style == "concise" or self.length == "short":
-            parts.append("尽量一两句，保留关键条件。")
-        elif self.length == "full":
-            parts.append("把原因和例子讲清楚。")
         query = own_words(current_request)
+        override = re.search(
+            r"(?:这次|这回|本次|仅此)(?:请|你|麻烦你)?(?:说|讲|写|解释|答|回答|回复)?(?:得)?(详细|展开|简短|简洁|精简)",
+            query,
+        )
+        length = self.length
+        if override:
+            length = "full" if override[1] in ("详细", "展开") else "short"
+        if length == "short" or (not override and (style in ("short", "concise") or preferred_style == "concise")):
+            parts.append("尽量一两句，保留关键条件。")
+        elif length == "full":
+            parts.append("把原因和例子讲清楚。")
         rhythm, tone = _voice_request(query) if re.search(r"这次|这回|本次|仅此", query) else ("", "")
-        rhythm = rhythm or self.preferred_rhythm
+        rhythm = rhythm or ("connected" if override and length == "full" else self.preferred_rhythm)
         tone = tone or self.preferred_register
         if rhythm == "short" or (rhythm == "auto" and self.rhythm >= 3):
             parts.append("用短句分开说，每句只讲一个意思。")
         elif (
             (rhythm == "connected" or (rhythm == "auto" and self.rhythm <= -3))
-            and self.length != "short"
+            and length != "short"
             and style not in ("short", "concise")
             and preferred_style != "concise"
         ):
             parts.append("用连贯的完整句衔接想法，少用碎片式分行。")
-        if self.humor == "off":
+        if self.humor == "off" or re.search(
+            r"(?:这次|这回|本次|仅此)(?:请)?(?:别|不要|不用)(?:再)?(?:开玩笑|玩梗|调侃)", query
+        ):
             parts.append("不要开玩笑或调侃。")
         elif (
             allow_humor
@@ -562,7 +571,8 @@ class DialogueMemory:
                 or help_handoff
                 or bool(
                     re.search(
-                        r"帮我想.{0,8}开场|^(?:我想要|给我|来)一句(?:能|可以)?(?:自然|轻松)?开场(?:的话|白)?[。！？!?]?$|该怎么开口|怎么跟[他她]说|"
+                        r"帮我想.{0,8}开场|^(?:我想要|给我|来)一句(?:能|可以)?"
+                        r"(?:(?:自然|轻松|委婉|不伤和气|不尴尬|礼貌|不冒犯)(?:一点)?的?)?开场(?:的话|白)?[。！？!?]?$|该怎么开口|怎么跟[他她]说|"
                         r"(?:这次|本次|现在|那就).{0,14}(?:给我.{0,8}(?:方法|办法|方案|步骤)|帮我想办法)",
                         query,
                     )

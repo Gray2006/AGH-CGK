@@ -58,12 +58,21 @@ class ResearchTopic:
     query: str
     priority: float = 0.5
     requires: tuple[str, ...] = ()
+    corroboration_query: str | None = None
+    counterexample_query: str | None = None
 
     def __post_init__(self):
         if not re.fullmatch(r"[a-z][a-z0-9_-]{1,39}", self.key):
             raise ValueError("invalid public topic key")
         if not re.fullmatch(r"[\w \-·]{2,100}", self.query) or not 0 <= self.priority <= 1:
             raise ValueError("invalid public research query or priority")
+        for alternate in (self.corroboration_query, self.counterexample_query):
+            if alternate is not None and (
+                not isinstance(alternate, str)
+                or not alternate.strip()
+                or not re.fullmatch(r"[\w \-·]{2,100}", alternate)
+            ):
+                raise ValueError("invalid alternate public research query")
         if self.key in self.requires or len(set(self.requires)) != len(self.requires):
             raise ValueError("invalid prerequisites")
 
@@ -288,6 +297,16 @@ def _appraise(s: dict, kind: str, action_id: str, now: int):
     s["last_affect_at"] = now
 
 
+def _mentions_query(query: str, claim: str) -> bool:
+    """Match catalog phrases without counting 'queue' inside 'dequeue'."""
+    phrase = unicodedata.normalize("NFKC", query).casefold().strip()
+    if not phrase:
+        return False
+    left = r"(?<![a-z0-9_])" if phrase[0].isascii() else ""
+    right = r"(?![a-z0-9_])" if phrase[-1].isascii() else ""
+    return bool(re.search(left + re.escape(phrase) + right, unicodedata.normalize("NFKC", claim).casefold()))
+
+
 def research_quality(rows: list[RetrievalResult]) -> dict:
     """Observable diversity only. Different hosts do not establish factual independence."""
     pairs = set()
@@ -398,6 +417,7 @@ def conversational_invitation(body: str) -> bool:
         len(body) <= 64
         and len(re.findall(r"[?？]", body)) <= 1
         and not re.search(
+            r"^(?:我|我这边|你)?(?:最近|这阵子|这段时间)(?:正在|在|刚|忙着)(?:做|准备|参加|组织|筹备|研究|学习)|"
             r"刚才|刚刚|期间|接下来的|聊完|换话题|[上下本这]个?(?:周|星期|月)|[昨今明后前]天|今晚|昨晚|明晚|"
             r"听说|怎么样|如何了|结束|过了多久|通过了|失败了|顺利吗|随时找我|进度|结果|"
             r"记得回复|快回|务必|一定要|为什么还|你还在|你还是|你现在是不是|客服|请问您|"
@@ -792,6 +812,17 @@ class CognitiveKernel:
 
         return sorted(candidates, key=priority, reverse=True)
 
+    @staticmethod
+    def _lookup_mode(topic, memory, focus):
+        issue = memory.get("open_issue") or memory.get("last_quality", {}).get("verdict")
+        mode = "primary"
+        if focus == "failure_review" or issue in ("conflicting", "validation_failed"):
+            if topic.counterexample_query:
+                mode = "counterexample"
+        elif issue in ("single_origin", "duplicate_text", "incomplete", "empty") and topic.corroboration_query:
+            mode = "corroboration"
+        return "primary" if mode == memory.get("last_lookup") else mode
+
     def _proposal(self, candidate, state, active, suspended):
         score, key, unlocks, focus, parent, phase, prediction = candidate
         topic = self.topics[key]
@@ -832,6 +863,7 @@ class CognitiveKernel:
             "steps": steps,
             "phase": phase,
             "promotion_forecast": prediction,
+            "lookup_mode": self._lookup_mode(topic, memory, focus),
             "hypothesis": "source_agreement" if phase == "acquisition" else "prior_claim_stable",
             "strategy": self.policy.research_strategy,
         }
@@ -1157,19 +1189,34 @@ class CognitiveKernel:
 
             def evaluate_evidence(rows, rejected):
                 report = research_quality(rows)
+                if (
+                    act["lookup_mode"] != "primary"
+                    and rows
+                    and not all(_mentions_query(topic.query, r.claim) for r in rows)
+                ):
+                    report["verdict"] = "off_topic"
                 if metrics is not None:
                     metrics["hypothesis_result"] = research_progress.check_hypothesis(
                         act["hypothesis"], report["verdict"], rows, prior
                     )
                 if quality is not None:
                     quality.update(report, rejected=rejected)
+                if act["lookup_mode"] != "primary":
+                    return report["verdict"] == "diverse"
                 return not self.policy.require_source_diversity or report["verdict"] == "diverse"
 
-            loop = LearningLoop(ctx, retriever=_BoundedRetriever(self.retriever, topic.query))
+            lookup = {
+                "primary": topic.query,
+                "corroboration": topic.corroboration_query,
+                "counterexample": topic.counterexample_query,
+            }[act["lookup_mode"]]
+            if not lookup:
+                return "rejected"
+            loop = LearningLoop(ctx, retriever=_BoundedRetriever(self.retriever, lookup))
             result = loop.run_learning_cycle(
                 evidence_gate=evaluate_evidence,
                 question=act["question"],
-                query=topic.query,
+                query=lookup,
                 skill_id=skill_id,
                 budget_units=200,
                 wall_ms=5000,
@@ -1437,6 +1484,8 @@ class CognitiveKernel:
                 m = s["topics"].setdefault(act["topic"], {})
                 metrics["reflection"] = research_progress.reflect(m, status, quality, metrics["hypothesis_result"])
                 research_progress.remember(s["topics"], act, now, status, quality)
+                if quality:
+                    m["last_lookup"] = act["lookup_mode"]
                 m["last_quality"] = quality or {"verdict": "not_evaluated"}
                 ok = status in ("promoted", "unchanged")
                 previous = m.get("uncertainty", 1.0)
@@ -1489,7 +1538,7 @@ class CognitiveKernel:
             "score": act.get("score"),
             **metrics,
             **(
-                {k: act[k] for k in ("question", "goal", "steps", "phase", "promotion_forecast")}
+                {k: act[k] for k in ("question", "goal", "steps", "phase", "promotion_forecast", "lookup_mode")}
                 if act["kind"] == "research"
                 else {}
             ),

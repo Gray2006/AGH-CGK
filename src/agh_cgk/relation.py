@@ -852,12 +852,19 @@ class RelationLayer:
         """Clear one topic or all emotion memory, including rollback snapshots."""
         if topic is not None and topic not in TOPICS:
             raise ValueError("unknown emotion topic")
-        prefs = deepcopy(self.dialogue.prefs)
-        for data in (prefs.emotion_topics, prefs.emotion_milestones):
+
+        def erase(data):
             if topic is None:
                 data.clear()
+            elif topic == "relationship":
+                for key in ("relationship", "friendship", "family", "partner"):
+                    data.pop(key, None)
             else:
                 data.pop(topic, None)
+
+        prefs = deepcopy(self.dialogue.prefs)
+        for data in (prefs.emotion_topics, prefs.emotion_milestones):
+            erase(data)
         # Explicit erasure is a privacy control, not new learned capability.
         # Preserve the normal audit if possible; privacy-only or budget denial
         # must not block removal of personal data.
@@ -869,10 +876,7 @@ class RelationLayer:
         for checkpoint in self.dialogue.checkpoints:
             for memory_key in ("emotion_topics", "emotion_milestones"):
                 data = checkpoint["prefs"].setdefault(memory_key, {})
-                if topic is None:
-                    data.clear()
-                else:
-                    data.pop(topic, None)
+                erase(data)
         return True
 
     def forget_event_outcomes(self, topic: str | None = None) -> bool:
@@ -911,6 +915,7 @@ class RelationLayer:
         if self.longitudinal_feedback:
             ratings = self._comparison_ratings()
             summary["strategy_trials"] = self.dialogue.outcomes.strategy_trials(ratings)
+            summary["substitution_vetoes"] = self.dialogue.outcomes.substitution_vetoes(ratings)
             summary["replacement_review"] = self.dialogue.outcomes.replacement_review(ratings)
             summary["strategy_trends"] = self.dialogue.outcomes.strategy_trends(ratings)
             summary["strategy_rollbacks"] = self.dialogue.outcomes.strategy_rollbacks(ratings)
