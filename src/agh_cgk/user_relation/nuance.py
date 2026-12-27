@@ -125,6 +125,50 @@ _PAIRS = {
 }
 
 
+# Fixed appraisal cues only. An event mentioned nearby is not proof of a cause.
+_CAUSE_HINTS = {
+    "expectation_gap": "接住原先的期待与实际结果之间的落差，不说早该想到。",
+    "waiting": "回应等待消息的不确定，不把沉默解读成拒绝。",
+    "effort_unseen": "回应付出没有被看见的感受，不猜别人的动机。",
+    "uncertainty_resolved": "接住消息落定后的放松，不假定结果是好消息。",
+    "stated": "顺着对方自己说出的原因回应，不补心理分析。",
+    "unknown": "对方说原因还不清楚，别替对方找原因。",
+}
+
+
+def _cause_cue(text: str, current: tuple[str, ...]) -> str:
+    if (
+        not current
+        or not re.search("我", text)
+        or re.search(r"如果|要是|假如|是不是|可能是|也许|[?？]|他|她|朋友|同事|家人", text)
+    ):
+        return ""
+    if re.search(r"不是因为|并非因为|跟.{0,12}无关|不确定是不是", text):
+        return ""
+    for sentence in re.split(r"[。!！；;\n]", text):
+        labels = set(_labels(sentence)) & set(current)
+        if not labels or "我" not in sentence:
+            continue
+        if re.search(r"不知道为什么|不知为何|说不清(?:楚)?(?:是)?为什么|不知道原因", sentence):
+            return "unknown"
+        if "relief" in labels and re.search(
+            r"(?:终于|总算)(?:收到|等到|得知|有了).{0,10}(?:消息|答复|通知|结果|回复)", sentence
+        ):
+            return "uncertainty_resolved"
+        if labels & {"disappointment", "hurt", "anger", "regret"}:
+            if re.search(r"(?:原以为|本以为|以为|原本期待|本来盼着).{1,32}(?:结果|没想到|却|居然).{1,24}", sentence):
+                return "expectation_gap"
+            if re.search(r"(?:付出|努力|辛苦).{0,10}(?:没人看见|没人注意|没被看见|被忽略)", sentence):
+                return "effort_unseen"
+        if "anxiety" in labels and re.search(
+            r"(?:一直|迟迟|至今|还)(?:没(?:有)?收到|等不到|没等到).{0,8}(?:消息|回复|答复|通知|结果)", sentence
+        ):
+            return "waiting"
+        if re.search(r"因为[^，,]{2,40}[，,](?:所以)?我|我.{0,14}是因为[^，,]{2,40}", sentence):
+            return "stated"
+    return ""
+
+
 @dataclass(frozen=True)
 class AffectiveReading:
     current: tuple[str, ...] = ()
@@ -133,6 +177,7 @@ class AffectiveReading:
     intensity: str = "unspecified"
     intent: str = "normal"
     completion_contrast: bool = False
+    cause_cue: str = ""
 
     @property
     def scene(self) -> str:
@@ -145,6 +190,7 @@ class AffectiveReading:
     def detail_needed(self) -> bool:
         return bool(
             self.intent == "preference"
+            or self.cause_cue
             or self.relation in ("shift", "coexist", "contrast", "continuation", "eased")
             or self.intensity != "unspecified"
             or set(self.current) - _BASIC
@@ -158,6 +204,7 @@ class AffectiveReading:
             "intensity": self.intensity,
             "intent": self.intent,
             "completion_contrast": self.completion_contrast,
+            "cause_cue": self.cause_cue,
         }
 
     def paired_expression(self) -> tuple[str, tuple[str, ...]] | None:
@@ -174,6 +221,8 @@ class AffectiveReading:
             return "感受减弱，以现在为准，不擅自推断开心。"
         if not self.current:
             return ""
+        if self.cause_cue == "unknown" or (self.cause_cue and self.relation == "single"):
+            return _CAUSE_HINTS[self.cause_cue]
         if lean and self.relation == "single" and set(self.current) <= _BASIC:
             # Standard scene strategy already communicates this basic emotion.
             if self.intensity == "tentative":
@@ -193,6 +242,8 @@ class AffectiveReading:
             base = "回应并存的不同感受，不替人选一边或猜原因。"
         else:
             base = ""
+        if self.cause_cue:
+            base += _CAUSE_HINTS[self.cause_cue]
         # At most two short goals, no prompt copied from the user's text.
         base += "".join(_CUES[key][2] for key in self.current[:2])
         if self.intensity == "strong":
@@ -303,6 +354,7 @@ def read_affect(text: str, previous: str = "", *, prior: AffectiveReading | None
         intensity if current else "unspecified",
         intent=intent,
         completion_contrast=completion,
+        cause_cue=_cause_cue(current_text, current) if not completion else "",
     )
 
 

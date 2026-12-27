@@ -20,6 +20,7 @@ from typing import Any
 from urllib.parse import urlsplit
 from uuid import uuid4
 
+from . import research_progress
 from .adapters.agh_adapter import BudgetVector
 from .adapters.retrieval import RetrievalResult, Retriever
 from .audit_bundle import attach_anchor, build_bundle
@@ -705,12 +706,17 @@ class CognitiveKernel:
             if row["action"] == "research" and "unlocked" in row:
                 last[row["topic"]] = row
         demand = {}
+        ongoing = set()
+        rows = research_progress.observations(s["topics"], self.topics)
         # Only the last missing prerequisite unlocks an immediate new research opportunity.
         unlocks = {}
         for other, deps in self._ancestors.items():
             if other in suspended or deps.intersection(suspended):
                 continue
             missing = deps - active
+            journey = s["topics"].get(other, {}).get("journey")
+            if other not in active and journey and now - journey["rows"][-1]["at"] < 14 * DAY:
+                ongoing.update(missing | {other})
             if other not in active and missing:
                 for parent in missing:
                     demand[parent] = max(demand.get(parent, 0), self.topics[other].priority / len(missing))
@@ -747,12 +753,18 @@ class CognitiveKernel:
                 if parent:
                     utility += 0.07
                     reason = "follow_through"
+            phase = "review" if key in active else "acquisition"
+            prediction = research_progress.forecast(rows, key, phase)
+            if key in ongoing:
+                utility += 0.035
+            if phase == "acquisition":
+                utility += 0.06 * (prediction - 0.5)
             utility /= 1 + 0.35 * m.get("failures", 0)
-            candidates.append((utility, key, unlocks.get(key, 0), reason, parent))
+            candidates.append((utility, key, unlocks.get(key, 0), reason, parent, phase, prediction))
         return sorted(candidates, key=lambda a: (a[0], a[1]), reverse=True)
 
     def _proposal(self, candidate, state, active, suspended):
-        score, key, unlocks, focus, parent = candidate
+        score, key, unlocks, focus, parent, phase, prediction = candidate
         topic = self.topics[key]
         memory = state["topics"].get(key, {})
         question = self._question(topic, memory)
@@ -760,6 +772,11 @@ class CognitiveKernel:
             question = f"Which counterexamples challenge the findings about {topic.query}?"
         elif parent:
             question = f"After studying {self.topics[parent].query}, what independent evidence supports {topic.query}?"
+        elif focus in ("coverage", "prerequisite") and not memory.get("attempts"):
+            rows = research_progress.observations(state["topics"], self.topics)
+            issue = research_progress.summarize([r for r in rows if r["phase"] == phase])["recurring_issue"]
+            if issue:
+                question = self._question(topic, {"last_quality": {"verdict": issue}})
         # Ancestors were inserted in topological order during catalog validation.
         targets = [
             other
@@ -782,6 +799,8 @@ class CognitiveKernel:
             "unlocks": unlocks,
             "goal": goal,
             "steps": steps,
+            "phase": phase,
+            "promotion_forecast": prediction,
         }
 
     def research_plan(self, ctx: CGKContext) -> dict:
@@ -824,7 +843,13 @@ class CognitiveKernel:
             plan["if_invalidated"] = sorted(t for t in active if key in self._ancestors[t]) if key in active else []
             plan["if_deferred"] = next((other[1] for other in ranked if other[1] != key), None)
             choices.append(plan)
+        rows = research_progress.observations(state["topics"], self.topics)
         return {
+            "goals": research_progress.milestones(state["topics"], self._ancestors, active, struggling, suspended),
+            "calibration": {
+                phase: research_progress.summarize([r for r in rows if r["phase"] == phase])
+                for phase in ("acquisition", "review")
+            },
             "status": "ready" if choices else "idle_or_cap",
             "remaining": remaining,
             "gaps": gaps,
@@ -1329,6 +1354,7 @@ class CognitiveKernel:
             s["pending"] = None
             if act["kind"] == "research":
                 m = s["topics"].setdefault(act["topic"], {})
+                research_progress.remember(s["topics"], act, now, status, quality)
                 m["last_quality"] = quality or {"verdict": "not_evaluated"}
                 ok = status in ("promoted", "unchanged")
                 previous = m.get("uncertainty", 1.0)
@@ -1380,7 +1406,11 @@ class CognitiveKernel:
             "motivation": act.get("motivation"),
             "score": act.get("score"),
             **metrics,
-            **({k: act[k] for k in ("question", "goal", "steps")} if act["kind"] == "research" else {}),
+            **(
+                {k: act[k] for k in ("question", "goal", "steps", "phase", "promotion_forecast")}
+                if act["kind"] == "research"
+                else {}
+            ),
             **({"research_quality": quality} if quality else {}),
         }
 
