@@ -23,3 +23,20 @@ PYTHONPATH=../base-trial/src python examples/continuity_trial.py "$D16" > base16
 PYTHONPATH=src python examples/continuity_trial.py "$D16" > candidate16.jsonl
 PYTHONPATH=src python examples/practice_budget.py "$Q14" extended.jsonl > candidate14.jsonl
 ```
+
+## 实测结果
+
+| 指标 | 14B 基线 | 14B 候选 | 16B 基线 | 16B 候选 |
+| --- | ---: | ---: | ---: | ---: |
+| 模型调用 | 30 | 30 | 42 | 42 |
+| 本地回忆主题和最新感受命中 | 10/10 | 10/10 | 14/14 | 14/14 |
+| 回忆附加固定免责声明 | 10 | 0 | 14 | 0 |
+| 普通回复以“太好了”开头 | 5/20 | 2/20 | 0/28 | 0/28 |
+| 主动邀请放行 | 3/10 | 7/10 | 0/14 | 0/14 |
+| 第五次会话练习回复提到面试 | 否 | 是 | 否 | 是 |
+
+14B 候选第 16 天与第 92 天重复了同一句会议邀请。第 5 次会话的[加长实验](evaluation/practice-budget.jsonl)另用两次推理，固定候选系统提示只替换用户请求。原请求引出了英语或写作澄清。补全主题后给出了研究职位、模拟问答、录像回看等步骤，仍触及 192 token 上限。未将加长实验混入上表。
+
+16B 候选的演讲追问也接回了演讲，但面试回复只承诺给方案，未提供步骤。28 条普通回复里 25 条触及 48 token 上限，还出现中英文混杂和句内循环。新检测器标出 3 条循环，旧版没有这个警告，不能由警告数推断退化。主动草稿常偏题、重复或过长。两组均未放行，不能宣称主动交流在此模型上改善。低比特量化也可能影响表现。上述关键词、触发率与脚本反馈无法衡量真人自然度或长期收益。
+
+14B 复用[上轮候选作为基线](evaluation/social-14b-candidate.jsonl)，[新候选](evaluation/continuity-14b-candidate.jsonl)重新运行。16B 使用 mradermacher/DeepSeek-V2-Lite-Chat-GGUF 的 Q2_K 文件，SHA-256 为 cd262360794c912bd86fbf69781049e2418de242bd692062876ff36554fff71e。[16B 基线](evaluation/continuity-16b-base.jsonl)中断后通过[分段脚本](../examples/segmented_trial.py)重新喂入前 7 次会话已保存的模型输出，核对前 28 行逐字节一致后继续推理。重复播放不计入调用。[16B 候选](evaluation/continuity-16b-candidate.jsonl)一次跑完。两边均用 6 线程、温度 0、种子 42。执行 `python examples/check_continuity_trial.py` 可离线复核。

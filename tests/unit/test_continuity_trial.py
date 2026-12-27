@@ -127,3 +127,29 @@ def test_loop():
     assert "decoding_loop" in out["expression_warnings"]
     rel.feedback(out["response_id"], "liked")
     assert not rel.dialogue.prefs.expression_scores
+
+
+def test_archived_comparison(monkeypatch):
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    monkeypatch.syspath_prepend(str(root / "examples"))
+    from check_continuity_trial import compare
+
+    results = compare()
+    for name, row in results.items():
+        small = "14b" in name
+        candidate = name.startswith("continuity") and name.endswith("candidate")
+        assert row["hits"] == (10 if small else 14)
+        assert row["calls"] == 3 * row["hits"]
+        assert row["disclaimers"] == (0 if candidate else row["hits"])
+        assert row["interview"] is candidate
+        if small:
+            assert (row["opener"], row["captured"]) == ((2, 7) if candidate else (5, 3))
+        else:
+            assert row["correction"] and row["speech"] is candidate and row["captured"] == 0
+    base, new = map(
+        json.loads, (root / "docs/evaluation/practice-budget.jsonl").read_text(encoding="utf-8").splitlines()
+    )
+    assert base["system"] == new["system"] and "面试" in new["reply"]
