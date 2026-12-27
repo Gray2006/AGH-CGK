@@ -132,7 +132,7 @@ _CAUSE_HINTS = {
     "effort_unseen": "回应付出没有被看见的感受，不猜别人的动机。",
     "uncertainty_resolved": "接住消息落定后的放松，不假定结果是好消息。",
     "stated": "顺着对方自己说出的原因回应，不补心理分析。",
-    "unknown": "对方说原因还不清楚，别替对方找原因。",
+    "unknown": "接住当下的感受，允许暂时说不清，别追问或猜测原因。",
 }
 
 
@@ -149,7 +149,7 @@ def _cause_cue(text: str, current: tuple[str, ...]) -> str:
         labels = set(_labels(sentence)) & set(current)
         if not labels or "我" not in sentence:
             continue
-        if re.search(r"不知道为什么|不知为何|说不清(?:楚)?(?:是)?为什么|不知道原因", sentence):
+        if re.search(r"(?:不知道|说不清(?:楚)?(?:是)?|说不上来)(?:为什么|为啥|怎么回事|原因)|不知为何", sentence):
             return "unknown"
         if "relief" in labels and re.search(
             r"(?:终于|总算)(?:收到|等到|得知|有了).{0,10}(?:消息|答复|通知|结果|回复)", sentence
@@ -161,7 +161,8 @@ def _cause_cue(text: str, current: tuple[str, ...]) -> str:
             if re.search(r"(?:付出|努力|辛苦).{0,10}(?:没人看见|没人注意|没被看见|被忽略)", sentence):
                 return "effort_unseen"
         if "anxiety" in labels and re.search(
-            r"(?:一直|迟迟|至今|还)(?:没(?:有)?收到|等不到|没等到).{0,8}(?:消息|回复|答复|通知|结果)", sentence
+            r"(?:一直|迟迟|至今|还)(?:没(?:有)?收到|等不到|没等到).{0,8}(?:消息|回复|答复|通知|结果|回音|回信)",
+            sentence,
         ):
             return "waiting"
         if re.search(r"因为[^，,]{2,40}[，,](?:所以)?我|我.{0,14}是因为[^，,]{2,40}", sentence):

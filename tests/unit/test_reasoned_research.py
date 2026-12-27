@@ -166,3 +166,27 @@ def test_fixed_gpt_session_replay(monkeypatch, tmp_path):
     assert len(rows) == 10 and all(r["observed"] == r["expected"] and r["reply"] for r in rows)
     with pytest.raises(RuntimeError):
         model.complete("No second draft")
+
+
+@pytest.mark.parametrize(("code", "calls"), [("insufficient_quota", 1), ("rate_limit_exceeded", 3)])
+def test_openai_429_retry_and_redaction(monkeypatch, code, calls):
+    import io
+    import json
+    import urllib.error
+    import urllib.request
+
+    attempts = []
+
+    def reject(request, timeout):
+        attempts.append(request)
+        body = json.dumps({"error": {"code": code, "message": "private"}}).encode()
+        raise urllib.error.HTTPError(request.full_url, 429, "private", {}, io.BytesIO(body))
+
+    monkeypatch.setattr(urllib.request, "urlopen", reject)
+    client = RealLLM.from_env({"CGK_LLM_BACKEND": "openai", "OPENAI_API_KEY": "fake", "CGK_LLM_RETRY_SLEEP": "0"})
+    with pytest.raises(LLMError) as caught:
+        client.complete("hello")
+    assert caught.value.status == 429
+    assert len(attempts) == calls
+    assert "private" not in client.usage[-1].error
+    assert ("insufficient_quota" in str(caught.value)) == (calls == 1)

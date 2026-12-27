@@ -22,6 +22,10 @@ class LLMError(Exception):
         self.status = status
 
 
+class QuotaExceeded(LLMError):
+    """Further retries require a change to the account quota."""
+
+
 @dataclass
 class UsageRecord:
     provider: str
@@ -48,6 +52,15 @@ def urllib_transport(
             return response.status, json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         if url == "https://api.openai.com/v1/chat/completions":
+            if exc.code == 429:
+                # Only expose known codes. Provider messages may echo credentials.
+                try:
+                    payload = json.loads(exc.read(8192))
+                except (ValueError, OSError):
+                    payload = None
+                error = payload.get("error") if isinstance(payload, dict) else None
+                if isinstance(error, dict) and "insufficient_quota" in (error.get("code"), error.get("type")):
+                    raise QuotaExceeded("OpenAI HTTP 429 (insufficient_quota)", status=429) from None
             raise LLMError(f"OpenAI HTTP {exc.code}", status=exc.code) from None
         detail = exc.read().decode("utf-8", "replace")[:400]
         raise LLMError(f"HTTP {exc.code}: {detail}", status=exc.code) from exc
@@ -166,7 +179,7 @@ class RealLLM:
                 last_exc = exc
                 # retry only transient failures: timeout/transport/429/5xx
                 transient = exc.status is None or exc.status == 429 or exc.status >= 500
-                if not transient or attempt == self.max_retries:
+                if isinstance(exc, QuotaExceeded) or not transient or attempt == self.max_retries:
                     break
                 time.sleep(self.retry_sleep_s * (attempt + 1))
         if last_exc is not None:

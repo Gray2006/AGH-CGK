@@ -91,6 +91,9 @@ def test_bounded_history_excludes_interrupted_attempts_and_avoids_false_transfer
         ("我终于等到了答复，松了口气。", "uncertainty_resolved"),
         ("我的努力没人看见，我很委屈。", "effort_unseen"),
         ("因为面试改期，我很紧张。", "stated"),
+        ("我也说不上来为啥，今天特别难过。", "unknown"),
+        ("我不知道怎么回事，就是很难过。", "unknown"),
+        ("我一直没等到回音，有点焦虑。", "waiting"),
         ("我很难过，不知道为什么。", "unknown"),
     ],
 )
