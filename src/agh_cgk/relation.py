@@ -1018,6 +1018,7 @@ class RelationLayer:
                 move,
                 style=style,
                 preferred_style=expression.style,
+                current_request=user_message,
                 include_move=not (detailed or corrected_calm),
                 allow_humor=scene == "neutral"
                 and not temporary_direct

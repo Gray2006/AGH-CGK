@@ -20,6 +20,7 @@ from .program import (
     StepRecord,
     builtin_primitives,
 )
+from .transfer import RuleReview, compare_interventions, review_transfer
 
 __all__ = [
     "ConsistencyVote",
@@ -29,6 +30,7 @@ __all__ = [
     "ReasoningDeferred",
     "ReasoningProgram",
     "ReasoningRun",
+    "RuleReview",
     "StepRecord",
     "StepVerifier",
     "SymbolicRule",
@@ -36,6 +38,8 @@ __all__ = [
     "ThoughtTree",
     "apply_rules",
     "builtin_primitives",
+    "compare_interventions",
     "react_trace",
+    "review_transfer",
     "self_consistency",
 ]

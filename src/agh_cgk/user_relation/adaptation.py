@@ -155,6 +155,30 @@ def mode_for(text: str, appraisal: Appraisal) -> str:
     return "talk"
 
 
+def _voice_request(text: str) -> tuple[str, str]:
+    """Only fixed choices can enter the profile. Empty means no explicit change."""
+    rhythm = tone = ""
+    if re.search(
+        r"(?:我|朋友|同事|他|她)(?:自己)?(?:以后|这次|这回|下次)(?!希望你|想让你)|(?:以后|这次|下次)(?:我(?!希望你|想让你)|他|她|朋友|同事)",
+        text,
+    ):
+        return rhythm, tone
+    for clause in re.split(r"[，。！？,!?；;\n]", text):
+        if re.search(r"别|不要|不用|不喜欢|不希望|不想|不必|如果|假如|要是", clause):
+            continue
+        if re.search(r"恢复默认(?:的)?(?:说话|表达|聊天)风格", clause):
+            rhythm = tone = "auto"
+        if re.search(r"用短句", clause):
+            rhythm = "short"
+        elif re.search(r"(?:用|改成)(?:连贯的?)?完整句", clause):
+            rhythm = "connected"
+        if re.search(r"(?:语气|说话|表达)(?:请|再|更)?正式(?:一?点|一些)|用书面语", clause):
+            tone = "formal"
+        elif re.search(r"(?:语气|说话|表达)(?:请|再|更)?随意(?:一?点|一些)|用口语", clause):
+            tone = "casual"
+    return rhythm, tone
+
+
 @dataclass
 class Preferences:
     length: str = "normal"
@@ -164,6 +188,8 @@ class Preferences:
     scores: dict[str, int] = field(default_factory=dict)
     register: int = 0
     rhythm: int = 0
+    preferred_rhythm: str = "auto"
+    preferred_register: str = "auto"
     humor: str = "default"
     emotional_style: str = "natural"
     repair_counts: dict[str, int] = field(default_factory=dict)
@@ -180,6 +206,8 @@ class Preferences:
             self.length in ("short", "normal", "full")
             and type(self.followups) is bool
             and type(self.direct) is bool
+            and self.preferred_rhythm in ("auto", "short", "connected")
+            and self.preferred_register in ("auto", "formal", "casual")
             and type(self.rhythm) is int
             and -4 <= self.rhythm <= 4
             and self.humor in ("default", "light", "off")
@@ -238,6 +266,14 @@ class Preferences:
             elif len(clauses) >= 2 and min(map(len, clauses)) >= 14:
                 self.rhythm = max(-4, self.rhythm - 1)
         if durable:
+            rhythm, tone = _voice_request(text)
+            if rhythm:
+                self.preferred_rhythm = rhythm
+            if tone:
+                self.preferred_register = tone
+            if rhythm == tone == "auto":
+                self.rhythm = self.register = 0
+                self.humor = "default"
             if re.search(r"(?:别|不要|不用|不喜欢|不希望|不要再|少).{0,5}(?:开玩笑|幽默|玩梗|调侃)", text):
                 self.humor = "off"
             elif re.search(r"(?:可以|喜欢你|希望你|偶尔|适当|说话|聊得).{0,3}(?:开玩笑|幽默|玩梗)", text):
@@ -267,7 +303,7 @@ class Preferences:
                 self.direct = False
             if gentle_request:
                 self.direct = False
-        if not note and len(text) < 100:
+        if not note and len(text) < 100 and not re.search("这次|这回|本次|仅此", text):
             if re.search(r"哈哈|[啊呀嘛呗啦哦哎唉嘿][，。？！~！\s]*$|咱们|咋办|咋样", text):
                 self.register = min(4, self.register + 1)
             elif re.search(r"烦请|请您|劳烦|敬请|请说明|请提供", text):
@@ -415,7 +451,14 @@ class Preferences:
         return max(available, key=lambda m: self.scores.get(m, 0) - recent[-3:].count(m))
 
     def guidance(
-        self, move: str, *, style: str, preferred_style: str = "", include_move: bool = True, allow_humor: bool = False
+        self,
+        move: str,
+        *,
+        style: str,
+        preferred_style: str = "",
+        include_move: bool = True,
+        allow_humor: bool = False,
+        current_request: str = "",
     ) -> str:
         mode, action = move.split(".")
         parts = [_MOVES[mode][action]] if include_move else []
@@ -423,10 +466,14 @@ class Preferences:
             parts.append("尽量一两句，保留关键条件。")
         elif self.length == "full":
             parts.append("把原因和例子讲清楚。")
-        if self.rhythm >= 3:
+        query = own_words(current_request)
+        rhythm, tone = _voice_request(query) if re.search(r"这次|这回|本次|仅此", query) else ("", "")
+        rhythm = rhythm or self.preferred_rhythm
+        tone = tone or self.preferred_register
+        if rhythm == "short" or (rhythm == "auto" and self.rhythm >= 3):
             parts.append("用短句分开说，每句只讲一个意思。")
         elif (
-            self.rhythm <= -3
+            (rhythm == "connected" or (rhythm == "auto" and self.rhythm <= -3))
             and self.length != "short"
             and style not in ("short", "concise")
             and preferred_style != "concise"
@@ -436,15 +483,16 @@ class Preferences:
             parts.append("不要开玩笑或调侃。")
         elif (
             allow_humor
+            and tone != "formal"
             and self.humor == "light"
             and mode == "talk"
             and preferred_style == "natural"
             and not self.direct
         ):
             parts.append("仅在轻松闲聊且对方没有要求严肃时，可偶尔幽默一句，不拿对方开玩笑。")
-        if self.register >= 3:
+        if tone == "casual" or (tone == "auto" and self.register >= 3):
             parts.append("用轻松的日常口语，不刻意模仿对方的口头禅。")
-        elif self.register <= -3:
+        elif tone == "formal" or (tone == "auto" and self.register <= -3):
             parts.append("用克制、礼貌的书面表达。")
         if not self.followups:
             parts.append("不要在结尾追问。")

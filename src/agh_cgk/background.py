@@ -120,16 +120,21 @@ class SkillStore:
         self._snapshot_cache = snapshot
         return snapshot
 
-    def active_failure_flags(self) -> dict[str, bool]:
-        """Map active IDs to a repeated-failure flag without exposing evaluation IDs."""
+    def research_state(self) -> tuple[dict[str, bool], set[str]]:
+        """Read active failure flags and suspended IDs from the same verified snapshot."""
         _, skills, _ = self._read_snapshot()
-        return {
+        flags = {
             key: list(skill.versions[skill.active_version].outcomes.values())[-2:] == [False, False]
             for key, skill in skills.items()
             if not skill.pending_recheck
             and skill.active_version
             and skill.versions[skill.active_version].status == "promoted"
         }
+
+        return flags, {key for key, skill in skills.items() if skill.pending_recheck}
+
+    def active_failure_flags(self) -> dict[str, bool]:
+        return self.research_state()[0]
 
     def active_keys(self):
         return set(self.active_failure_flags())

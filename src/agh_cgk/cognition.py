@@ -671,11 +671,12 @@ class CognitiveKernel:
             return "认知状态偏积极：措辞可轻快自然，但别把自己的研究进展强加给本轮对话。"
         return ""
 
-    def _topic_health(self) -> tuple[set[str], set[str]]:
-        active = self.skill_store.active_failure_flags()
+    def _topic_health(self) -> tuple[set[str], set[str], set[str]]:
+        active, pending = self.skill_store.research_state()
         available = {key for key, t in self.topics.items() if "skill:" + t.query in active}
         eligible = {key for key in available if self._ancestors[key] <= available}
-        return eligible, {key for key in eligible if active["skill:" + self.topics[key].query]}
+        suspended = {key for key, t in self.topics.items() if "skill:" + t.query in pending}
+        return eligible, {key for key in eligible if active["skill:" + self.topics[key].query]}, suspended
 
     def _active_topics(self) -> set[str]:
         return self._topic_health()[0]
@@ -691,7 +692,11 @@ class CognitiveKernel:
             return f"Does current evidence still support the previous findings about {topic.query}?"
         return f"What can independent evidence establish about {topic.query}?"
 
-    def _select(self, s: dict, now: int, active: set[str], struggling: frozenset[str] | set[str] = frozenset()):
+    def _select(self, s, now, active, struggling=(), suspended=()):
+        ranked = self._rank(s, now, active, struggling, suspended)
+        return ranked[0] if ranked else None
+
+    def _rank(self, s, now, active, struggling, suspended):
         # If a topic gets repeatedly stuck, its curiosity score decays and it backs off.
         candidates = []
         # Completed work can move the next tick to the newly accessible part of the catalog.
@@ -703,6 +708,8 @@ class CognitiveKernel:
         # Only the last missing prerequisite unlocks an immediate new research opportunity.
         unlocks = {}
         for other, deps in self._ancestors.items():
+            if other in suspended or deps.intersection(suspended):
+                continue
             missing = deps - active
             if other not in active and missing:
                 for parent in missing:
@@ -712,7 +719,7 @@ class CognitiveKernel:
                 unlocks[key] = unlocks.get(key, 0) + 1
         for key, topic in self.topics.items():
             m = s["topics"].get(key, {})
-            if m.get("due", 0) > now or not self._ancestors[key] <= active:
+            if key in suspended or m.get("due", 0) > now or not self._ancestors[key] <= active:
                 continue
             novelty = 1 / (1 + m.get("attempts", 0))
             uncertainty = m.get("uncertainty", 1.0)
@@ -742,7 +749,87 @@ class CognitiveKernel:
                     reason = "follow_through"
             utility /= 1 + 0.35 * m.get("failures", 0)
             candidates.append((utility, key, unlocks.get(key, 0), reason, parent))
-        return max(candidates, default=None, key=lambda a: (a[0], a[1]))
+        return sorted(candidates, key=lambda a: (a[0], a[1]), reverse=True)
+
+    def _proposal(self, candidate, state, active, suspended):
+        score, key, unlocks, focus, parent = candidate
+        topic = self.topics[key]
+        memory = state["topics"].get(key, {})
+        question = self._question(topic, memory)
+        if focus == "failure_review":
+            question = f"Which counterexamples challenge the findings about {topic.query}?"
+        elif parent:
+            question = f"After studying {self.topics[parent].query}, what independent evidence supports {topic.query}?"
+        # Ancestors were inserted in topological order during catalog validation.
+        targets = [
+            other
+            for other, deps in self._ancestors.items()
+            if key in deps and other not in active and other not in suspended and not deps.intersection(suspended)
+        ]
+        goal = (
+            max(targets, key=lambda t: (self.topics[t].priority / len(self._ancestors[t] - active), t), default=key)
+            if key not in active
+            else key
+        )
+        steps = [key] + [k for k in self._ancestors if k in self._ancestors[goal] and k not in active and k != key]
+        if goal != key:
+            steps.append(goal)
+        return {
+            "topic": key,
+            "score": round(score, 4),
+            "question": question,
+            "focus": focus,
+            "unlocks": unlocks,
+            "goal": goal,
+            "steps": steps,
+        }
+
+    def research_plan(self, ctx: CGKContext) -> dict:
+        """Read-only research forecast, before outreach arbitration and actual budget reservation."""
+        if not self.policy.enabled or ctx.privacy.mode == AuditMode.PRIVACY_ONLY:
+            return {"status": "disabled_or_private"}
+        now = ctx.clock.now_ms()
+        state = self.store.snapshot()
+        if state["paused"] or now < state["last_clock"]:
+            return {"status": "paused_or_clock_reversed"}
+        if state["pending"] and state["pending"]["expires"] > now:
+            return {"status": "busy"}
+        active, struggling, suspended = self._topic_health()
+        remaining = max(0, self.policy.research_daily - sum(now - t < DAY for t in state["research_times"]))
+        gaps = {}
+        for key, deps in self._ancestors.items():
+            memory = state["topics"].get(key, {})
+            if key in suspended:
+                status = "suspended"
+            elif deps - active:
+                status = "blocked"
+            elif key in struggling:
+                status = "failing"
+            else:
+                status = "active" if key in active else "unknown"
+            gaps[key] = {
+                "state": status,
+                "missing": sorted(deps - active),
+                "evidence": memory.get("last_quality", {}).get("verdict", "not_evaluated"),
+                "wait_ms": max(0, memory.get("due", 0) - now),
+            }
+        ranked = self._rank(state, now, active, struggling, suspended) if remaining else []
+        choices = []
+        for candidate in ranked:
+            plan = self._proposal(candidate, state, active, suspended)
+            key = plan["topic"]
+            plan["if_promoted"] = sorted(
+                k for k, gap in gaps.items() if gap["state"] == "blocked" and gap["missing"] == [key]
+            )
+            plan["if_invalidated"] = sorted(t for t in active if key in self._ancestors[t]) if key in active else []
+            plan["if_deferred"] = next((other[1] for other in ranked if other[1] != key), None)
+            choices.append(plan)
+        return {
+            "status": "ready" if choices else "idle_or_cap",
+            "remaining": remaining,
+            "gaps": gaps,
+            "choices": choices,
+        }
 
     def _outreach_ready(self, s: dict, now: int, ctx: CGKContext, user_state: str):
         p = self.policy
@@ -804,7 +891,7 @@ class CognitiveKernel:
 
     def _reserve(self, ctx: CGKContext, user_state: str):
         now = ctx.clock.now_ms()
-        active, struggling = self._topic_health()
+        active, struggling, suspended = self._topic_health()
         with self.store.transaction() as s:
             if s["paused"] or now < s["last_clock"]:
                 return None, "paused_or_clock_reversed"
@@ -826,7 +913,7 @@ class CognitiveKernel:
                 s["latest_update"] = None
                 s["latest_update_id"] = None
             ready = self._outreach_ready(s, now, ctx, user_state)
-            selected = self._select(s, now, active, struggling)
+            selected = self._select(s, now, active, struggling, suspended)
             planned = self._motivation(s, now, selected, active) if ready else None
             if planned:
                 score, plan = planned
@@ -860,20 +947,9 @@ class CognitiveKernel:
                 elif "affect_turn" in act:
                     s["affect_episode_used"] = act["affect_turn"]
             elif selected and len(s["research_times"]) < self.policy.research_daily:
-                score, key, unlocks, focus, parent = selected
-                act = {"kind": "research", "topic": key, "score": round(score, 4)}
+                act = {"kind": "research", **self._proposal(selected, s, active, suspended)}
                 s["research_times"].append(now)
-                m = s["topics"].setdefault(key, {})
-                act["question"] = self._question(self.topics[key], m)
-                act["unlocks"] = unlocks
-                act["focus"] = focus
-                if focus == "failure_review":
-                    act["question"] = f"Which counterexamples challenge the findings about {self.topics[key].query}?"
-                elif parent:
-                    topic = self.topics[key]
-                    act["question"] = (
-                        f"After studying {self.topics[parent].query}, what independent evidence supports {topic.query}?"
-                    )
+                m = s["topics"].setdefault(act["topic"], {})
                 m["attempts"] = min(1000000, m.get("attempts", 0) + 1)
                 m["due"] = now + self.policy.revisit_ms
             else:
@@ -909,13 +985,16 @@ class CognitiveKernel:
 
     def _eligible_topics(self, ctx: CGKContext) -> set[str]:
         """Missing topics with all prerequisites active, independent of scheduler cooldowns."""
-        active = set()
+        active, suspended = set(), set()
         for key, topic in self.topics.items():
             skill_id = "skill:" + topic.query
+            skill = ctx.skills._skills.get(skill_id)
             candidate = ctx.skills.active(skill_id)
-            if candidate and candidate.status == "promoted" and not ctx.skills._skills[skill_id].pending_recheck:
+            if skill and skill.pending_recheck:
+                suspended.add(key)
+            elif candidate and candidate.status == "promoted":
                 active.add(key)
-        return {key for key, deps in self._ancestors.items() if key not in active and deps <= active}
+        return {key for key, deps in self._ancestors.items() if key not in active | suspended and deps <= active}
 
     def _research(self, topic: ResearchTopic, host: CGKContext, act: dict, quality: dict, metrics: dict) -> str:
         # Reserve host capacity before any external research; child ledger retains per-purpose checks.
@@ -1301,7 +1380,7 @@ class CognitiveKernel:
             "motivation": act.get("motivation"),
             "score": act.get("score"),
             **metrics,
-            **({"question": act["question"]} if act["kind"] == "research" else {}),
+            **({k: act[k] for k in ("question", "goal", "steps")} if act["kind"] == "research" else {}),
             **({"research_quality": quality} if quality else {}),
         }
 
