@@ -115,3 +115,26 @@ def test_no_stale_episode_after_change():
 def test_scoped_activity(msg, label):
     data = observe_topic({}, msg, 0)
     assert next(iter(data.values()))["episode"] == label
+
+
+def test_episode_logs(monkeypatch):
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    monkeypatch.syspath_prepend(str(root / "examples"))
+    from episode_trial import CASES
+
+    for arm in ("base", "candidate"):
+        file = root / "docs" / "evaluation" / f"episode-{arm}.jsonl"
+        rows = list(map(json.loads, file.read_text(encoding="utf-8").splitlines()))
+        assert len(rows) == 3 * len(CASES)
+        for i, row in enumerate(rows):
+            session, turn = divmod(i, 3)
+            day, a, b = CASES[session]
+            assert row["day"] == day and row["input"] == (a, b, "还记得我之前聊朋友时的感受吗？")[turn]
+            assert row["reply"].strip() and row["calls"] == (1 if turn < 2 else 0)
+            if turn == 2:
+                assert ("吵" in row["reply"]) == (arm == "candidate")
+                if day and arm == "candidate":
+                    assert row["reply"].index("吵架") < row["reply"].index("和好")
