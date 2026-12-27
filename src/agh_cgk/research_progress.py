@@ -59,14 +59,27 @@ def summarize(rows):
             "recurring_issue": None,
         }
     errors = [r["prediction"] - int(r["status"] == "promoted") for r in rows]
+    # Goal histories are grouped by catalog, not chronological. Only retire
+    # earlier failures of the same topic and phase after independent success.
+    recovered = {}
+    for row in rows:
+        if "at" in row and row["status"] == "promoted" and row["verdict"] == "diverse":
+            key = (row["topic"], row["phase"])
+            recovered[key] = max(row["at"], recovered.get(key, row["at"]))
+    unresolved = [
+        row for row in rows if "at" not in row or row["at"] >= recovered.get((row["topic"], row["phase"]), row["at"])
+    ]
     issues = Counter(
-        r["verdict"] for r in rows if r["status"] != "promoted" and r["verdict"] not in ("diverse", "not_evaluated")
+        r["verdict"]
+        for r in unresolved
+        if r["status"] != "promoted" and r["verdict"] not in ("diverse", "not_evaluated")
     )
     recurring = next(
         (
             issue
             for issue, n in issues.most_common()
-            if n >= 3 and len({r["topic"] for r in rows if r["verdict"] == issue and r["status"] != "promoted"}) >= 2
+            if n >= 3
+            and len({r["topic"] for r in unresolved if r["verdict"] == issue and r["status"] != "promoted"}) >= 2
         ),
         None,
     )

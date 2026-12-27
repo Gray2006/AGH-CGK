@@ -149,8 +149,15 @@ def _cause_cue(text: str, current: tuple[str, ...]) -> str:
         labels = set(_labels(sentence)) & set(current)
         if not labels or "我" not in sentence:
             continue
-        if re.search(r"(?:不知道|说不清(?:楚)?(?:是)?|说不上来)(?:为什么|为啥|怎么回事|原因)|不知为何", sentence):
-            return "unknown"
+        uncertainty = re.search(
+            r"(?:不知道|说不清(?:楚)?(?:是)?|说不上来)(?:为什么|为啥|怎么回事|原因)|不知为何", sentence
+        )
+        if uncertainty:
+            # "不知道为什么灯没亮，心里担心" leaves the event unexplained,
+            # not necessarily the emotion. Check the immediate complement.
+            complement = re.split(r"[，,、]", sentence[uncertainty.end() :], maxsplit=1)[0].strip()
+            if not complement or labels.intersection(_labels(complement)):
+                return "unknown"
         if "relief" in labels and re.search(
             r"(?:终于|总算)(?:收到|等到|得知|有了).{0,10}(?:消息|答复|通知|结果|回复)", sentence
         ):
@@ -263,6 +270,8 @@ def _labels(text: str) -> tuple[str, ...]:
         for label, pattern in PATTERNS.items():
             for match in pattern.finditer(clause):
                 before = clause[: match.start()]
+                if re.search(r"(?:原以为|本以为|以为)(?:自己|我)?(?:今天|这次)?会(?:有点|特别|非常|很|挺)?$", before):
+                    continue
                 if _NEGATED.search(before):
                     continue
                 third = _THIRD.search(before)

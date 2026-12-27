@@ -92,6 +92,8 @@ def test_bounded_history_excludes_interrupted_attempts_and_avoids_false_transfer
         ("我的努力没人看见，我很委屈。", "effort_unseen"),
         ("因为面试改期，我很紧张。", "stated"),
         ("我也说不上来为啥，今天特别难过。", "unknown"),
+        ("我不知道为什么一直没等到面试结果，有点焦虑。", "waiting"),
+        ("我不知道为什么这么难过。", "unknown"),
         ("我不知道怎么回事，就是很难过。", "unknown"),
         ("我一直没等到回音，有点焦虑。", "waiting"),
         ("我很难过，不知道为什么。", "unknown"),
@@ -108,6 +110,7 @@ def test_appraisal_uses_explicit_local_evidence(query, cue):
 @pytest.mark.parametrize(
     "query",
     [
+        "我不知道为什么灯没亮，有些担心。",
         "我不是因为面试改期才紧张。",
         "如果一直没收到通知，我可能会焦虑。",
         "朋友说“因为面试改期，我很紧张。”",
@@ -157,3 +160,43 @@ def test_timeline_only_changes_prompts_for_explicit_cues(monkeypatch, tmp_path):
         assert not before["observed"]
         assert bool(after["expected"]) == (before["prompt_hash"] != after["prompt_hash"])
         assert before["reply"] is after["reply"] is None
+
+
+def test_recovery_retires_only_older_same_topic_failures():
+    topics = {}
+
+    def record(topic, at, status="rejected", verdict="single_origin"):
+        action = {"topic": topic, "goal": str(at), "phase": "acquisition", "promotion_forecast": 0.5}
+        research_progress.remember(topics, action, at, status, {"verdict": verdict})
+
+    def report():
+        return research_progress.summarize(research_progress.observations(topics, [*topics, "a", "b", "c"])[::-1])
+
+    record("a", 1)
+    record("b", 2)
+    record("b", 3)
+    record("c", 4, "promoted", "diverse")
+    record("a", 5, "unchanged", "diverse")
+    assert report()["recurring_issue"] == "single_origin"
+    record("a", 6, "promoted", "diverse")
+    assert report()["recurring_issue"] is None
+    assert report()["samples"] == 6 and report()["brier"] == 0.25
+    record("a", 7)
+    assert report()["recurring_issue"] == "single_origin"
+
+
+def test_unknown_feeling_does_not_license_a_diagnosis():
+    from agh_cgk.user_relation.expression import ExpressionPlan, expression_fallback, expression_issues
+
+    plan = ExpressionPlan(scene="hurt")
+    query = "我也说不上来为啥，今天特别难过。"
+    assert expression_issues(plan, "你难过，可能是因为工作压力太大。", query=query) == ("invented_cause",)
+    assert not expression_issues(plan, "你难过，原因还说不清。", query=query)
+    first = expression_fallback(plan, query, [])
+    assert "为什么" in first
+    assert expression_fallback(plan, query, [first]) != first
+
+
+def test_expected_feeling_is_not_present_feeling():
+    assert not read_affect("我本以为今天会很难过，结果没有。").current
+    assert read_affect("我本以为会紧张，结果很开心。").current == ("joy",)

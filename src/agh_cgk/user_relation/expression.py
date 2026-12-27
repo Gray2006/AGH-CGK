@@ -237,6 +237,12 @@ def expression_issues(
         and "因为" not in query
     ):
         result.append("invented_cause")
+    if (reading or read_affect(query)).cause_cue == "unknown" and re.search(
+        r"你(?:之所以)?[^，。！？]{0,9}(?:难过|紧张|焦虑|失落|委屈|担心|生气)[，, ]*"
+        r"(?:可能|也许|其实|肯定|一定|大概|就)?是因为",
+        reply,
+    ):
+        result.append("invented_cause")
     if _BLUNT.search(reply.strip()) or re.search("只能吐槽|不就是.{1,8}而已", reply):
         result.append("dismissive_or_commanding")
     if _GENERIC.fullmatch(reply.strip()) or re.search("失败是成功之母|每个人都会遇到困难|你放心，我会尽力帮你", reply):
@@ -272,6 +278,15 @@ def acceptable_expression_replacement(candidate: str) -> bool:
     return bool(candidate.strip() and len(candidate) <= 180 and not _FACT.search(candidate))
 
 
+_CAUSE_REPLIES = {
+    "unknown": ("说不上来为什么也没关系，我在听。", "不用先把缘由理清楚，想到哪儿就说到哪儿吧。"),
+    "waiting": ("还没等到回音，心里一直悬着吧。", "迟迟没个准信，这段时间确实难熬。"),
+    "expectation_gap": ("原先有多期待，这一下就有多不好受吧。", "盼着的事落了空，一时很难缓过来。"),
+    "effort_unseen": ("花了心思，却没人注意到，挺不是滋味的。", "出了力却没被看见，难怪你在意。"),
+    "uncertainty_resolved": ("总算等到消息了，能松口气了。", "终于有个准信了，不用再悬着了。"),
+}
+
+
 _FALLBACK = {
     "anxiety": ("有些没把握的时候，不必逼自己马上安心。", "担心的事可以慢慢说，不用急着给它下结论。"),
     "hurt": ("这份感受不必急着收起来。", "不用现在就要求自己释然，先给这件事留点空间。"),
@@ -299,6 +314,8 @@ def expression_fallback(plan: ExpressionPlan, query: str, recent: list[str]) -> 
             options = ("事情做完了，心里却空落落的。", "到了终点，反倒有点空。")
         elif pair := reading.paired_expression():
             options = pair[1]
+        elif reading.relation == "single" and reading.cause_cue in _CAUSE_REPLIES:
+            options = _CAUSE_REPLIES[reading.cause_cue]
         elif plan.scene == "hurt" and re.search("准备了很久|付出很多|花了很久", query):
             options = ("准备了那么久，这个结果一时很难消化吧。",)
         elif plan.scene == "anger" and re.search("把我的.{1,6}说成[他她]的|抢了我的功劳", query):
@@ -323,7 +340,7 @@ REPAIR_HINTS = {
     "affect_mimic": "回应对方的处境，不陈述自己的情绪。",
     "unsupported_motive": "保留不确定性，不猜测任何人的动机。",
     "unsupported_reassurance": "只谈已经发生的事，避免预测成败。",
-    "invented_cause": "两种感受都可以存在，不替对方解释原因。",
+    "invented_cause": "回应对方说出的感受，不替对方解释原因。",
     "premature_celebration": "先回应完成后空下来的反差，不要只庆祝。",
 }
 REPAIR_KEYS = frozenset(f"{scene}.{issue}" for scene in _APPROACHES for issue in REPAIR_HINTS)
