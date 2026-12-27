@@ -56,7 +56,7 @@ def test_explicit_milestone_survives_30_days_and_restart(tmp_path):
     restored.load_state(path)
     result = restored.converse(user_message=RECALL)
     assert result["emotional_memory_recall"]["memory_tier"] == "milestone"
-    assert "较早" in result["text"] and "近期没有" in result["text"]
+    assert "更早那次" in result["text"] and "失落" in result["text"]
     assert not restored.ctx.llm.calls
 
 

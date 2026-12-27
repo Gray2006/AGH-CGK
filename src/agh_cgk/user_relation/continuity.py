@@ -89,13 +89,29 @@ def personal_topic(text: str) -> str | None:
     return hits[0] if len(hits) == 1 else None
 
 
+_VARIANTS = {
+    "worry": ("anxiety", "担心", "有些担心"),
+    "wronged": ("hurt", "委屈", "觉得委屈"),
+    "anticipation": ("joy", "期待", "很期待"),
+}
+
+
+def _valid_variant(value, key, scene):
+    if key not in value:
+        return True
+    code = value[key]
+    return isinstance(code, str) and code in _VARIANTS and _VARIANTS[code][0] == value[scene]
+
+
 def valid_topics(data: dict[str, Any]) -> bool:
     if not isinstance(data, dict) or len(data) > len(TOPICS):
         return False
     return all(
         topic in TOPICS
         and isinstance(value, dict)
-        and set(value) == {"scene", "previous", "count", "last_ms"}
+        and set(value) - {"variant", "previous_variant"} == {"scene", "previous", "count", "last_ms"}
+        and _valid_variant(value, "variant", "scene")
+        and _valid_variant(value, "previous_variant", "previous")
         and isinstance(value["scene"], str)
         and value["scene"] in MEMORY_SCENES
         and (value["previous"] is None or (isinstance(value["previous"], str) and value["previous"] in MEMORY_SCENES))
@@ -187,6 +203,13 @@ def observe_topic(data: dict[str, dict[str, Any]], text: str, now: int) -> dict[
         "count": min(32, old["count"] + 1) if old else 1,
         "last_ms": now,
     }
+    if old:
+        prior = old.get("variant" if old["scene"] != scene else "previous_variant")
+        if prior:
+            active[topic]["previous_variant"] = prior
+    for code, (kind, word, _) in _VARIANTS.items():
+        if scene == kind and word in report and not re.search(r"不|没|之前|以前|上次|当时|过去|后来|曾经", report):
+            active[topic]["variant"] = code
     return active
 
 
@@ -229,7 +252,45 @@ def topic_reference(
         ),
         "prior_transition": MEMORY_SCENES.get(value["previous"]),
         **({"memory_tier": "milestone"} if older else {}),
+        **({k: value[k] for k in ("variant", "previous_variant") if k in value} if recalling else {}),
     }
+
+
+def recall_feeling(record, concise=False, followup=False):
+    """Use past tense instead of an appended disclaimer."""
+    if not record:
+        return "那次你是什么心情，我没有记清楚。"
+    words = {
+        "担心或紧张": "有些紧张",
+        "失落或委屈": "有些失落",
+        "开心或期待": "心里挺开心的",
+        "生气": "有些生气",
+        "疲惫": "有点累",
+        "释然": "有种释然的感觉",
+        "平静": "心里很平静",
+        "多种感受并存": "心情有点复杂",
+    }
+    topic = record["category"]
+    old = record.get("memory_tier") == "milestone"
+    when = "更早那次" if old else "那次"
+    earlier = record["prior_transition"]
+    latest = record["prior_scene"]
+    feeling = _VARIANTS[record["variant"]][2] if "variant" in record else words[latest]
+    if earlier:
+        first = _VARIANTS[record["previous_variant"]][2] if "previous_variant" in record else words[earlier]
+        if latest == "平静":
+            feeling = "已经平静下来了"
+        if followup:
+            return f"那时说起{topic}，一开始你{first}。后来你说，自己{feeling}。"
+        if concise:
+            return f"{when}说起{topic}，你起初{first}，后来{feeling}。"
+        lead = f"{when}聊到{topic}时，你说自己" if old else f"记得。刚聊到{topic}时，你说自己"
+        return f"{lead}{first}，后来又说{feeling}。"
+    if followup:
+        return f"嗯，你当时说自己{feeling}。"
+    if concise or old:
+        return f"{when}聊到{topic}时，你说自己{feeling}。"
+    return f"你说起{topic}的那会儿，提过自己{feeling}。"
 
 
 def transition_hint(reference, text, scene):
@@ -480,7 +541,15 @@ class OutcomeWindow:
             reviews[pair]["votes"].append(vote)
         for review in reviews.values():
             review.pop("anchor")
-            votes = review.pop("votes")[-4:]
+            history = review.pop("votes")
+            votes = history[-4:]
+            if len(history) >= 8:
+                a, b = history[-8:-4].count(1), votes.count(1)
+                review["replication"] = {
+                    "earlier_positive": a,
+                    "later_positive": b,
+                    "verdict": "repeated_gain" if min(a, b) >= 3 else "gain_lost" if a >= 3 else "unconfirmed",
+                }
             positives = votes.count(1)
             review.update(
                 samples=len(votes),
@@ -498,6 +567,8 @@ class OutcomeWindow:
         for pair, reason in self.substitution_vetoes(rated).items():
             if pair in reviews and reviews[pair]["verdict"] == "improved":
                 reviews[pair].update(verdict="needs_review", reason=reason)
+                if "replication" in reviews[pair]:
+                    reviews[pair]["replication"]["verdict"] = "needs_review"
         return reviews
 
     def rolling_scores(self, rated: dict[str, str], base: dict[str, int]) -> dict[str, int]:

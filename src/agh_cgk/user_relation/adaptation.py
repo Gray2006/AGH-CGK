@@ -22,11 +22,13 @@ from .continuity import (
     OutcomeWindow,
     contextual_nuance_style,
     contextual_style,
+    personal_topic,
     valid_topics,
 )
 from .emotion import Appraisal
 from .event_memory import valid_outcomes
 from .expression import EXPRESSION_KEYS, REPAIR_KEYS
+from .initiative import unreliable_memory
 from .intent import (
     explicit_dialogue_intent,
     general_help,
@@ -535,6 +537,24 @@ class Preferences:
         return "".join(parts)
 
 
+def practice_target(query, previous):
+    if not re.fullmatch(
+        r"(?:这次|本次|现在|那就|那|请|麻烦你|能不能|可以|说得详细一点|详细一点|[，, ])*"
+        r"(?:帮我|给我|带我|陪我)(?:安排|制定|设计|做|来|模拟|练习|练)(?:一次|一下|一份|个|一场)?"
+        r"(?:练习|排练|演练|模拟|训练|练习计划|训练计划)?(?:吧|吗)?[。？?！!]?",
+        query.strip(),
+    ) or not re.search("练|模拟", query):
+        return ""
+    if (
+        "我" not in previous
+        or unreliable_memory(previous)
+        or re.search("不要|别再|不想|取消|已经结束|换个|忘掉|没去|没有|之前|如果|不参加|不打算", previous)
+    ):
+        return ""
+    targets = [label for label in ("面试", "复试", "考试", "演讲") if label in previous]
+    return targets[0] if len(targets) == 1 and personal_topic(previous) in ("interview", "study", "performance") else ""
+
+
 @dataclass
 class DialogueMemory:
     prefs: Preferences = field(default_factory=Preferences)
@@ -583,6 +603,14 @@ class DialogueMemory:
                 for user, reply in self.history
                 if followup or not any(key in user + reply and key not in query for key in self.prefs.aliases)
             ]
+            target = (
+                practice_target(query, self.history[-1][0])
+                if focused and not listen_handoff and history and history[-1] == self.history[-1]
+                else ""
+            )
+            if target:
+                query = f"我要练习{target}。{query}请直接给我一个{target}练习方案。"
+                history = []
             if listen_handoff:
                 # The user explicitly stopped the preceding task. Its draft and
                 # instruction are not the current request; no need to resend them.

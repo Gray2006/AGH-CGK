@@ -474,3 +474,25 @@ def trim_contrast_opening(reply: str, query: str, reading: AffectiveReading | No
     if trimmed != reply and len(trimmed.strip()) >= 8 and _CONTRAST_ACK.search(trimmed):
         return trimmed, True
     return reply, False
+
+
+def celebration_direction(rows):
+    recent = [row for row in list(rows)[-24:] if row["scene"] == "joy" and row["model_calls"]]
+    if not any(row["opener"] == "celebration" for row in recent[-3:]):
+        return ""
+    return (
+        "直接回应这件好事的具体细节，省掉庆祝感叹词。",
+        "从对方这次的感受说起，不用惯用的祝贺开头。",
+        "用一句具体的话分享喜悦，别先感叹或总结。",
+    )[len(recent) % 3]
+
+
+def trim_celebration(text):
+    match = re.fullmatch(r"(?:太好了|太棒了|真不错)[！!，,。]\s*([^，。！？!?,\s].{5,})", text)
+    if (
+        not match
+        or not re.search(r"[一-鿿]{4}", match[1])
+        or re.match(r"但|不过|可是|然而|否则|却|因为|所以", match[1])
+    ):
+        return text
+    return match[1]

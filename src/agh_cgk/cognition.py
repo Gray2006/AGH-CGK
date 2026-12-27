@@ -307,6 +307,25 @@ def _mentions_query(query: str, claim: str) -> bool:
     return bool(re.search(left + re.escape(phrase) + right, unicodedata.normalize("NFKC", claim).casefold()))
 
 
+def _distinct_documents(texts):
+    if len(texts) < 2:
+        return False
+    if any(len(text) < 96 for text in texts):
+        return True
+    samples = [{text[i : i + 5] for i in range(len(text) - 4)} for text in texts]
+    return any(len(a & b) < 0.9 * len(a | b) for i, a in enumerate(samples) for b in samples[i + 1 :])
+
+
+def _paused(memory):
+    history = memory.get("lookup_checks", [])
+    return [
+        mode
+        for mode in ("corroboration", "counterexample")
+        if [ok for key, ok in history if key == mode][-2:] == [False, False]
+        and any(key == mode for key, _ in history[-2:])
+    ]
+
+
 def research_quality(rows: list[RetrievalResult]) -> dict:
     """Observable diversity only. Different hosts do not establish factual independence."""
     pairs = set()
@@ -341,7 +360,7 @@ def research_quality(rows: list[RetrievalResult]) -> dict:
         verdict = "conflicting"
     elif origins < 2:
         verdict = "single_origin"
-    elif texts < 2:
+    elif not _distinct_documents({b for _, b in pairs}):
         verdict = "duplicate_text"
     else:
         verdict = "diverse"
@@ -418,6 +437,7 @@ def conversational_invitation(body: str) -> bool:
         and len(re.findall(r"[?？]", body)) <= 1
         and not re.search(
             r"^(?:我|我这边|你)?(?:最近|这阵子|这段时间)(?:正在|在|刚|忙着)(?:做|准备|参加|组织|筹备|研究|学习)|"
+            r"(.{2,12})\1\1|"
             r"刚才|刚刚|期间|接下来的|聊完|换话题|[上下本这]个?(?:周|星期|月)|[昨今明后前]天|今晚|昨晚|明晚|"
             r"听说|怎么样|如何了|结束|过了多久|通过了|失败了|顺利吗|随时找我|进度|结果|"
             r"记得回复|快回|务必|一定要|为什么还|你还在|你还是|你现在是不是|客服|请问您|"
@@ -821,7 +841,7 @@ class CognitiveKernel:
                 mode = "counterexample"
         elif issue in ("single_origin", "duplicate_text", "incomplete", "empty") and topic.corroboration_query:
             mode = "corroboration"
-        return "primary" if mode == memory.get("last_lookup") else mode
+        return "primary" if mode == memory.get("last_lookup") or mode in _paused(memory) else mode
 
     def _proposal(self, candidate, state, active, suspended):
         score, key, unlocks, focus, parent, phase, prediction = candidate
@@ -894,6 +914,7 @@ class CognitiveKernel:
             gaps[key] = {
                 "state": status,
                 "open_issue": memory.get("open_issue"),
+                "paused_lookups": _paused(memory),
                 "verified_recoveries": memory.get("verified_recoveries", 0),
                 "missing": sorted(deps - active),
                 "evidence": memory.get("last_quality", {}).get("verdict", "not_evaluated"),
@@ -1314,7 +1335,7 @@ class CognitiveKernel:
 
                     prompt = (
                         f"只发一句中文聊天邀请，必须带上「{label}」这个词。{direction}"
-                        "像朋友间发微信，二十字以内，只邀请聊天，不补充背景或追问情况。"
+                        "直接从话题或对方意愿起句，用“聊”字，二十字以内。不要写近况、经历、假设或结果。"
                     )
                 trigger = "unfinished_task"
             evidence = "consented-event:" + act["event_id"]
@@ -1354,8 +1375,8 @@ class CognitiveKernel:
         if "invitation" in act and (
             invitation_shape(body) in act["avoid_shapes"]
             or not conversational_invitation(body)
-            or not re.search(r"聊|说说|想说|愿意听|我听|想谈|分享|谈谈", body)
-            or not re.search(r"想|愿意|可以|要不要|有空|不妨|我听|一起|方便|不如|吗|[？?]|聊聊.{0,8}吧", body)
+            or not re.search(r"聊|说说|想说|愿意听|我听|想谈|分享|谈谈|交流|想听听|愿意说", body)
+            or not re.search(r"想|愿意|可以|要不要|有空|不妨|我听|一起|方便|不如|吗|[？?]|聊聊.{0,8}吧|有兴趣", body)
         ):
             return "draft_rejected"
         # New pathways must be invitations, not confident assertions about personal events or model feelings.
@@ -1485,6 +1506,15 @@ class CognitiveKernel:
                 metrics["reflection"] = research_progress.reflect(m, status, quality, metrics["hypothesis_result"])
                 research_progress.remember(s["topics"], act, now, status, quality)
                 if quality:
+                    if status in ("promoted", "unchanged", "rejected", "no evidence", "unresolved evidence"):
+                        history = m.setdefault("lookup_checks", [])
+                        history.append(
+                            [
+                                act["lookup_mode"],
+                                status in ("promoted", "unchanged") and quality.get("verdict") == "diverse",
+                            ]
+                        )
+                        del history[:-6]
                     m["last_lookup"] = act["lookup_mode"]
                 m["last_quality"] = quality or {"verdict": "not_evaluated"}
                 ok = status in ("promoted", "unchanged")
