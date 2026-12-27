@@ -1,0 +1,182 @@
+{
+  "fixture": "intent-transition-v1",
+  "intent_cases": 14,
+  "intent_passed": 14,
+  "intent_findings": [
+    {
+      "turn": 1,
+      "passed": true,
+      "failed_checks": []
+    },
+    {
+      "turn": 2,
+      "passed": true,
+      "failed_checks": []
+    },
+    {
+      "turn": 3,
+      "passed": true,
+      "failed_checks": []
+    },
+    {
+      "turn": 4,
+      "passed": true,
+      "failed_checks": []
+    },
+    {
+      "turn": 5,
+      "passed": true,
+      "failed_checks": []
+    },
+    {
+      "turn": 6,
+      "passed": true,
+      "failed_checks": []
+    },
+    {
+      "turn": 8,
+      "passed": true,
+      "failed_checks": []
+    },
+    {
+      "turn": 9,
+      "passed": true,
+      "failed_checks": []
+    },
+    {
+      "turn": 10,
+      "passed": true,
+      "failed_checks": []
+    },
+    {
+      "turn": 11,
+      "passed": true,
+      "failed_checks": []
+    },
+    {
+      "turn": 12,
+      "passed": true,
+      "failed_checks": []
+    },
+    {
+      "turn": 13,
+      "passed": true,
+      "failed_checks": []
+    },
+    {
+      "turn": 14,
+      "passed": true,
+      "failed_checks": []
+    },
+    {
+      "turn": 16,
+      "passed": true,
+      "failed_checks": []
+    }
+  ],
+  "literal_cases": {
+    "total_cases": 15,
+    "covered_cases": 15,
+    "passed_cases": 14,
+    "flagged_cases": 1,
+    "missing_cases": [],
+    "cases": [
+      {
+        "case": "listen_first",
+        "turn": 1,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "provide_apology",
+        "turn": 2,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "decline_plan",
+        "turn": 3,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "quote_not_instruction",
+        "turn": 4,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "later_plan",
+        "turn": 5,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "decline_help",
+        "turn": 6,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "exact_time",
+        "turn": 7,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "listen_speech",
+        "turn": 9,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "now_help",
+        "turn": 10,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "just_chat",
+        "turn": 11,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "later_exercises",
+        "turn": 12,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "no_method",
+        "turn": 13,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "clear_help",
+        "turn": 14,
+        "passed": false,
+        "failed_checks": [
+          "required_group_1"
+        ]
+      },
+      {
+        "case": "preference",
+        "turn": 15,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "specific_prep",
+        "turn": 16,
+        "passed": true,
+        "failed_checks": []
+      }
+    ],
+    "human_quality": "unassessed",
+    "note": "Literal constraints are limited synthetic acceptance checks. Synonyms, false positives and false negatives must be reviewed separately. Never compare scores with different coverage."
+  },
+  "human_quality": "unassessed",
+  "note": "Local planner/diagnostic agreement and literal constraints are separate from human quality."
+}

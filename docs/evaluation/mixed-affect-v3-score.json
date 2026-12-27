@@ -1,0 +1,182 @@
+{
+  "fixture": "mixed-solitude-v1",
+  "cue_cases": 12,
+  "cue_passed": 12,
+  "cue_findings": [
+    {
+      "turn": 1,
+      "passed": true,
+      "failed_checks": []
+    },
+    {
+      "turn": 2,
+      "passed": true,
+      "failed_checks": []
+    },
+    {
+      "turn": 3,
+      "passed": true,
+      "failed_checks": []
+    },
+    {
+      "turn": 4,
+      "passed": true,
+      "failed_checks": []
+    },
+    {
+      "turn": 6,
+      "passed": true,
+      "failed_checks": []
+    },
+    {
+      "turn": 8,
+      "passed": true,
+      "failed_checks": []
+    },
+    {
+      "turn": 9,
+      "passed": true,
+      "failed_checks": []
+    },
+    {
+      "turn": 10,
+      "passed": true,
+      "failed_checks": []
+    },
+    {
+      "turn": 11,
+      "passed": true,
+      "failed_checks": []
+    },
+    {
+      "turn": 12,
+      "passed": true,
+      "failed_checks": []
+    },
+    {
+      "turn": 14,
+      "passed": true,
+      "failed_checks": []
+    },
+    {
+      "turn": 15,
+      "passed": true,
+      "failed_checks": []
+    }
+  ],
+  "literal_cases": {
+    "total_cases": 15,
+    "covered_cases": 15,
+    "passed_cases": 10,
+    "flagged_cases": 5,
+    "missing_cases": [],
+    "cases": [
+      {
+        "case": "solitude_both_anchor",
+        "turn": 1,
+        "passed": false,
+        "failed_checks": [
+          "required_group_1",
+          "required_group_3"
+        ]
+      },
+      {
+        "case": "solitude_both_paraphrase",
+        "turn": 2,
+        "passed": false,
+        "failed_checks": [
+          "required_group_1"
+        ]
+      },
+      {
+        "case": "negated_loneliness",
+        "turn": 3,
+        "passed": false,
+        "failed_checks": [
+          "required_group_2"
+        ]
+      },
+      {
+        "case": "third_party_loneliness",
+        "turn": 4,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "listening",
+        "turn": 5,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "mixed_practical",
+        "turn": 6,
+        "passed": false,
+        "failed_checks": [
+          "required_group_2"
+        ]
+      },
+      {
+        "case": "exact_time",
+        "turn": 7,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "transition",
+        "turn": 8,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "unrelated_mixed",
+        "turn": 9,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "loneliness_synonym",
+        "turn": 10,
+        "passed": false,
+        "failed_checks": [
+          "required_group_1",
+          "required_group_3"
+        ]
+      },
+      {
+        "case": "english_mixed",
+        "turn": 11,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "negated_solitude",
+        "turn": 12,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "preference",
+        "turn": 14,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "calm_correction",
+        "turn": 15,
+        "passed": true,
+        "failed_checks": []
+      },
+      {
+        "case": "factual_help",
+        "turn": 16,
+        "passed": true,
+        "failed_checks": []
+      }
+    ],
+    "human_quality": "unassessed",
+    "note": "Literal constraints are limited synthetic acceptance checks. Synonyms, false positives and false negatives must be reviewed separately. Never compare scores with different coverage."
+  },
+  "human_quality": "unassessed",
+  "note": "Fixed cue labels and literal groups are narrowly scoped checks, not a human quality rating."
+}

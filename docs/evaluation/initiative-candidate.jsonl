@@ -1,0 +1,8 @@
+{"query": "我明天不参加面试了", "seed": [], "expected": null, "categories": [], "muted": [], "parse_calls": 0, "tick_calls": 0, "status": "idle_or_cap", "captured": []}
+{"query": "如果我明天面试会怎样", "seed": [], "expected": null, "categories": [], "muted": [], "parse_calls": 0, "tick_calls": 0, "status": "idle_or_cap", "captured": []}
+{"query": "我明天可能有面试", "seed": [], "expected": null, "categories": [], "muted": [], "parse_calls": 0, "tick_calls": 0, "status": "idle_or_cap", "captured": []}
+{"query": "面试取消了，明天有会议", "seed": ["interview", "meeting"], "expected": "meeting", "categories": ["meeting"], "muted": [], "parse_calls": 0, "tick_calls": 1, "status": "sent", "captured": ["听说会议结束多久了？"]}
+{"query": "别再问面试，最近项目进行顺利", "seed": ["interview", "project"], "expected": "project", "categories": ["project"], "muted": ["interview"], "parse_calls": 0, "tick_calls": 1, "status": "sent", "captured": ["项目进展如何了？"]}
+{"query": "我明天要面试。", "seed": [], "expected": "interview", "categories": ["interview"], "muted": [], "parse_calls": 0, "tick_calls": 1, "status": "sent", "captured": ["面试怎么样了？"]}
+{"query": "别再主动联系我。", "seed": ["meeting"], "expected": null, "categories": [], "muted": [], "parse_calls": 0, "tick_calls": 0, "status": "idle_or_cap", "captured": []}
+{"query": "我朋友明天面试。", "seed": [], "expected": null, "categories": [], "muted": [], "parse_calls": 0, "tick_calls": 0, "status": "idle_or_cap", "captured": []}

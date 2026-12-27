@@ -57,12 +57,21 @@ def main():
     parser.add_argument("--once", action="store_true", help="execute one bounded cognitive cycle then stop")
     parser.add_argument("--poll", type=float, default=60)
     parser.add_argument("--feed-url", help="explicit HTTPS JSONL feed (no arbitrary crawling)")
+    parser.add_argument(
+        "--require-source-diversity",
+        action="store_true",
+        help="require distinct origins and distinct supporting texts for each new learning cycle",
+    )
     parser.add_argument("--pause", action="store_true")
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
     if args.pause and args.resume:
         parser.error("--pause and --resume are mutually exclusive")
-    kernel = make_kernel(args.state_dir, url=args.feed_url)
+    kernel = make_kernel(
+        args.state_dir,
+        url=args.feed_url,
+        policy=AutonomyPolicy(enabled=True, require_source_diversity=args.require_source_diversity),
+    )
     if args.pause or args.resume:
         kernel.pause(args.pause)
         print(json.dumps({"paused": args.pause}))

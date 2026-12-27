@@ -4,6 +4,13 @@ All notable changes are documented here. Version policy: X = major breakthrough,
 Y = feature addition, Z = optimization and fixes. Published releases use immutable
 git tags (vX.Y.Z); the source version and package metadata remain in sync.
 
+## 0.15.0 (2026-12-27)
+
+- Add dynamic dialogue expression, contextual intent switching, and bounded generation controls with offline comparison and replay tools.
+- Learn conversational cadence and explicit humor preferences. Opt-in longitudinal feedback temporarily avoids poorly rated strategies when a stronger alternative has enough evidence in the same scene.
+- Prioritize public research that unlocks dependent topics, refine research questions after weak evidence, and detect disguised duplicate sources.
+- Distinguish invitations to chat from requests for progress and prevent flagged replies from skewing longitudinal preference scores.
+
 ## 0.14.0 (2026-12-27)
 
 - Add layered emotional continuity: recent 30-day summaries and bounded 180-day milestones from explicitly important or independently spaced self-reports. Older recall is clearly labelled, reads never refresh retention, and targeted forgetting clears rollback checkpoints.

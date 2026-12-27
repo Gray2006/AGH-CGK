@@ -1,0 +1,59 @@
+--- a/src/agh_cgk/user_relation/nuance.py
++++ b/src/agh_cgk/user_relation/nuance.py
+@@ -29 +29,7 @@
+-    "loneliness": ("hurt", r"孤独|孤单|没人理解|没人说话|\blonely\b", "回应孤单，不诱导依赖。"),
++    "loneliness": ("hurt", r"孤独|孤单|寂寞|没人理解|没人说话|\blonely\b", "回应孤单，不诱导依赖。"),
++    "solitude_enjoyment": (
++        "joy",
++        r"(?:享受|喜欢)(?:独处|自己的(?:时间|时光|空间)|一个人(?:的(?:时间|时光|空间)|待着))|"
++        r"\b(?:enjoy(?:ing)?|like)\s+(?:being alone|my own company|time to myself|solitude)\b",
++        "简短接住独处的自在，不劝社交、不庆祝。",
++    ),
+@@ -76 +82,3 @@
+-    r"(?:不是|没有|并不|不再|不怎么|不太|不想|不觉得|没|不|not\s+|no longer\s+)(?:很|特别|太|那么)?$", re.I
++    r"(?:不是|没有|并不|不再|不怎么|不太|不想|不觉得|没|不|not\s+|no longer\s+|(?:do(?:es)?n[’']t|do(?:es)? not)\s+)"
++    r"(?:很|特别|太|那么)?$",
++    re.I,
+@@ -110,0 +119,3 @@
++        # Enjoying solitude alone is ordinary contentment, not necessarily a celebration.
++        if self.current == ("solitude_enjoyment",):
++            return "neutral"
+@@ -148,0 +160,2 @@
++        if self.relation == "coexist" and set(self.current) == {"loneliness", "solitude_enjoyment"}:
++            return "对方同时感到孤单，也享受独处。回应两面，不要求社交、不猜原因。"
+@@ -156 +169 @@
+-            base = "回应并存的不同感受，不替人选一边或猜原因。"
++            base = "回应并存的两面，尤其别忽略不那么愉快的感受，不替人选一边。"
+@@ -233,3 +246,3 @@
+-    if len(parts) == 1 and (previous or prior) and _FOLLOWUP.search(text):
+-        # Only an explicit continuation can carry a previous cue. Unrelated new
+-        # topics do not receive inherited emotional guidance.
++    if len(parts) == 1 and len(current) < 2 and (previous or prior) and _FOLLOWUP.search(text):
++        # Explicit mixed feelings in the current turn take priority over a
++        # vague continuation marker; a real time transition is handled above.
+--- a/src/agh_cgk/relation.py
++++ b/src/agh_cgk/relation.py
+@@ -976,0 +977,8 @@
++            mixed_solitude = bool(
++                reading
++                and reading.relation == "coexist"
++                and set(reading.current) == {"loneliness", "solitude_enjoyment"}
++            )
++            # Specific mixed-solitude guidance already covers the two-sided expression goal.
++            # Keep the plan for existing feedback/diagnostics; avoid redundant prompts.
++            expression_hint = "" if mixed_solitude and expression.style != "direct" else expression.guidance
+@@ -1008,0 +1017,8 @@
++                    elif mixed_solitude and move.startswith("help."):
++                        nuancing = "保留孤单和喜欢独处两面，先给具体办法。"
++                    if (
++                        reading.current
++                        and not re.search(r"[一-鿿]", user_message)
++                        and re.search(r"\bI\b", user_message)
++                    ):
++                        nuancing += " Reply in English."
+@@ -1034 +1050 @@
+-                + expression.guidance
++                + expression_hint
+@@ -1068 +1084 @@
+-                expression.guidance,
++                expression_hint,

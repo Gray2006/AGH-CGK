@@ -50,7 +50,7 @@ _STOP_ALL = re.compile(
     re.I,
 )
 _MUTE = re.compile(
-    r"别再提|不要再提|不要追问|别问|不要问|不想再聊|不用再问|不想聊|不想提|别再问|不要再问|"
+    r"请勿追问|别再追问|别提|别再提|不要再提|不要追问|别问|不要问|不想再聊|不用再问|不想聊|不想提|别再问|不要再问|"
     r"\b(?:don't ask|do not ask|stop asking)\b",
     re.I,
 )
@@ -91,33 +91,142 @@ def valid_host_label(label: object) -> bool:
     )
 
 
+_HYPOTHETICAL = re.compile(
+    r"如果|假如|假设|(?<!主)要是|万一|倘若|假使|比如|例如|举例|翻译|转述|听说|据说|"
+    r"要不要|会不会|有没有|是否|怎样|怎么办|吗$|么$|呢$|尚未确定|没(?:有)?确定|没定|"
+    r"\b(?:if|suppose|what if|imagine|whether|would|could|should i)\b",
+    re.I,
+)
+_UNCERTAIN = re.compile(
+    r"可能|也说不准|说不准|没准|或许|说不好|不确定|没空|没想好|没决定|未确定|没确认|未确认|待定|看情况|据说|也许|大概|不一定|说不定|好像|似乎|估计|希望|打算|考虑|暂定|未必|不清楚|还没决定|"
+    r"\b(?:might|maybe|perhaps|probably|possibly|unsure|not sure|may|could be)\b",
+    re.I,
+)
+_DENIED = re.compile(
+    r"(?:没(?:有)?|不(?:再|会|想|用|能|打算)?|未)(?:去|参加|安排|准备|计划|打算|要|有|做|进行|是|开|能|通过|完成|确定)|"
+    r"没有|没了|不准备|不出席|不打算|不想参加|不会|不去|不参加|无需|不需要|未安排|不(?:再)?(?:面试|考试|开会|旅行|运动|学习)|没(?:面试|考试|会议|项目)|"
+    r"延期|推迟|改期|不确定|待定|不方便|"
+    r"\b(?:not|no|never|won't|don't|isn't|can't|cannot|didn't|haven't)\b",
+    re.I,
+)
+_WITHDRAW = re.compile(r"不(?:再|会)?(?:去|参加|出席)了?|取消(?:了)?|\b(?:cancelled|canceled)\b", re.I)
+_NO_CHANGE = re.compile(
+    r"(?:并不|没有|没|未|不要|别|不想|不会|不打算|不是|不能|不该|不)"
+    r"(?:被|要|再)?(?:取消|结束|解决|不去|不参加|别问)|\bnot cancel",
+    re.I,
+)
+_QUOTES = re.compile(r'“[^”]*”|「[^」]*」|"[^"]*"|‘[^’]*’|`[^`]*`|『[^』]*』')
+_JOIN = re.compile(r"\s*(?:和|与|还有|及|以及|、|或|and|or)\s*", re.I)
+_OPTOUT = re.compile(
+    r"(?:不要|别|不用|禁止|请勿|不想)(?:再|给我|帮我)*(?:记住|记下|记|记录|保存|存储)|"
+    r"\bdo not (?:save|remember|record)\b",
+    re.I,
+)
+
+
+def _clauses(text: str):
+    """Quoting and conditional scope must survive commas. A new sentence resets scope."""
+    for sentence in re.findall(r"[^。！？!?;；.\n]+[。！？!?;；.\n]?", text):
+        conditional = bool(
+            re.search(r"^(?:比如|例如|假设|翻译|转述|听说|据说|(?:朋友|同事|他|她)说)", sentence.strip())
+        )
+        for part in re.split(r"[,，]|但是|不过|然后|(?<!不)但|\bbut\b", sentence, flags=re.I):
+            clause = part.strip().rstrip("。！!;；.")
+            if not clause:
+                continue
+            if re.search(r"如果|假如|假设|万一|倘若|(?<!主)要是|\b(?:if|suppose|imagine)\b", clause, re.I):
+                conditional = True
+            if conditional or re.search(r"什么意思|是不是|为何|为什么|引用", clause):
+                continue
+            # A polite suffix does not invalidate an explicit stop request.
+            statement = clause
+            if _STOP_ALL.search(clause) or _MUTE.search(clause):
+                statement = re.sub(r"(?:好吗|可以吗|行吗|好么)?[？?]?$", "", clause)
+            if re.search(r"[？?]", statement) or _HYPOTHETICAL.search(statement):
+                continue
+            if _THIRD.search(clause) or re.search(
+                r"(?:他|她|别人|同事|朋友)(?:说|问|的)|帮[他她]|替[他她]|\b(?:he|she|they|his|her)\b", clause, re.I
+            ):
+                continue
+            yield clause
+
+
+def _targets(clause, patterns):
+    hits = sorted(
+        (m.start(), -len(m[0]), key, m.end()) for key, p in patterns.items() for m in re.finditer(p, clause, re.I)
+    )
+    groups = []
+    for start, _, key, end in hits:
+        if groups and start < groups[-1][1]:
+            continue
+        if groups and _JOIN.fullmatch(clause[groups[-1][1] : start]):
+            groups[-1][1] = end
+            groups[-1][2].add(key)
+        else:
+            groups.append([start, end, {key}])
+    return groups
+
+
 def controls(text: str, custom_labels: dict[str, str] | None = None) -> tuple[bool, set[str], set[str]]:
-    """Explicit opt-out and resolution only; quoted speech cannot change controls."""
-    clean = re.sub(r'“[^”]*”|「[^」]*」|"[^"]*"|‘[^’]*’', "", text)
-    if _THIRD.search(clean):
-        return bool(_STOP_ALL.search(clean)), set(), set()
+    """Bind each command to its nearest argument, never to every topic in the message."""
     patterns = {**_TERMS, **{k: re.escape(v) for k, v in (custom_labels or {}).items()}}
-    mute = {k for k, p in patterns.items() if _MUTE.search(clean) and re.search(p, clean, re.I)}
-    resolved = {k for k, p in patterns.items() if _RESOLVED.search(clean) and re.search(p, clean, re.I)}
-    stop = bool(_STOP_ALL.search(clean))
+    mute, resolved = set(), set()
+    stop = False
+    for clause in _clauses(_QUOTES.sub("。", text)):
+        if re.search(r'["「」“”‘’`『』]', clause) or _UNCERTAIN.search(clause.replace("希望你", "")):
+            continue
+        if re.search(r"不是(?:说|让你|叫你)?(?:别|不要)|没(?:有)?(?:说|让你|叫你)(?:别|不要)", clause):
+            continue
+        stop |= bool(_STOP_ALL.search(clause))
+        groups = _targets(clause, patterns)
+        for pattern, dest in ((_MUTE, mute), (_RESOLVED, resolved), (_WITHDRAW, resolved)):
+            for trigger in pattern.finditer(clause):
+                if dest is resolved and _NO_CHANGE.search(clause):
+                    continue
+                left = [g for g in groups if g[1] <= trigger.start()]
+                right = [g for g in groups if g[0] >= trigger.end()]
+                # Prefix commands take a following noun. Completed predicates bind backwards.
+                backward = trigger[0].endswith("了") or pattern is _RESOLVED or clause[trigger.end() :].startswith("了")
+                if left and (backward or not right):
+                    dest.update(left[-1][2])
+                elif right:
+                    dest.update(right[0][2])
     return stop, mute, resolved
 
 
-def infer_event(text: str, now: int, offset: int) -> dict | None:
-    """Recognize a small set of explicit first-person, nonsensitive event statements.
+def unreliable_memory(text: str) -> bool:
+    """Do not let speculation, quotations or opt-outs become durable personal facts."""
+    return any(p.search(text) for p in (_HYPOTHETICAL, _UNCERTAIN, _OPTOUT, _THIRD, _QUOTES)) or bool(
+        re.search(r"[？?]|不参加|没参加|没有参加|不去|没有安排|不会参加|未参加", text)
+    )
 
-    This is not a general natural-language date parser or a diary extractor. When in doubt, no memory.
-    """
-    if len(text) > 400 or any(ch in text for ch in ('"', "「", "」", "“", "”", "`")):
+
+def infer_event(text: str, now: int, offset: int) -> dict | None:
+    """Infer at most one unambiguous user event; never infer permission."""
+    if len(text) > 400 or _SENSITIVE.search(text) or _OPTOUT.search(text) or re.search(r'["「」“”‘’`『』]', text):
         return None
-    if not _SELF.search(text) or _THIRD.search(text) or _NEGATION.search(text) or _SENSITIVE.search(text):
+    if re.search(r"[,，]\s*(?:但(?:是)?|不过)?还?(?:不确定|不一定|没定|没确定|没决定|可能取消|尚未确定|未确认)", text):
         return None
-    if _STOP_ALL.search(text) or _MUTE.search(text) or _RESOLVED.search(text):
+    candidates = []
+    for clause in _clauses(text):
+        if re.search(
+            r"别再|不要再|不用再|没打算|帮我模拟|模拟面试|能不能|是不是|can I |do I |will I ",
+            clause,
+            re.I,
+        ):
+            continue
+        if not _SELF.search(clause) or any(
+            p.search(clause) for p in (_NEGATION, _DENIED, _UNCERTAIN, _STOP_ALL, _MUTE, _RESOLVED, _WITHDRAW)
+        ):
+            continue
+        matched = [key for key, pattern in _TERMS.items() if re.search(pattern, clause, re.I)]
+        if len(matched) > 1:
+            return None
+        if matched and any(p.search(clause) for p in (_MILESTONE, _UPCOMING, _RECENT, _OPEN)):
+            candidates.append((matched[0], clause))
+    if len(candidates) != 1:
         return None
-    matched = [k for k, p in _TERMS.items() if re.search(p, text, re.I)]
-    if len(matched) != 1:
-        return None
-    key = matched[0]
+    key, text = candidates[0]
     local_day = (now + offset * 60_000) // DAY * DAY - offset * 60_000
     if _MILESTONE.search(text):
         phase, due = "milestone", now + HOUR

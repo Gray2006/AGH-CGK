@@ -11,11 +11,13 @@ import hashlib
 import json
 import re
 import sqlite3
+import unicodedata
 from collections.abc import Callable, Mapping
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from .adapters.agh_adapter import BudgetVector
@@ -80,7 +82,14 @@ class AutonomyPolicy:
     affect_outreach: bool = False
     allow_idle_checkin: bool | None = None  # preserve legacy fallback unless contextual mode enabled
 
+    conversational_outreach: bool = False
+    require_source_diversity: bool = False
+
     def __post_init__(self):
+        if type(self.require_source_diversity) is not bool:
+            raise ValueError("source diversity gate requires explicit opt-in")
+        if type(self.conversational_outreach) is not bool:
+            raise ValueError("conversational outreach requires explicit opt-in")
         if any(
             type(value) is not bool
             for value in (self.enabled, self.outreach_enabled, self.contextual_outreach, self.affect_outreach)
@@ -261,6 +270,47 @@ def _appraise(s: dict, kind: str, action_id: str, now: int):
     s["last_affect_at"] = now
 
 
+def research_quality(rows: list[RetrievalResult]) -> dict:
+    """Observable diversity only. Different hosts do not establish factual independence."""
+    pairs = set()
+    claims = set()
+    incomplete = False
+    for row in rows:
+        try:
+            uri = urlsplit(row.source_uri.strip())
+            origin = (uri.hostname or "").casefold().rstrip(".").removeprefix("www.")
+            if uri.scheme not in ("http", "https", "local", "mock"):
+                origin = ""
+        except ValueError:
+            origin = ""
+        # Formatting-only differences do not make a second supporting document.
+        normalized = unicodedata.normalize("NFKC", row.content).casefold()
+        content = "".join(c for c in normalized if not c.isspace() and unicodedata.category(c) != "Cf")
+        content = content.strip(".,!?。、“”‘’\"'")
+        claim = row.claim.strip()
+        if claim:
+            claims.add(claim)
+        if origin and content and claim:
+            pairs.add((origin, content))
+        else:
+            incomplete = True
+    origins = len({a for a, _ in pairs})
+    texts = len({b for _, b in pairs})
+    if not rows:
+        verdict = "empty"
+    elif incomplete:
+        verdict = "incomplete"
+    elif len(claims) != 1:
+        verdict = "conflicting"
+    elif origins < 2:
+        verdict = "single_origin"
+    elif texts < 2:
+        verdict = "duplicate_text"
+    else:
+        verdict = "diverse"
+    return {"rows": len(rows), "origins": origins, "distinct_texts": texts, "claims": len(claims), "verdict": verdict}
+
+
 class _BoundedRetriever:
     def __init__(self, source: Retriever, query: str):
         self.source = source
@@ -285,6 +335,58 @@ class _BoundedRetriever:
                 raise ValueError("oversized research result; refusing a partial evidence set")
             clean.append(r)
         return clean
+
+
+_INVITATIONS = (
+    "只问想不想聊这个话题，重点是意愿。",
+    "用陈述句轻松表达自己愿意聊这个话题，不要求对方回复。",
+    "只问对方此刻想从哪里聊起。",
+    "用第一人称表达聊天的兴趣，邀请一起聊聊。",
+    "给对方选择的空间，表示有空可以聊。",
+)
+
+
+def invitation_shape(body: str) -> str:
+    """A fixed rhetorical category only, independent of user and topic."""
+    for name, pattern in (
+        ("choice", r"想不想|要不要|愿不愿|有没有兴趣"),
+        ("angle", r"哪|什么|怎么想"),
+        ("conditional", r"如果|要是|的话|有空"),
+        ("listen", r"听|分享"),
+        ("interest", r"好奇|我想|我挺"),
+    ):
+        if re.search(pattern, body):
+            return name
+    return "question" if re.search(r"[？?吗呢]", body) else "statement"
+
+
+def _clear_invitation_shapes(state):
+    for row in state["log"]:
+        row.pop("invitation_shape", None)
+        row.pop("invitation", None)
+
+
+def conversational_invitation(body: str) -> bool:
+    """Reject pressuring, presupposing or stacked questions without a second generation."""
+    # A terminal tag asks about the invitation, not the event. Keep the entire
+    # proposal subject to the same safety checks, including any earlier questions.
+    proposal = re.fullmatch(
+        r"((?:我们|咱们|我)?(?:可以|要不要|想不想|想|不妨)?(?:一起)?(?:聊聊|谈谈|说说)"
+        r"[^，,。！？!?；;\n]{1,28})[，,]\s*你觉得怎么样[？?]?",
+        body,
+    )
+    checked = proposal[1] if proposal else body
+    return (
+        len(body) <= 64
+        and len(re.findall(r"[?？]", body)) <= 1
+        and not re.search(
+            r"刚才|刚刚|期间|接下来的|聊完|换话题|[上下本这]个?(?:周|星期|月)|[昨今明后前]天|今晚|昨晚|明晚|"
+            r"听说|怎么样|如何了|结束|过了多久|通过了|失败了|顺利吗|随时找我|进度|结果|"
+            r"记得回复|快回|务必|一定要|为什么还|你还在|你还是|你现在是不是|客服|请问您|"
+            r"恭喜|辛苦了|肯定很|一定很|[。！？!?].+",
+            checked,
+        )
+    )
 
 
 # High precision only; not a substitute for checking transport consent or a safety model.
@@ -367,16 +469,17 @@ class CognitiveKernel:
             raise ValueError("unknown prerequisite")
 
         # Reject cycles instead of keeping a permanently blocked curriculum.
-        done = set()
+        self._ancestors = {}
 
         def visit(key, path):
             if key in path:
                 raise ValueError("cyclic research prerequisites")
-            if key in done:
+            if key in self._ancestors:
                 return
             for parent in self.topics[key].requires:
                 visit(parent, path | {key})
-            done.add(key)
+            parents = self.topics[key].requires
+            self._ancestors[key] = frozenset(parents).union(*(self._ancestors[p] for p in parents))
 
         for key in self.topics:
             visit(key, set())
@@ -421,6 +524,7 @@ class CognitiveKernel:
             s["outreach_revoked"] = not permitted
             s["activity_revision"] += 1
             if not permitted:
+                _clear_invitation_shapes(s)
                 s["recent_events"] = []
                 s["internal_topic"] = None
                 s["affect_episode_used"] = s["affect"]["state"]["turn_index"]
@@ -445,6 +549,7 @@ class CognitiveKernel:
     def forget_recent_events(self):
         """Remove coarse follow-up notes and invalidate any pending contextual message."""
         with self.store.transaction() as s:
+            _clear_invitation_shapes(s)
             s["recent_events"] = []
             s["activity_revision"] += 1
 
@@ -452,22 +557,27 @@ class CognitiveKernel:
         """Record interaction time plus (if explicitly enabled) a bounded event category, never verbatim chat."""
         if not self.policy.enabled:
             return
-        if ctx.privacy.mode == AuditMode.PRIVACY_ONLY:
-            # Withdrawal is a permission control, not a remembered event or interaction.
-            if message and self.policy.outreach_enabled and controls(message)[0]:
-                self.set_outreach_consent(False)
+        private = ctx.privacy.mode == AuditMode.PRIVACY_ONLY
+        stop, muted, resolved = (
+            controls(message, self.custom_events) if message and self.policy.outreach_enabled else (False, set(), set())
+        )
+        # Revocations take precedence even in private mode and on clock rollback.
+        # Neither path records conversational content, pacing or new events.
+        now = ctx.clock.now_ms()
+        if private and not (stop or muted or resolved):
             return
         with self.store.transaction() as s:
-            now = ctx.clock.now_ms()
-            if now < s["last_clock"]:
+            control_only = private or now < s["last_clock"]
+            if control_only and not (stop or muted or resolved):
                 return
-            s["last_user"] = now
+            if not control_only:
+                s["last_user"] = now
             s["activity_revision"] += 1
             if message and self.policy.outreach_enabled:
-                if needs_outreach_quiet(message):
+                if not control_only and needs_outreach_quiet(message):
                     s["outreach_snooze_until"] = max(s["outreach_snooze_until"], now + DAY)
-                stop, muted, resolved = controls(message, self.custom_events)
                 if stop:
+                    _clear_invitation_shapes(s)
                     s["outreach_revoked"] = True
                     s["recent_events"] = []
                     s["internal_topic"] = None
@@ -481,9 +591,14 @@ class CognitiveKernel:
                         return
                     s["muted_events"] = sorted(combined)
                 s["recent_events"] = [e for e in s["recent_events"] if e["category"] not in muted | resolved]
-                if self.policy.contextual_outreach and not s["outreach_revoked"]:
+                if (
+                    not control_only
+                    and self.policy.contextual_outreach
+                    and not s["outreach_revoked"]
+                    and not s["paused"]
+                ):
                     item = infer_event(message, now, self.policy.utc_offset_minutes)
-                    if item:
+                    if item and item["category"] not in resolved:
                         add_event(s, item["category"], item["phase"], now, item["due"], new=item["new"])
 
     def note_user_message(self, ctx: CGKContext, message: str):
@@ -558,21 +673,41 @@ class CognitiveKernel:
 
     def _active_topics(self) -> set[str]:
         active = self.skill_store.active_keys()
-        return {key for key, t in self.topics.items() if "skill:" + t.query in active}
+        available = {key for key, t in self.topics.items() if "skill:" + t.query in active}
+        return {key for key in available if self._ancestors[key] <= available}
+
+    @staticmethod
+    def _question(topic, state):
+        verdict = state.get("last_quality", {}).get("verdict")
+        if verdict == "conflicting":
+            return f"Which claims about {topic.query} survive independent cross-checking?"
+        if verdict in ("single_origin", "duplicate_text", "incomplete", "empty"):
+            return f"Can distinct sources independently corroborate claims about {topic.query}?"
+        if state.get("learned"):
+            return f"Does current evidence still support the previous findings about {topic.query}?"
+        return f"What can independent evidence establish about {topic.query}?"
 
     def _select(self, s: dict, now: int, active: set[str]):
         # If a topic gets repeatedly stuck, its curiosity score decays and it backs off.
         candidates = []
+        # Only the last missing prerequisite unlocks an immediate new research opportunity.
+        unlocks = {}
+        for other, deps in self._ancestors.items():
+            missing = deps - active
+            if other not in active and len(missing) == 1:
+                key = next(iter(missing))
+                unlocks[key] = unlocks.get(key, 0) + 1
         for key, topic in self.topics.items():
             m = s["topics"].get(key, {})
-            if m.get("due", 0) > now or any(p not in active for p in topic.requires):
+            if m.get("due", 0) > now or not self._ancestors[key] <= active:
                 continue
             novelty = 1 / (1 + m.get("attempts", 0))
             uncertainty = m.get("uncertainty", 1.0)
             progress = m.get("progress", 0.0)
             utility = 0.45 * uncertainty + 0.25 * novelty + 0.20 * progress + 0.10 * topic.priority
+            utility += 0.04 * min(3, unlocks.get(key, 0))
             utility /= 1 + 0.35 * m.get("failures", 0)
-            candidates.append((utility, key))
+            candidates.append((utility, key, unlocks.get(key, 0)))
         return max(candidates, default=None, key=lambda a: (a[0], a[1]))
 
     def _outreach_ready(self, s: dict, now: int, ctx: CGKContext, user_state: str):
@@ -676,16 +811,27 @@ class CognitiveKernel:
                     # The same cognitive episode should not generate a second invitation.
                     s["affect_episode_used"] = s["affect"]["state"]["turn_index"]
                 elif act["motivation"] == "recent_event":
+                    if self.policy.conversational_outreach and act["phase"] != "public_update":
+                        # Continue from the last attempt even once the bounded log is full.
+                        last = next((r["invitation"] for r in reversed(s["log"]) if "invitation" in r), -1)
+                        act["invitation"] = (last + 1) % len(_INVITATIONS)
+                        act["avoid_shapes"] = [
+                            r["invitation_shape"]
+                            for r in s["log"]
+                            if "invitation_shape" in r and 0 <= now - r["at"] < 7 * DAY
+                        ][-2:]
                     for event in s["recent_events"]:
                         if event["id"] == act["event_id"]:
                             event["attempted"] = True
                 elif "affect_turn" in act:
                     s["affect_episode_used"] = act["affect_turn"]
             elif selected and len(s["research_times"]) < self.policy.research_daily:
-                score, key = selected
+                score, key, unlocks = selected
                 act = {"kind": "research", "topic": key, "score": round(score, 4)}
                 s["research_times"].append(now)
                 m = s["topics"].setdefault(key, {})
+                act["question"] = self._question(self.topics[key], m)
+                act["unlocks"] = unlocks
                 m["attempts"] = min(1000000, m.get("attempts", 0) + 1)
                 m["due"] = now + self.policy.revisit_ms
             else:
@@ -708,7 +854,7 @@ class CognitiveKernel:
             )
             return dict(act), "reserved"
 
-    def _research(self, topic: ResearchTopic, host: CGKContext, act: dict) -> str:
+    def _research(self, topic: ResearchTopic, host: CGKContext, act: dict, quality: dict) -> str:
         # Reserve host capacity before any external research; child ledger retains per-purpose checks.
         reservations = []
         try:
@@ -744,7 +890,7 @@ class CognitiveKernel:
             budget=BudgetVector(compute_units=250, wall_ms=40_000, usd=0.5),
         )
         try:
-            return self._research_cycle(topic, ctx, act)
+            return self._research_cycle(topic, ctx, act, quality)
         finally:
             for purpose, lease in reservations:
                 host.adapter.settle(
@@ -754,12 +900,17 @@ class CognitiveKernel:
                     session_id=host.session_id,
                 )
 
-    def _research_cycle(self, topic: ResearchTopic, ctx: CGKContext, act: dict) -> str:
+    def _research_cycle(self, topic: ResearchTopic, ctx: CGKContext, act: dict, quality: dict | None = None) -> str:
         # Snapshot/read first; network retrieval outside SQLite write transactions.
         with closing(sqlite3.connect(self.skill_store.path, timeout=10)) as db:
             db.execute("BEGIN")
             token = db.execute("SELECT digest FROM snapshot WHERE id=1").fetchone()
             self.skill_store._restore(db, ctx)
+        # A dependency may have been withdrawn after reservation, before this snapshot.
+        for key in self._ancestors[topic.key]:
+            parent_id = "skill:" + self.topics[key].query
+            if not ctx.skills.active(parent_id) or ctx.skills._skills[parent_id].pending_recheck:
+                return "suspended"
         skill_id = "skill:" + topic.query
         s = ctx.skills._skills.get(skill_id)
         rejected = (
@@ -775,9 +926,17 @@ class CognitiveKernel:
             s.pending_recheck = True
             stage = "invalidated"
         else:
+
+            def evaluate_evidence(rows, rejected):
+                report = research_quality(rows)
+                if quality is not None:
+                    quality.update(report, rejected=rejected)
+                return not self.policy.require_source_diversity or report["verdict"] == "diverse"
+
             loop = LearningLoop(ctx, retriever=_BoundedRetriever(self.retriever, topic.query))
             result = loop.run_learning_cycle(
-                question=f"What can independent evidence establish about {topic.query}?",
+                evidence_gate=evaluate_evidence,
+                question=act["question"],
                 query=topic.query,
                 skill_id=skill_id,
                 budget_units=200,
@@ -823,7 +982,7 @@ class CognitiveKernel:
             )
         return stage
 
-    def _outreach(self, ctx: CGKContext, act: dict, user_state: str) -> str:
+    def _outreach(self, ctx: CGKContext, act: dict, user_state: str, delivery: dict) -> str:
         topic = self.topics[act["topic"]].query if act["topic"] in self.topics else None
         motivation = act.get("motivation", "research_update" if topic else "idle_checkin")
         label = topic
@@ -857,6 +1016,13 @@ class CognitiveKernel:
                     f"用户{phase_text}，主题是「{label}」。写一句自然、可忽略的跟进问候，"
                     f"逐字包含「{label}」，只询问情况，不断言发生、成败、时间、地点或情绪。"
                 )
+                if "invitation" in act:
+                    direction = _INVITATIONS[act["invitation"]]
+
+                    prompt = (
+                        f"只发一句中文聊天邀请，必须带上「{label}」这个词。{direction}"
+                        "像朋友间发微信，二十字以内，只邀请聊天，不补充背景或追问情况。"
+                    )
                 trigger = "unfinished_task"
             evidence = "consented-event:" + act["event_id"]
         elif motivation in ("curiosity", "positive_interest"):
@@ -892,9 +1058,16 @@ class CognitiveKernel:
             or (label and label not in body)
         ):
             return "draft_rejected"
+        if "invitation" in act and (
+            invitation_shape(body) in act["avoid_shapes"]
+            or not conversational_invitation(body)
+            or not re.search(r"聊|说说|想说|愿意听|我听|想谈|分享|谈谈", body)
+            or not re.search(r"想|愿意|可以|要不要|有空|不妨|我听|一起|方便|不如|吗|[？?]|聊聊.{0,8}吧", body)
+        ):
+            return "draft_rejected"
         # New pathways must be invitations, not confident assertions about personal events or model feelings.
         if motivation in ("recent_event", "curiosity", "positive_interest") and (
-            not re.search(r"[？?]|吗|么|呢|愿意|有空|想聊|有兴趣|感兴趣|可以聊", body)
+            ("invitation" not in act and not re.search(r"[？?]|吗|么|呢|愿意|有空|想聊|有兴趣|感兴趣|可以聊", body))
             or re.search(
                 r"你(?:肯定|一定|已经|必然).{0,16}(?:通过|失败|完成|成功|开心|难过)|"
                 r"恭喜.{0,18}(?:通过|成功|完成|获奖)|我(?:昨天|今天|刚刚|也)(?:参加|经历|面试|考试)|"
@@ -974,7 +1147,11 @@ class CognitiveKernel:
             idempotency_key=f"cognitive:reach:{act['id']}",
         )
         # Transport must itself enforce recipient consent; a False/exception is never blindly retried.
-        return "sent" if self.send and self.send(act["id"], body) is True else "delivery_unconfirmed"
+        if not self.send or self.send(act["id"], body) is not True:
+            return "delivery_unconfirmed"
+        if "invitation" in act:
+            delivery["invitation_shape"] = invitation_shape(body)
+        return "sent"
 
     def tick(self, ctx: CGKContext, *, user_state: str = "normal") -> dict[str, Any]:
         if not self.policy.enabled or ctx.privacy.mode == AuditMode.PRIVACY_ONLY:
@@ -982,11 +1159,13 @@ class CognitiveKernel:
         act, reason = self._reserve(ctx, user_state)
         if act is None:
             return {"action": "idle", "status": reason}
+        quality = {}
+        delivery = {}
         try:
             status = (
-                self._research(self.topics[act["topic"]], ctx, act)
+                self._research(self.topics[act["topic"]], ctx, act, quality)
                 if act["kind"] == "research"
-                else self._outreach(ctx, act, user_state)
+                else self._outreach(ctx, act, user_state, delivery)
             )
         except Exception:
             status = "provider_or_gate_error"
@@ -997,6 +1176,7 @@ class CognitiveKernel:
             s["pending"] = None
             if act["kind"] == "research":
                 m = s["topics"].setdefault(act["topic"], {})
+                m["last_quality"] = quality or {"verdict": "not_evaluated"}
                 ok = status in ("promoted", "unchanged")
                 previous = m.get("uncertainty", 1.0)
                 uncertainty = max(0.1, previous * 0.45) if ok else min(1.0, previous + 0.12)
@@ -1013,7 +1193,29 @@ class CognitiveKernel:
                     s["latest_update"] = act["topic"]
                     s["latest_update_id"] = act["id"]
                 _appraise(s, "progress" if status == "promoted" else "idle" if ok else "uncertain", act["id"], now)
-            _log(s, now, act["kind"], status, id=act["id"], topic=act["topic"], motivation=act.get("motivation"))
+            if "invitation" in act and not s["outreach_revoked"] and s["activity_revision"] == act["activity_revision"]:
+                # Keep just one rotation position and at most two delivered shape labels.
+                remaining = 2 - int("invitation_shape" in delivery)
+                for previous in reversed(s["log"]):
+                    previous.pop("invitation", None)
+                    if "invitation_shape" in previous:
+                        if remaining and 0 <= now - previous["at"] < 7 * DAY:
+                            remaining -= 1
+                        else:
+                            previous.pop("invitation_shape")
+                delivery["invitation"] = act["invitation"]
+            else:
+                delivery.clear()
+            _log(
+                s,
+                now,
+                act["kind"],
+                status,
+                id=act["id"],
+                topic=act["topic"],
+                motivation=act.get("motivation"),
+                **delivery,
+            )
             affect = AffectDynamics.from_state(s["affect"]).to_dict()
         return {
             "action": act["kind"],
@@ -1023,6 +1225,8 @@ class CognitiveKernel:
             "affect": affect,
             "motivation": act.get("motivation"),
             "score": act.get("score"),
+            **({"question": act["question"], "unlocks": act["unlocks"]} if act["kind"] == "research" else {}),
+            **({"research_quality": quality} if quality else {}),
         }
 
     def run(

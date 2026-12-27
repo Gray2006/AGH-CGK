@@ -10,6 +10,7 @@ import re
 from typing import Any
 
 from .continuity import MILESTONE_TTL_MS
+from .initiative import unreliable_memory
 
 TOPIC_LABELS = {"interview": "面试", "exam": "考试", "project": "项目", "creative": "作品"}
 _OUTCOME_LABELS = {
@@ -67,9 +68,14 @@ def valid_outcomes(data: Any) -> bool:
 
 def observe_outcome(data: dict[str, dict[str, Any]], text: str, now: int) -> dict[str, dict[str, Any]]:
     active = current_outcomes(data, now)
-    if _PRIVATE.search(text) or _UNCERTAIN.search(text) or re.search(r"[？?]|不要记|别记|不用记|不想记", text):
+    if (
+        unreliable_memory(text)
+        or _PRIVATE.search(text)
+        or _UNCERTAIN.search(text)
+        or re.search(r"[？?]|不要记|别记|不用记|不想记", text)
+    ):
         return active
-    text = _QUOTE.sub("", text)
+    matches = set()
     topic = _topic(text)
     if topic is None:
         return active
@@ -89,8 +95,9 @@ def observe_outcome(data: dict[str, dict[str, Any]], text: str, now: int) -> dic
             # An ambiguous correction within one message is never a new fact.
             if re.search(r"但(?:是)?|不过|其实|后来|改为|更正", text):
                 return active
-            active[topic] = {"outcome": outcome, "last_ms": now}
-            return active
+            matches.add(outcome)
+    if len(matches) == 1:
+        active[topic] = {"outcome": matches.pop(), "last_ms": now}
     return active
 
 

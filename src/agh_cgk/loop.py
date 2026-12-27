@@ -11,12 +11,13 @@ from __future__ import annotations
 
 import inspect
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
 from .adapters.agh_adapter import BudgetVector
 from .adapters.agh_adapter import KeyRing as AGHKeyRing
-from .adapters.retrieval import MockRetriever, Retriever
+from .adapters.retrieval import MockRetriever, RetrievalResult, Retriever
 from .events.clock import Clock, SystemClock
 from .events.models import CognitiveEvent
 from .events.signing import EventKeyRing
@@ -102,12 +103,17 @@ class CGKContext:
         idempotency_key: str,
         system: str | None = None,
         purpose: str | None = None,
+        temperature: float | None = None,
     ) -> dict[str, Any]:
         """Call the configured LLM under a pre-authorised reservation.
 
         Returns {"text", "tokens_in", "tokens_out", "estimated_tokens"}. Works
         with MockLLM (tokens estimated locally) and RealLLM (real usage).
         """
+        from .adapters.sampling import validate_temperature
+
+        temperature = validate_temperature(temperature)
+        forwarded = None
         purpose = purpose or self.llm_purpose
         if self.llm is None:
             raise RuntimeError("no llm configured on CGKContext")
@@ -143,6 +149,22 @@ class CGKContext:
                 if "system" in params or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
                 else {}
             )
+            support = getattr(self.llm, "temperature_supported", None)
+            explicit = params.get("temperature")
+            accepts_temperature = explicit is not None and explicit.kind in (
+                inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                inspect.Parameter.KEYWORD_ONLY,
+            )
+            if (
+                temperature is not None
+                and support is not False
+                and (
+                    accepts_temperature
+                    or (support is True and any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()))
+                )
+            ):
+                kwargs["temperature"] = temperature
+                forwarded = temperature
             text = self.llm.complete(prompt, max_tokens=max_tokens, **kwargs)
         except Exception:
             self.adapter.release(reservation)
@@ -182,7 +204,17 @@ class CGKContext:
             purpose=purpose,
             idempotency_key=f"budget.calibration:{idempotency_key}",
         )
-        return {"text": text, "tokens_in": tokens_in, "tokens_out": tokens_out, "estimated_tokens": estimate_tokens}
+        return {
+            "text": text,
+            "tokens_in": tokens_in,
+            "tokens_out": tokens_out,
+            "estimated_tokens": estimate_tokens,
+            **(
+                {"temperature_requested": temperature, "temperature_forwarded": forwarded}
+                if temperature is not None
+                else {}
+            ),
+        }
 
     def emit(
         self,
@@ -906,7 +938,6 @@ class LearningLoop:
         Retrieval goes through `self.retriever` so real sources can be injected.
         All budget/evidence/governance rules apply identically to mock and real runs.
         """
-        from .adapters.retrieval import RetrievalResult
 
         if not getattr(self.retriever, "corpus", None):
             self.retriever.add(
@@ -1014,6 +1045,7 @@ class LearningLoop:
         wall_ms: int = 20000,
         usd: float = 0.5,
         retrieval_wall_limit_ms: int | None = None,
+        evidence_gate: Callable[[list[RetrievalResult], int], bool] | None = None,
     ) -> dict[str, Any]:
         """Investigate a task. Require independent corroboration or an explicit model check."""
         question = question.strip() or query.strip()
@@ -1039,6 +1071,10 @@ class LearningLoop:
             self.close_question(qid, resolution="abandoned", summary=reason)
             return {**out, "stage": reason, "new_question_id": self.flag_sample(question_id=qid, reason=reason)}
 
+        # Only admitted evidence can contribute diversity; rejected copies cannot
+        # supply a missing second origin. The extra gate can veto, never promote.
+        if evidence_gate is not None and not evidence_gate([self._sources[r] for r in refs], search.get("rejected", 0)):
+            return defer("unresolved evidence" if refs else "no evidence")
         if not refs:
             return defer("no evidence")
         claims = {}
