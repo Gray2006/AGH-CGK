@@ -163,6 +163,8 @@ class Preferences:
     aliases: dict[str, str] = field(default_factory=dict)
     scores: dict[str, int] = field(default_factory=dict)
     register: int = 0
+    rhythm: int = 0
+    humor: str = "default"
     emotional_style: str = "natural"
     repair_counts: dict[str, int] = field(default_factory=dict)
     expression_scores: dict[str, int] = field(default_factory=dict)
@@ -178,6 +180,9 @@ class Preferences:
             self.length in ("short", "normal", "full")
             and type(self.followups) is bool
             and type(self.direct) is bool
+            and type(self.rhythm) is int
+            and -4 <= self.rhythm <= 4
+            and self.humor in ("default", "light", "off")
             and type(self.register) is int
             and -4 <= self.register <= 4
             and self.emotional_style in ("natural", "gentle")
@@ -226,7 +231,17 @@ class Preferences:
             text,
             re.I,
         )
+        if not note and not durable and not re.search(r"这次|这回|本次|仅此|https?://|`", text):
+            clauses = [part.strip() for part in re.split(r"[，。！？、,!?；;…\n]+", text) if part.strip()]
+            if len(clauses) >= 2 and max(map(len, clauses)) <= 8:
+                self.rhythm = min(4, self.rhythm + 1)
+            elif len(clauses) >= 2 and min(map(len, clauses)) >= 14:
+                self.rhythm = max(-4, self.rhythm - 1)
         if durable:
+            if re.search(r"(?:别|不要|不用|不喜欢|不希望|不要再|少).{0,5}(?:开玩笑|幽默|玩梗|调侃)", text):
+                self.humor = "off"
+            elif re.search(r"(?:可以|喜欢你|希望你|偶尔|适当|说话|聊得).{0,3}(?:开玩笑|幽默|玩梗)", text):
+                self.humor = "light"
             if gentle_request:
                 self.emotional_style = "gentle"
                 self.direct = False
@@ -399,13 +414,34 @@ class Preferences:
         available = [m for m in options if m not in recent[-1:]]
         return max(available, key=lambda m: self.scores.get(m, 0) - recent[-3:].count(m))
 
-    def guidance(self, move: str, *, style: str, preferred_style: str = "", include_move: bool = True) -> str:
+    def guidance(
+        self, move: str, *, style: str, preferred_style: str = "", include_move: bool = True, allow_humor: bool = False
+    ) -> str:
         mode, action = move.split(".")
         parts = [_MOVES[mode][action]] if include_move else []
         if style in ("short", "concise") or preferred_style == "concise" or self.length == "short":
             parts.append("尽量一两句，保留关键条件。")
         elif self.length == "full":
             parts.append("把原因和例子讲清楚。")
+        if self.rhythm >= 3:
+            parts.append("用短句分开说，每句只讲一个意思。")
+        elif (
+            self.rhythm <= -3
+            and self.length != "short"
+            and style not in ("short", "concise")
+            and preferred_style != "concise"
+        ):
+            parts.append("用连贯的完整句衔接想法，少用碎片式分行。")
+        if self.humor == "off":
+            parts.append("不要开玩笑或调侃。")
+        elif (
+            allow_humor
+            and self.humor == "light"
+            and mode == "talk"
+            and preferred_style == "natural"
+            and not self.direct
+        ):
+            parts.append("仅在轻松闲聊且对方没有要求严肃时，可偶尔幽默一句，不拿对方开玩笑。")
         if self.register >= 3:
             parts.append("用轻松的日常口语，不刻意模仿对方的口头禅。")
         elif self.register <= -3:

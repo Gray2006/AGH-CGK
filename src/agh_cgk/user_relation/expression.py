@@ -129,6 +129,7 @@ def select_expression(
     move: str,
     *,
     scores: dict[str, int],
+    rollbacks: dict[str, str] | None = None,
     recent: list[str],
     style: str = "natural",
     direct: bool = False,
@@ -149,6 +150,8 @@ def select_expression(
     else:
         choices = [x for x in choices if x not in ("next", "boundary", "choice")]
     keys = [f"{scene}.{key}" for key in choices]
+    if rollbacks and not help_requested:
+        keys = [key for key in keys if rollbacks.get(key) not in keys] or keys
     allowed = [key for key in keys if key != (recent[-1] if recent else "")] or keys
     selected = max(allowed, key=lambda key: scores.get(key, 0) - recent[-4:].count(key) + (1 if key == keys[0] else 0))
     approach = selected.split(".", 1)[1]

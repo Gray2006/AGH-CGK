@@ -676,9 +676,27 @@ class CognitiveKernel:
         available = {key for key, t in self.topics.items() if "skill:" + t.query in active}
         return {key for key in available if self._ancestors[key] <= available}
 
+    @staticmethod
+    def _question(topic, state):
+        verdict = state.get("last_quality", {}).get("verdict")
+        if verdict == "conflicting":
+            return f"Which claims about {topic.query} survive independent cross-checking?"
+        if verdict in ("single_origin", "duplicate_text", "incomplete", "empty"):
+            return f"Can distinct sources independently corroborate claims about {topic.query}?"
+        if state.get("learned"):
+            return f"Does current evidence still support the previous findings about {topic.query}?"
+        return f"What can independent evidence establish about {topic.query}?"
+
     def _select(self, s: dict, now: int, active: set[str]):
         # If a topic gets repeatedly stuck, its curiosity score decays and it backs off.
         candidates = []
+        # Only the last missing prerequisite unlocks an immediate new research opportunity.
+        unlocks = {}
+        for other, deps in self._ancestors.items():
+            missing = deps - active
+            if other not in active and len(missing) == 1:
+                key = next(iter(missing))
+                unlocks[key] = unlocks.get(key, 0) + 1
         for key, topic in self.topics.items():
             m = s["topics"].get(key, {})
             if m.get("due", 0) > now or not self._ancestors[key] <= active:
@@ -687,8 +705,9 @@ class CognitiveKernel:
             uncertainty = m.get("uncertainty", 1.0)
             progress = m.get("progress", 0.0)
             utility = 0.45 * uncertainty + 0.25 * novelty + 0.20 * progress + 0.10 * topic.priority
+            utility += 0.04 * min(3, unlocks.get(key, 0))
             utility /= 1 + 0.35 * m.get("failures", 0)
-            candidates.append((utility, key))
+            candidates.append((utility, key, unlocks.get(key, 0)))
         return max(candidates, default=None, key=lambda a: (a[0], a[1]))
 
     def _outreach_ready(self, s: dict, now: int, ctx: CGKContext, user_state: str):
@@ -807,10 +826,12 @@ class CognitiveKernel:
                 elif "affect_turn" in act:
                     s["affect_episode_used"] = act["affect_turn"]
             elif selected and len(s["research_times"]) < self.policy.research_daily:
-                score, key = selected
+                score, key, unlocks = selected
                 act = {"kind": "research", "topic": key, "score": round(score, 4)}
                 s["research_times"].append(now)
                 m = s["topics"].setdefault(key, {})
+                act["question"] = self._question(self.topics[key], m)
+                act["unlocks"] = unlocks
                 m["attempts"] = min(1000000, m.get("attempts", 0) + 1)
                 m["due"] = now + self.policy.revisit_ms
             else:
@@ -915,7 +936,7 @@ class CognitiveKernel:
             loop = LearningLoop(ctx, retriever=_BoundedRetriever(self.retriever, topic.query))
             result = loop.run_learning_cycle(
                 evidence_gate=evaluate_evidence,
-                question=f"What can independent evidence establish about {topic.query}?",
+                question=act["question"],
                 query=topic.query,
                 skill_id=skill_id,
                 budget_units=200,
@@ -1204,6 +1225,7 @@ class CognitiveKernel:
             "affect": affect,
             "motivation": act.get("motivation"),
             "score": act.get("score"),
+            **({"question": act["question"], "unlocks": act["unlocks"]} if act["kind"] == "research" else {}),
             **({"research_quality": quality} if quality else {}),
         }
 

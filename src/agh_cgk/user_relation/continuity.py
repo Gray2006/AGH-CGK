@@ -287,15 +287,33 @@ class OutcomeWindow:
         if len(self.rows) > 64:
             del self.rows[next(iter(self.rows))]
 
-    def rolling_scores(self, rated: dict[str, str], base: dict[str, int]) -> dict[str, int]:
-        """Recompute a reversible preference from actual, attributable outcomes only."""
-        votes = {}
+    def _votes(self, rated: dict[str, str]) -> dict[str, list[int]]:
+        """Compare recent clean votes within a scene, in delivery order even for late feedback."""
+        histories = {}
         for rid, row in self.rows.items():
             key, signal = row["strategy"], rated.get(rid)
             if not key or row["flags"] or not row["model_calls"] or row["scene"] != key.partition(".")[0]:
                 continue
-            if signal in ("liked", "accepted", "corrected", "disliked"):
-                votes.setdefault(key, []).append(1 if signal in ("liked", "accepted") else -1)
+            if signal in ("liked", "accepted", "disliked", "corrected"):
+                histories.setdefault(key, []).append(1 if signal in ("liked", "accepted") else -1)
+        return histories
+
+    def strategy_rollbacks(self, rated: dict[str, str]) -> dict[str, str]:
+        histories = self._votes(rated)
+        # A single reversal cannot trigger a rollback. New votes or eviction can lift it.
+        stable = {k: v[-4:].count(1) for k, v in histories.items() if len(v) >= 4}
+        decisions = {}
+        for key, positives in stable.items():
+            if positives > 1:
+                continue
+            peers = [k for k, count in stable.items() if count >= 3 and k.partition(".")[0] == key.partition(".")[0]]
+            if peers:
+                decisions[key] = max(peers, key=stable.get)
+        return decisions
+
+    def rolling_scores(self, rated: dict[str, str], base: dict[str, int]) -> dict[str, int]:
+        """Recompute a reversible preference from actual, attributable outcomes only."""
+        votes = self._votes(rated)
         scores = base.copy()
         for key, history in votes.items():
             if len(history) < 3:

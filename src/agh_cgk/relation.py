@@ -886,6 +886,17 @@ class RelationLayer:
                 data.pop(topic, None)
         return True
 
+    def _strategy_rollbacks(self):
+        memory = self.dialogue
+        return memory.outcomes.strategy_rollbacks(
+            {
+                rid: signal
+                for rid, signal in memory.rated.items()
+                if memory.expression_moves.get(rid) == memory.outcomes.rows.get(rid, {}).get("strategy")
+                and not memory.moves.get(rid, "").startswith("help.")
+            }
+        )
+
     def _rolling_expression_scores(self) -> dict[str, int]:
         memory = self.dialogue
         rated = {rid: signal for rid, signal in memory.rated.items() if rid in memory.expression_moves}
@@ -897,6 +908,7 @@ class RelationLayer:
             return {"skipped": True, "reason": "privacy_only"}
         summary = self.dialogue.outcomes.summary(self.dialogue.rated)
         if self.longitudinal_feedback:
+            summary["strategy_rollbacks"] = self._strategy_rollbacks()
             summary["rolling_expression_scores"] = self._rolling_expression_scores()
         return summary
 
@@ -978,14 +990,12 @@ class RelationLayer:
                 if dynamic and not private
                 else []
             )
+            longitudinal = self.longitudinal_feedback is True and not private and not move.startswith("help.")
             expression = select_expression(
                 meaning,
                 move,
-                scores=(
-                    self._rolling_expression_scores()
-                    if self.longitudinal_feedback is True and not private and not move.startswith("help.")
-                    else preferences.expression_scores
-                ),
+                scores=(self._rolling_expression_scores() if longitudinal else preferences.expression_scores),
+                rollbacks=self._strategy_rollbacks() if longitudinal else None,
                 recent=[] if private else list(self.dialogue.expression_moves.values()),
                 style="gentle" if temporary_gentle else contextual,
                 reading=reading,
@@ -997,7 +1007,15 @@ class RelationLayer:
             corrected_calm = calm_correction(meaning, reading) and not move.startswith("help.")
             detailed = bool(reading and reading.current and reading.detail_needed and expression.key)
             preference_hint = preferences.guidance(
-                move, style=style, preferred_style=expression.style, include_move=not (detailed or corrected_calm)
+                move,
+                style=style,
+                preferred_style=expression.style,
+                include_move=not (detailed or corrected_calm),
+                allow_humor=scene == "neutral"
+                and not temporary_direct
+                and not temporary_gentle
+                and contextual == "natural"
+                and not re.search(r"严肃|认真|正经|玩笑|玩梗|调侃|幽默", own),
             )
             blend = self.affect.to_dict()["blend"]
             turn = "留意从不顺到释然的变化。" if blend.get("relief", 0) > 0.12 else ""
