@@ -25,6 +25,8 @@ AGH-CGK 是一个面向智能体开发者的 Python 库。它把**对话偏好�
 - **持续自我评估与安全迭代**：记录表达问题、重复、降级和明确反馈，调整相关策略；通过证据、独立验收、签名事件和版本图谱限制技能变更，允许回滚或停止引用。生成策略候选还可进行离线成本、固定场景和原样复述验收，通过后由宿主明确批准并可撤回，不增加日常对话调用。[认知架构](docs/cognitive-architecture.md) · [策略迭代验收](docs/policy-trial.md)
 - **轻量化与模型兼容**：本地执行候选筛选、精确复述、局部记忆和评估，按预算控制改写；主动交流未触发时不调用模型，触发后最多生成一次，无额外强制依赖。兼容 OpenAI、Anthropic 和 DeepSeek API；可配置 `deepseek-flash` 使用非思考模式进行日常对话。[模型评估](docs/model-evaluation.md) · [DeepSeek 实验](docs/deepseek-evaluation.md) · [Token 与性能](docs/autonomy-evaluation.md)
 
+开发分支新增[语境与迭代可靠性验证](docs/context-commit-reliability.md)：区分纯记忆查询与复合任务、尊重当下的情绪更正、撤回错误的事件记忆，并在真正提交自主学习结果前重新核验暂停与隐私状态。
+
 CGK 是**面向 AGI 的实验性认知架构**，不是已达到 AGI 的系统。内部情感是计算状态，不代表意识或主观感受。学习与迭代发生在应用层，不自动训练模型权重。
 
 ## 使用场景

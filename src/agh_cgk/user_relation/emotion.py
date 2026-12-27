@@ -12,6 +12,8 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from .nuance import read_affect
+
 
 @dataclass(frozen=True)
 class Appraisal:
@@ -323,6 +325,14 @@ def _cues(text: str) -> list[float]:
         if current or negated:
             # Later evidence, especially after a contrast, describes the present.
             values = current
+    # If explicit present calm supersedes a past cue, do not carry that
+    # past cue into the agent's current valence or appraisal.
+    if (
+        values
+        and re.search(r"平静|安心|心安|\b(?:calm|at ease)\b", text, re.I)
+        and read_affect(text).current == ("calm",)
+    ):
+        return []
     return values
 
 

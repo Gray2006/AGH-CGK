@@ -4,6 +4,15 @@ All notable changes are documented here. Version policy: X = major breakthrough,
 Y = feature addition, Z = optimization and fixes. Published releases use immutable
 git tags (vX.Y.Z); the source version and package metadata remain in sync.
 
+## 0.17.0 (unreleased)
+
+- Retain explicitly reported calm as a bounded emotional-memory state; do not refresh a historical cue when the user corrects their current feeling. Allow exact local emotional and outcome recalls without a configured model adapter.
+- Route compound recall-and-action turns through normal generation with relevant prior memory, rather than swallowing the user's real task. Do not inject unrelated new-episode, hypothetical, quoted or explicitly unwanted memory.
+- Reject as fact or proactive trigger a contradicted, assumed or historical event; retract explicitly invalidated outcomes from current and rollback memory without muting unrelated follow-ups.
+- Protect durable communication preferences from reported or hypothetical instructions and honor the latest explicit change in humor preference.
+- Serialize autonomous skill commit with persisted pause/reservation state, recheck the host's current privacy and evidence diversity policy, and prepare the audit outside the write locks.
+- See [context and commit reliability report](docs/context-commit-reliability.md); no required dependency or additional routine LLM invocation.
+
 ## 0.16.0 (2026-12-27)
 
 - Track research goals across sessions, compare research strategies, and calibrate promotion forecasts against observed outcomes.

@@ -221,6 +221,20 @@ class CognitiveStore:
                     "INSERT OR REPLACE INTO cognition VALUES(1,?,?)", (body, hashlib.sha256(body.encode()).hexdigest())
                 )
 
+    @contextmanager
+    def commit_guard(self, shared_db=None):
+        """Serialize a short skill commit with durable pause/reservation changes.
+
+        If both stores share a SQLite file, reuse the already locked connection.
+        No model, retrieval or external callback may run while holding this guard.
+        """
+        if shared_db is not None:
+            yield self._decode(shared_db.execute("SELECT body,digest FROM cognition WHERE id=1").fetchone())
+        else:
+            with closing(sqlite3.connect(self.path, timeout=10)) as db, db:
+                db.execute("BEGIN IMMEDIATE")
+                yield self._decode(db.execute("SELECT body,digest FROM cognition WHERE id=1").fetchone())
+
     def snapshot(self):
         # A read must not acquire an immediate write lock or rewrite an unchanged database.
         with closing(sqlite3.connect(self.path, timeout=10)) as db:
@@ -1094,7 +1108,7 @@ class CognitiveKernel:
             budget=BudgetVector(compute_units=250, wall_ms=40_000, usd=0.5),
         )
         try:
-            return self._research_cycle(topic, ctx, act, quality, metrics)
+            return self._research_cycle(topic, ctx, act, quality, metrics, host=host)
         finally:
             for purpose, lease in reservations:
                 host.adapter.settle(
@@ -1105,7 +1119,14 @@ class CognitiveKernel:
                 )
 
     def _research_cycle(
-        self, topic: ResearchTopic, ctx: CGKContext, act: dict, quality: dict | None = None, metrics: dict | None = None
+        self,
+        topic: ResearchTopic,
+        ctx: CGKContext,
+        act: dict,
+        quality: dict | None = None,
+        metrics: dict | None = None,
+        *,
+        host: CGKContext | None = None,
     ) -> str:
         # Snapshot/read first; network retrieval outside SQLite write transactions.
         with closing(sqlite3.connect(self.skill_store.path, timeout=10)) as db:
@@ -1163,34 +1184,45 @@ class CognitiveKernel:
                     in ("unchanged", "pending_evaluation", "retrieval_failed", "no evidence", "unresolved evidence")
                     else "rejected"
                 )
-        # Pause or lease expiry while the provider runs prevents a new skill commit.
-        state = self.store.snapshot()
-        if (
-            state["paused"]
-            or not self.policy.enabled
-            or state["pending"] != act
-            or ctx.clock.now_ms() >= act["expires"]
-        ):
-            stage = "revoked_before_commit"
-        # CAS ensures we do not overwrite a concurrent worker's valid skill changes.
+        if not ctx.store.verify() or ctx.store.check_recorded_digests():
+            return "audit_invalid"
+        # Prepare the signed public-topic bundle before acquiring either write lock.
+        bundle = attach_anchor(build_bundle(ctx.store.events, head=ctx.store.head()))
+        body = json.dumps(bundle, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+        digest = hashlib.sha256(body.encode()).hexdigest()
+        # CAS guards the skill graph. Hold the durable cognition guard through
+        # commit as well: a pause/revocation between retrieval and the write
+        # transaction must not promote a skill. No provider runs under either lock.
         with self.skill_store.transaction() as db:
-            if token != db.execute("SELECT digest FROM snapshot WHERE id=1").fetchone():
-                stage = "snapshot_conflict"
-            if not ctx.store.verify() or ctx.store.check_recorded_digests():
-                return "audit_invalid"
-            # The bundle includes signed public-topic evidence/search/hypothesis/update events only.
-            bundle = attach_anchor(build_bundle(ctx.store.events, head=ctx.store.head()))
-            body = json.dumps(bundle, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
-            if stage in ("promoted", "invalidated"):
-                self.skill_store._save(db, ctx)
-            db.execute(
-                "INSERT INTO cognitive_audits VALUES(?,?,?,?,?)",
-                (act["id"], topic.key, stage, body, hashlib.sha256(body.encode()).hexdigest()),
-            )
-            db.execute(
-                "DELETE FROM cognitive_audits WHERE rowid NOT IN "
-                "(SELECT rowid FROM cognitive_audits ORDER BY rowid DESC LIMIT 32)"
-            )
+            shared = db if self.skill_store.path.resolve() == self.store.path.resolve() else None
+            with self.store.commit_guard(shared) as state:
+                if token != db.execute("SELECT digest FROM snapshot WHERE id=1").fetchone():
+                    stage = "snapshot_conflict"
+                if (
+                    state["paused"]
+                    or not self.policy.enabled
+                    or (host or ctx).privacy.mode == AuditMode.PRIVACY_ONLY
+                    or state["pending"] != act
+                    or ctx.clock.now_ms() >= act["expires"]
+                    or (
+                        stage == "promoted"
+                        and self.policy.require_source_diversity
+                        and (quality or {}).get("verdict") != "diverse"
+                    )
+                ):
+                    stage = "revoked_before_commit"
+                if stage in ("promoted", "invalidated"):
+                    self.skill_store._save(db, ctx)
+                db.execute(
+                    "INSERT INTO cognitive_audits VALUES(?,?,?,?,?)",
+                    (act["id"], topic.key, stage, body, digest),
+                )
+                db.execute(
+                    "DELETE FROM cognitive_audits WHERE rowid NOT IN "
+                    "(SELECT rowid FROM cognitive_audits ORDER BY rowid DESC LIMIT 32)"
+                )
+                # Release the skill write transaction before the cognition guard.
+                db.commit()
         if metrics is not None and stage == "promoted":
             metrics["unlocked_topics"] = sorted(self._eligible_topics(ctx) - before)
             metrics["unlocked"] = len(metrics["unlocked_topics"])

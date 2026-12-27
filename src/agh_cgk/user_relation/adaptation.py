@@ -132,6 +132,8 @@ def elliptical_help(text: str) -> bool:
 
 def reaction(text: str) -> str | None:
     text = own_words(text)
+    if _REPORTED_PREFERENCE.search(text):
+        return None
     if _CORRECTION.search(text):
         return "corrected"
     if _PRAISE.fullmatch(text.strip()) or re.fullmatch(
@@ -177,6 +179,27 @@ def _voice_request(text: str) -> tuple[str, str]:
         elif re.search(r"(?:语气|说话|表达)(?:请|再|更)?随意(?:一?点|一些)|用口语", clause):
             tone = "casual"
     return rhythm, tone
+
+
+# A quoted/reporting example or hypothetical future preference is not an
+# instruction to change the user's own durable communication policy.
+_REPORTED_PREFERENCE = re.compile(
+    r"(?:我(?:的)?(?:朋友|同事|同学|家人)|他|她|别人)(?:刚才|昨天|曾经|之前|也)?(?:说|表示|希望|要求|喜欢)"
+    r"|^(?:假设|假如|比如|例如|举例|如果).{0,18}(?:我(?:以后|下次)?(?:希望|喜欢|想让)|以后你(?:会|应该))"
+)
+_HUMOR_OFF = re.compile(r"(?:别|不要|不用|不喜欢|不希望|不要再|少).{0,5}(?:开玩笑|幽默|玩梗|调侃)")
+_HUMOR_ON = re.compile(r"(?:可以|喜欢你|希望你|偶尔|适当|说话|聊得).{0,3}(?:开玩笑|幽默|玩梗)")
+
+
+def _humor_choice(text: str) -> str:
+    """Last explicit choice wins across contrast clauses; local negation wins."""
+    result = ""
+    for clause in re.split(r"[，。！？,!?；;\n]|但是|不过|而是|但", text):
+        if _HUMOR_OFF.search(clause):
+            result = "off"
+        elif _HUMOR_ON.search(clause):
+            result = "light"
+    return result
 
 
 @dataclass
@@ -244,6 +267,8 @@ class Preferences:
         # A one-off instruction ("这次简短点") must not change future turns.
         original = text
         text = own_words(text)
+        if _REPORTED_PREFERENCE.search(text):
+            return
         if fine := contextual_nuance_style(text):
             self.style_by_nuance[fine[0]] = fine[1]
             return
@@ -274,10 +299,8 @@ class Preferences:
             if rhythm == tone == "auto":
                 self.rhythm = self.register = 0
                 self.humor = "default"
-            if re.search(r"(?:别|不要|不用|不喜欢|不希望|不要再|少).{0,5}(?:开玩笑|幽默|玩梗|调侃)", text):
-                self.humor = "off"
-            elif re.search(r"(?:可以|喜欢你|希望你|偶尔|适当|说话|聊得).{0,3}(?:开玩笑|幽默|玩梗)", text):
-                self.humor = "light"
+            if choice := _humor_choice(text):
+                self.humor = choice
             if gentle_request:
                 self.emotional_style = "gentle"
                 self.direct = False

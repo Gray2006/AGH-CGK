@@ -8,7 +8,7 @@ from typing import Any
 
 from .expression import expression_scene
 from .initiative import unreliable_memory
-from .nuance import OPENER_IDS, preference_nuance
+from .nuance import OPENER_IDS, preference_nuance, read_affect
 from .semantic import MOTIFS
 
 DAY_MS = 24 * 60 * 60 * 1000
@@ -23,6 +23,9 @@ SCENES = {
     "relief": "释然",
     "mixed": "多种感受并存",
 }
+# Memory can retain a clearly reported calm state without treating it as joy
+# or introducing another emotion strategy/feedback key.
+MEMORY_SCENES = {**SCENES, "calm": "平静"}
 # Topic categories are deliberately coarse and fixed, never names, identifiers,
 # health conditions, addresses, or free-form user-supplied strings.
 _TOPICS = {
@@ -52,9 +55,22 @@ _STYLE_HINTS = {
     "plain": "先讲重点，仍保持礼貌尊重。",
     "natural": "",
 }
+# Local zero-token answers must be standalone affirmative recall queries.
+# A compound turn can still use the stored fact as model context, without
+# discarding the rest of the user's request.
 _RECALL = re.compile(
-    r"(?:还)?记得.{0,30}(?:感受|心情|情绪|状态)|(?:上次|之前).{0,20}(?:什么感受|什么心情|怎么样的心情)"
+    r"(?:(?:请问)?(?:你)?(?:还)?记得[^，。！？；,!?;\n]{1,40}(?:感受|心情|情绪|状态)"
+    r"(?:吗|是什么|怎么样|如何|呢)?|"
+    r"(?:我)?(?:上次|之前|以前|那次)[^，。！？；,!?;\n]{1,30}"
+    r"(?:什么感受|什么心情|怎么样的心情|什么情绪|什么状态)(?:吗|呢)?)"
+    r"[？?。]?"
 )
+_REFERENCE_DENIAL = re.compile(
+    r"(?:别|不要|不用|不想|请勿)(?:再|继续|帮我)*(?:提|谈|聊|问|记|回忆|保存)|忘掉|忘记|清除|删除"
+    r"|假设|假如|如果|举例|例如|翻译|引用|转述|[“”「」‘’『』\x60\"]"
+)
+_NEW_EPISODE = re.compile(r"另一次|另一个|新的(?:一场|一次|面试|项目|考试)|下一场|第二次|新一轮")
+_RECALL_BOUNDARY = re.compile(r"(?<=[。！？?；;])|[\n]|[，,](?=然后|顺便|另外|再|并且|帮我|给我)")
 _PRIVATE = re.compile(r"姓名|账号|密码|住址|邮箱|电话|手机号码|身份证|https?://|@|\d{5}", re.I)
 
 
@@ -79,8 +95,8 @@ def valid_topics(data: dict[str, Any]) -> bool:
         and isinstance(value, dict)
         and set(value) == {"scene", "previous", "count", "last_ms"}
         and isinstance(value["scene"], str)
-        and value["scene"] in SCENES
-        and (value["previous"] is None or (isinstance(value["previous"], str) and value["previous"] in SCENES))
+        and value["scene"] in MEMORY_SCENES
+        and (value["previous"] is None or (isinstance(value["previous"], str) and value["previous"] in MEMORY_SCENES))
         and type(value["count"]) is int
         and 1 <= value["count"] <= 32
         and type(value["last_ms"]) is int
@@ -126,12 +142,10 @@ def observe_topic(data: dict[str, dict[str, Any]], text: str, now: int) -> dict[
     """Only explicit first-person self-report tied to one allowed category."""
     active = current_topics(data, now)
     topic = personal_topic(text)
-    scene = expression_scene(text)
     if (
         topic is None
-        or scene not in SCENES
         or unreliable_memory(text)
-        or _RECALL.search(text)
+        or mentions_topic_recall(text)
         or not re.search(r"我|自己|\bI\b|\bmy\b", text, re.I)
         or re.search(
             r"以后|下次|希望你|假设|假如|如果|例如|比如|你应该|我把|我说的|替[他她]问|帮[他她]问|"
@@ -139,6 +153,17 @@ def observe_topic(data: dict[str, dict[str, Any]], text: str, now: int) -> dict[
             text,
         )
     ):
+        return active
+    # Prefer the current explicit report rather than a historical/retracted
+    # cue. Legacy cues are only a fallback when no finer reading is present.
+    reading = read_affect(text)
+    if reading.current:
+        scene = "calm" if reading.current == ("calm",) else reading.scene
+    elif reading.earlier or reading.intent != "normal":
+        return active
+    else:
+        scene = expression_scene(text)
+    if scene not in MEMORY_SCENES:
         return active
     old = active.get(topic)
     active[topic] = {
@@ -157,10 +182,15 @@ def topic_reference(
     *,
     milestones: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any] | None:
+    if not data and not milestones:
+        return None
+    recalling = mentions_topic_recall(query)
+    if _REFERENCE_DENIAL.search(query) or (not recalling and (unreliable_memory(query) or _NEW_EPISODE.search(query))):
+        return None
     key = personal_topic(query)
     value = current_topics(data, now).get(key or "")
     older = False
-    if not value and milestones and asks_topic_recall(query):
+    if not value and milestones and recalling:
         value = current_topics(milestones, now, ttl_ms=MILESTONE_TTL_MS).get(key or "")
         older = value is not None
     if not value:
@@ -168,7 +198,7 @@ def topic_reference(
     return {
         "topic": key,
         "category": _TOPICS[key][1],
-        "prior_scene": SCENES[value["scene"]],
+        "prior_scene": MEMORY_SCENES[value["scene"]],
         "recency": (
             "较早"
             if older
@@ -178,7 +208,7 @@ def topic_reference(
             if now - value["last_ms"] < 7 * DAY_MS
             else "一周或更早"
         ),
-        "prior_transition": SCENES.get(value["previous"]),
+        "prior_transition": MEMORY_SCENES.get(value["previous"]),
         **({"memory_tier": "milestone"} if older else {}),
     }
 
@@ -200,7 +230,23 @@ def transition_hint(reference, text, scene):
 
 
 def asks_topic_recall(text: str) -> bool:
-    return bool(_RECALL.search(text)) and personal_topic(text) is not None
+    """Only a standalone, unambiguous recall request may bypass generation."""
+    return (
+        not _REFERENCE_DENIAL.search(text)
+        and not re.search(r"然后|顺便|另外|并且|以及|帮我|给我|告诉我|写下|写出", text)
+        and bool(_RECALL.fullmatch(text.strip()))
+        and personal_topic(text) is not None
+    )
+
+
+def mentions_topic_recall(text: str) -> bool:
+    """Recall within a compound turn is evidence context, not a local answer."""
+    if not re.search(r"记得|上次|之前|以前|那次", text) or _REFERENCE_DENIAL.search(text):
+        return False
+    return (
+        any(asks_topic_recall(part.strip().rstrip("；;")) for part in _RECALL_BOUNDARY.split(text))
+        and personal_topic(text) is not None
+    )
 
 
 def _conditional_style_choice(text: str) -> str | None:

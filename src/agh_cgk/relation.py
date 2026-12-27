@@ -75,6 +75,7 @@ from .user_relation.expression import (
     select_expression,
 )
 from .user_relation.generation import DialogueGenerationPolicy, compact_fixed_guidance
+from .user_relation.initiative import retracted_event_categories
 from .user_relation.intent import listening_switch, practical_switch
 from .user_relation.nuance import (
     cadence_guidance,
@@ -1105,6 +1106,7 @@ class RelationLayer:
                     preferences.emotion_topics if _prior_emotion_topics is None else _prior_emotion_topics,
                     user_message,
                     self.ctx.clock.now_ms(),
+                    milestones=preferences.emotion_milestones,
                 )
                 if self.remember_emotions and not private
                 else None
@@ -1666,11 +1668,26 @@ class RelationLayer:
     ) -> dict[str, Any]:
         """Adapt from explicit corrections, investigate concepts, and answer once."""
         literal = re.fullmatch(r"(?:请)?(?:原样重复|逐字重复|照抄|原样输出)[：:] ?([\s\S]+)", user_message)
-        if reply_text is None and self.ctx.llm is None and literal is None:
-            raise RuntimeError("converse requires reply_text or ctx.llm")
         memory = self.dialogue
         previous = next(reversed(memory.moves), "")
         private = self.ctx.privacy.mode == AuditMode.PRIVACY_ONLY
+        if reply_text is None and self.ctx.llm is None and literal is None:
+            # Exact local memory reads work even when no model adapter is
+            # configured. Other turns fail before learning/activity side effects.
+            requested_term = memory.prefs.requested_recall(user_message) if not private else None
+            local_recall = (
+                not private
+                and style != "verbatim"
+                and not wants_verbatim(user_message)
+                and (
+                    (self.remember_emotions and asks_topic_recall(user_message))
+                    or (self.remember_outcomes and asks_outcome_recall(user_message))
+                    or memory.prefs.recall(user_message)
+                    or (requested_term is not None and requested_term not in memory.prefs.aliases)
+                )
+            )
+            if not local_recall:
+                raise RuntimeError("converse requires reply_text or ctx.llm")
         prior_topics = deepcopy(memory.prefs.emotion_topics) if not private and self.remember_emotions else {}
 
         if self.cognitive_kernel is not None:
@@ -1689,6 +1706,10 @@ class RelationLayer:
             and not re.search(r"^\s*[\[{]|\x60|https?://", user_message)
         )
         if learn:
+            if self.remember_outcomes:
+                # An explicitly withdrawn fact must not reappear via rollback.
+                for category in retracted_event_categories(user_message) & OUTCOME_TOPICS.keys():
+                    self.forget_event_outcomes(category)
             if previous and (signal := reaction(user_message)):
                 self.feedback(previous, signal, note=user_message)
             prefs = deepcopy(memory.prefs)

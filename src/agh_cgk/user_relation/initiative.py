@@ -167,6 +167,37 @@ def _targets(clause, patterns):
     return groups
 
 
+_ASSUMED_EVENT = re.compile(r"(?:原|本|还|误)?以为|误认为|想当然|\b(?:thought|assumed)\b", re.I)
+_RETRACT_EVENT = re.compile(
+    r"(?:通知|消息|结果|说法|信息).{0,8}(?:(?:说|记|弄|搞|发|报)错了|有误|错误|撤回|不准确)"
+    r"|(?:我)?(?:刚才|之前|上次|方才)(?:说|记)错了"
+    r"|\b(?:the result was incorrect|the message was wrong|i was mistaken)\b",
+    re.I,
+)
+_NEGATED_RETRACTION = re.compile(r"(?:没(?:有)?|不是|并非|未|不曾)(?:说|记|弄|搞|发|报)错|(?:没有|并非)有误")
+
+
+def retracted_event_categories(text: str, patterns=None) -> set[str]:
+    """A clear retraction invalidates a prior single-category event, not another topic.
+
+    Without an independently clear replacement, abstain rather than assume
+    the opposite outcome. Inferred corrections never mute a future event.
+    """
+    if (
+        not _SELF.search(text)
+        or not _RETRACT_EVENT.search(text)
+        or _NEGATED_RETRACTION.search(text)
+        or re.search(r"(?:发错|说错)(?:了)?(?:人|群|地址|收件人|话|词|名字)", text)
+        or _HYPOTHETICAL.search(text)
+        or _THIRD.search(text)
+        or _QUOTES.search(text)
+        or re.search(r"[？?]", text)
+    ):
+        return set()
+    categories = {key for key, pattern in (patterns or _TERMS).items() if re.search(pattern, text, re.I)}
+    return categories if len(categories) == 1 else set()
+
+
 def controls(text: str, custom_labels: dict[str, str] | None = None) -> tuple[bool, set[str], set[str]]:
     """Bind each command to its nearest argument, never to every topic in the message."""
     patterns = {**_TERMS, **{k: re.escape(v) for k, v in (custom_labels or {}).items()}}
@@ -191,7 +222,7 @@ def controls(text: str, custom_labels: dict[str, str] | None = None) -> tuple[bo
                     dest.update(left[-1][2])
                 elif right:
                     dest.update(right[0][2])
-    return stop, mute, resolved
+    return stop, mute, resolved | retracted_event_categories(text, patterns)
 
 
 def unreliable_memory(text: str) -> bool:
@@ -203,11 +234,19 @@ def unreliable_memory(text: str) -> bool:
 
 def infer_event(text: str, now: int, offset: int) -> dict | None:
     """Infer at most one unambiguous user event; never infer permission."""
-    if len(text) > 400 or _SENSITIVE.search(text) or _OPTOUT.search(text) or re.search(r'["「」“”‘’`『』]', text):
+    if (
+        len(text) > 400
+        or _SENSITIVE.search(text)
+        or _OPTOUT.search(text)
+        or _ASSUMED_EVENT.search(text)
+        or retracted_event_categories(text)
+        or re.search(r'["「」“”‘’`『』]', text)
+    ):
         return None
     if re.search(r"[,，]\s*(?:但(?:是)?|不过)?还?(?:不确定|不一定|没定|没确定|没决定|可能取消|尚未确定|未确认)", text):
         return None
     candidates = []
+    contradicted = set()
     for clause in _clauses(text):
         if re.search(
             r"别再|不要再|不用再|没打算|帮我模拟|模拟面试|能不能|是不是|can I |do I |will I ",
@@ -215,11 +254,18 @@ def infer_event(text: str, now: int, offset: int) -> dict | None:
             re.I,
         ):
             continue
-        if not _SELF.search(clause) or any(
-            p.search(clause) for p in (_NEGATION, _DENIED, _UNCERTAIN, _STOP_ALL, _MUTE, _RESOLVED, _WITHDRAW)
-        ):
+        if not _SELF.search(clause):
             continue
         matched = [key for key, pattern in _TERMS.items() if re.search(pattern, clause, re.I)]
+        if any(p.search(clause) for p in (_NEGATION, _DENIED, _UNCERTAIN, _STOP_ALL, _MUTE, _RESOLVED, _WITHDRAW)):
+            contradicted.update(matched)
+            continue
+        # A historical outcome is not automatically a fresh reason to initiate
+        # chat; the normal explicit recall path may still retain its category.
+        if re.search(
+            r"上次|以前|之前|那次|去年|很久以前|\b(?:last time|previously|years? ago)\b", clause, re.I
+        ) and not (_NEW.search(clause) or _UPCOMING.search(clause)):
+            continue
         if len(matched) > 1:
             return None
         if matched and any(p.search(clause) for p in (_MILESTONE, _UPCOMING, _RECENT, _OPEN)):
@@ -227,6 +273,8 @@ def infer_event(text: str, now: int, offset: int) -> dict | None:
     if len(candidates) != 1:
         return None
     key, text = candidates[0]
+    if key in contradicted:
+        return None
     local_day = (now + offset * 60_000) // DAY * DAY - offset * 60_000
     if _MILESTONE.search(text):
         phase, due = "milestone", now + HOUR

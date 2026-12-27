@@ -59,7 +59,11 @@ _CUES = {
     ),
     "ambivalence": ("neutral", r"很矛盾|左右为难|五味杂陈|纠结|\btorn\b", "留出矛盾，不替人选择。"),
     "confusion": ("neutral", r"迷茫|困惑|不知所措|\b(?:confused|lost)\b", "保留困惑，不代做决定。"),
-    "calm": ("neutral", r"很平静|心里平静|很安心|心安了|\b(?:calm|at ease)\b", "保持平和，不制造焦虑。"),
+    "calm": (
+        "neutral",
+        r"(?:很|挺|比较|感觉|觉得|感到|心里)(?:很|挺|比较)?平静|平静下来|很安心|心安了|\b(?:calm|at ease)\b",
+        "保持平和，不制造焦虑。",
+    ),
 }
 PATTERNS = {key: re.compile(value[1], re.I) for key, value in _CUES.items()}
 NUANCE_IDS = frozenset(_CUES)
@@ -299,7 +303,10 @@ def calm_correction(text: str, reading: AffectiveReading | None) -> bool:
     """An explicit current-state correction without a practical request, not generic calm."""
     own = _QUOTE.sub("", text)
     return bool(
-        reading and reading.current == ("calm",) and _CALM_CORRECTION.search(own) and not _CALM_TASK.search(own)
+        reading
+        and reading.current == ("calm",)
+        and (_CALM_CORRECTION.search(own) or (reading.relation == "shift" and bool(reading.earlier)))
+        and not _CALM_TASK.search(own)
     )
 
 
