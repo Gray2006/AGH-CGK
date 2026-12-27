@@ -15,6 +15,7 @@ from ..adapters.agh_adapter import BudgetExceeded, BudgetVector
 from ..leases.lease import LeaseDenied
 from ..ledger_adapter import PurposeCapExceeded
 from ..retrieval.injection import wrap_untrusted
+from . import open_memory
 from .continuity import (
     SCENES,
     STYLE_KEYS,
@@ -236,6 +237,7 @@ class Preferences:
     emotional_style: str = "natural"
     repair_counts: dict[str, int] = field(default_factory=dict)
     expression_scores: dict[str, int] = field(default_factory=dict)
+    named_events: dict[str, dict[str, Any]] = field(default_factory=dict)
     emotion_topics: dict[str, dict[str, Any]] = field(default_factory=dict)
     emotion_milestones: dict[str, dict[str, Any]] = field(default_factory=dict)
     event_outcomes: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -257,6 +259,7 @@ class Preferences:
             and type(self.register) is int
             and -4 <= self.register <= 4
             and self.emotional_style in ("natural", "gentle")
+            and open_memory.valid(self.named_events)
             and valid_topics(self.emotion_topics)
             and valid_topics(self.emotion_milestones)
             and valid_outcomes(self.event_outcomes)
@@ -590,6 +593,7 @@ class DialogueMemory:
     rated: dict[str, str] = field(default_factory=dict)
     expression_moves: dict[str, str] = field(default_factory=dict)
     outcomes: OutcomeWindow = field(default_factory=OutcomeWindow)
+    recall_signatures: list[str] = field(default_factory=list)
     history: list[tuple[str, str]] = field(default_factory=list, repr=False)
 
     def remember(self, rid: str, move: str, query: str, reply: str, *, retain: bool) -> None:
@@ -680,6 +684,7 @@ class DialogueMemory:
 
     def export(self) -> dict[str, Any]:
         return {
+            "recall_signatures": self.recall_signatures.copy(),
             "prefs": asdict(self.prefs),
             "version": self.version,
             "checkpoints": self.checkpoints,
@@ -692,6 +697,7 @@ class DialogueMemory:
     @classmethod
     def restore(cls, raw: dict[str, Any]) -> DialogueMemory:
         memory = cls(
+            recall_signatures=raw.get("recall_signatures", []),
             prefs=Preferences(**raw.get("prefs", {})),
             version=int(raw.get("version", 0)),
             checkpoints=raw.get("checkpoints", [])[-5:],
@@ -701,7 +707,10 @@ class DialogueMemory:
             outcomes=OutcomeWindow.restore(raw.get("outcomes", {})),
         )
         if (
-            len(memory.moves) > 64
+            not isinstance(memory.recall_signatures, list)
+            or len(memory.recall_signatures) > 12
+            or not all(isinstance(x, str) and re.fullmatch("[0-9a-f]{64}", x) for x in memory.recall_signatures)
+            or len(memory.moves) > 64
             or len(memory.rated) > 128
             or memory.version < 0
             or any(

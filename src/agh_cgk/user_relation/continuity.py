@@ -285,7 +285,7 @@ def topic_reference(
     }
 
 
-def recall_feeling(record, concise=False, followup=False):
+def recall_feeling(record, concise=False, followup=False, variant=0):
     """Use past tense instead of an appended disclaimer."""
     if not record:
         return "那次你是什么心情，我没有记清楚。"
@@ -304,17 +304,27 @@ def recall_feeling(record, concise=False, followup=False):
     when = "更早那次" if old else "那次"
     earlier = record["prior_transition"]
     latest = record["prior_scene"]
-    feeling = _VARIANTS[record["variant"]][2] if "variant" in record else words[latest]
+    feeling = _VARIANTS[record["variant"]][2] if "variant" in record else words.get(latest, latest)
     if "episode" in record and not followup:
         event = _EPISODES[record["episode"]][2]
         if earlier:
-            first = _VARIANTS[record["previous_variant"]][2] if "previous_variant" in record else words[earlier]
+            first = (
+                _VARIANTS[record["previous_variant"]][2]
+                if "previous_variant" in record
+                else words.get(earlier, earlier)
+            )
             if record.get("previous_episode") == "argument" and record["episode"] == "reconciled":
+                if variant == 1:
+                    return f"你说和朋友吵架时{first}。后来你们和好了，你说那时{feeling}。"
+                if variant == 2:
+                    return f"和朋友吵架时，你{first}。后来和好了，你说自己{feeling}。"
                 return f"你和朋友吵架那会儿{first}，后来你说你们和好了，{feeling}。"
             return f"你先前说自己{first}，后来提到{event}时，说自己{feeling}。"
         return f"{when}你说{event}，当时{feeling}。"
     if earlier:
-        first = _VARIANTS[record["previous_variant"]][2] if "previous_variant" in record else words[earlier]
+        first = (
+            _VARIANTS[record["previous_variant"]][2] if "previous_variant" in record else words.get(earlier, earlier)
+        )
         if latest == "平静":
             feeling = "已经平静下来了"
         if followup:
