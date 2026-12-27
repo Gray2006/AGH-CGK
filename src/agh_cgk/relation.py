@@ -690,12 +690,15 @@ class RelationLayer:
             memory.moves.get(response_id, ""),
             {"liked": 2, "accepted": 1, "corrected": -2, "disliked": -2, "ignored": 0}[signal],
         )
-        prefs.adjust_expression(
-            memory.expression_moves.get(response_id, ""),
-            {"liked": 2, "accepted": 1, "corrected": -2, "disliked": -2, "ignored": 0}[signal],
-        )
-        # A fallback is not evidence that the planned style succeeded.
-        if (outcome := memory.outcomes.rows.get(response_id)) and not outcome["flags"]:
+        # Do not let an ineligible reply influence the base score that the
+        # rolling strategy falls back to while evidence is sparse.
+        outcome = memory.outcomes.rows.get(response_id)
+        if not self.longitudinal_feedback or (outcome and outcome["model_calls"] and not outcome["flags"]):
+            prefs.adjust_expression(
+                memory.expression_moves.get(response_id, ""),
+                {"liked": 2, "accepted": 1, "corrected": -2, "disliked": -2, "ignored": 0}[signal],
+            )
+        if outcome and not outcome["flags"]:
             prefs.adjust_style(
                 outcome["scene"],
                 outcome["style"],

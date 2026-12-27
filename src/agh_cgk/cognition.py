@@ -11,6 +11,7 @@ import hashlib
 import json
 import re
 import sqlite3
+import unicodedata
 from collections.abc import Callable, Mapping
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, replace
@@ -282,7 +283,10 @@ def research_quality(rows: list[RetrievalResult]) -> dict:
                 origin = ""
         except ValueError:
             origin = ""
-        content = "".join(row.content.casefold().split())
+        # Formatting-only differences do not make a second supporting document.
+        normalized = unicodedata.normalize("NFKC", row.content).casefold()
+        content = "".join(c for c in normalized if not c.isspace() and unicodedata.category(c) != "Cf")
+        content = content.strip(".,!?。、“”‘’\"'")
         claim = row.claim.strip()
         if claim:
             claims.add(claim)
@@ -364,6 +368,14 @@ def _clear_invitation_shapes(state):
 
 def conversational_invitation(body: str) -> bool:
     """Reject pressuring, presupposing or stacked questions without a second generation."""
+    # A terminal tag asks about the invitation, not the event. Keep the entire
+    # proposal subject to the same safety checks, including any earlier questions.
+    proposal = re.fullmatch(
+        r"((?:我们|咱们|我)?(?:可以|要不要|想不想|想|不妨)?(?:一起)?(?:聊聊|谈谈|说说)"
+        r"[^，,。！？!?；;\n]{1,28})[，,]\s*你觉得怎么样[？?]?",
+        body,
+    )
+    checked = proposal[1] if proposal else body
     return (
         len(body) <= 64
         and len(re.findall(r"[?？]", body)) <= 1
@@ -372,7 +384,7 @@ def conversational_invitation(body: str) -> bool:
             r"听说|怎么样|如何了|结束|过了多久|通过了|失败了|顺利吗|随时找我|进度|结果|"
             r"记得回复|快回|务必|一定要|为什么还|你还在|你还是|你现在是不是|客服|请问您|"
             r"恭喜|辛苦了|肯定很|一定很|[。！？!?].+",
-            body,
+            checked,
         )
     )
 

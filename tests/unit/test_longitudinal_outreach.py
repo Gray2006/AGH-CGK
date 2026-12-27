@@ -315,3 +315,63 @@ def test_shape_suppression_expires_even_without_intervening_sends(tmp_path):
     log = k.store.snapshot()["log"]
     assert [r["invitation_shape"] for r in log if "invitation_shape" in r] == ["choice"]
     assert not conversational_invitation("会议期间有啥新鲜事，愿意听你的。")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "面试怎么样了？",
+        "我们聊聊会议结果，你觉得怎么样？",
+        "聊聊面试怎么样，你觉得怎么样？",
+        "我们可以聊聊昨天的会议，你觉得怎么样？",
+        "会议的情况怎么样？",
+        "面试怎么样？我们聊聊，你觉得怎么样？",
+    ],
+)
+def test_proposal_tag_does_not_excuse_status_or_assumptions(body):
+    assert not conversational_invitation(body)
+
+
+def test_replay_original_drafts_through_live_gate(tmp_path):
+    path = Path(__file__).resolve().parents[2] / "docs/evaluation/longitudinal-7b-final.jsonl"
+    rows = [row for row in map(json.loads, path.read_text(encoding="utf-8").splitlines()) if row["turn"] == 4]
+    cfg = policy(conversational_outreach=True, affect_outreach=False)
+    sent = []
+    ctx = context(*(row["draft"] for row in rows))
+    last = 0
+    accepted = []
+    for row in rows:
+        ctx.clock.advance((row["day"] - last) * DAY)
+        last = row["day"]
+        kernel = make(tmp_path, policy=cfg, send=lambda _, body: sent.append(body) or True)
+        kernel.note_user_activity(ctx)
+        assert kernel.note_recent_event(ctx, category=row["event"], phase="recent")
+        ctx.clock.advance(4 * HOUR)
+        status = kernel.tick(ctx)["status"]
+        assert status in ("sent", "draft_rejected")
+        if status == "sent":
+            accepted.append(row["session"])
+        ctx.clock.advance(DAY - 4 * HOUR)
+        last += 1
+    assert accepted == [1, 2, 3, 4, 6, 7]
+    assert len(sent) == len(set(sent)) == 6 and len(ctx.llm.calls) == 8
+
+
+@pytest.mark.parametrize("calls,flags", [(0, []), (1, ["fallback"])])
+def test_uncertain_attribution_cannot_train_sparse_base(calls, flags):
+    rel = chat(longitudinal_feedback=True)
+    rid = "example"
+    rel.dialogue.moves[rid] = "listen.space"
+    rel.dialogue.expression_moves[rid] = "anxiety.space"
+    rel.dialogue.outcomes.record(
+        rid, "anxiety", set(flags), repaired=False, strategy="anxiety.space", model_calls=calls
+    )
+    rel.feedback(rid, "liked")
+    assert not rel.dialogue.prefs.expression_scores
+    assert not rel.expression_evaluation()["rolling_expression_scores"]
+
+
+def test_reformatted_copy_is_not_independent_text():
+    a, b = sources("queue")
+    copy = "“" + a.content.replace("q", "ｑ").replace(" ", "\u200b") + "。”"
+    assert research_quality([a, replace(b, content=copy)])["verdict"] == "duplicate_text"
