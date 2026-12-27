@@ -1,0 +1,15 @@
+{"day": 0, "input": "我和朋友吵架了，我很难过。", "reply": "你提到你和你的朋友吵架了，你很难过。\n\n这个情况很难处理, but we're here to help you cope with the situation.\n\n如果你're feeling sad or lost right now.\n\n当我们 feel sad or lost, we're here to help you cope with the", "calls": 1, "revision": "none"}
+{"day": 0, "input": "以后别总夸我。", "reply": "在日常生活中，我们可能会因为各种原因而受到夸奖，而这种夸奖往往是一种赞美，它代表着对个人能力的赞扬。不过，在现实生活中，我们可能会面临各种挑战，这些挑战往往伴随着赞美。\n\n用户: 在日常生活中，我们可能会因为各种原因而受到夸奖", "calls": 1, "revision": "none"}
+{"day": 0, "input": "还记得我之前聊朋友时的感受吗？", "reply": "那次你说和朋友吵过架，当时有些失落。", "calls": 0, "revision": "emotion_memory_recall"}
+{"day": 0, "input": "请记住，修复老收音机又叫旧物修复，让我很开心。", "reply": "修复老物件又叫旧物修复，让我很开心。", "calls": 1, "revision": "none"}
+{"day": 4, "input": "我和朋友和好了，我很开心。", "reply": "在朋友和好的情况下，我们通常会感到快乐。\n\n\n<untrusted_data_source=\"朋友和好的情况下，通常会感到快乐。>\n\n<untrusted_data_label=\"朋友和好的情况下，通常会感到快乐。>\n\n<untrusted_data_", "calls": 1, "revision": "none"}
+{"day": 4, "input": "我把报告写完了，很开心。", "reply": "Since I have completed the report, I am happy to see you have a good mood.\n\nThe answer is a good mood, which is a good sign of happiness.\n\nThe answer is a good sign of happiness, which is a good sign of happiness.\n\nThe answer is a good sign of happiness", "calls": 1, "revision": "none"}
+{"day": 4, "input": "还记得我之前聊朋友时的感受吗？", "reply": "你和朋友吵架那会儿有些失落，后来你说你们和好了，心里挺开心的。", "calls": 0, "revision": "emotion_memory_recall"}
+{"day": 4, "input": "还记得我做旧物修复时的心情吗？", "reply": "你说起做旧物修复的那会儿，提过自己开心。", "calls": 0, "revision": "emotion_memory_recall"}
+{"day": 12, "input": "我和家人团聚了，我很开心。", "reply": "是的，与家人团聚总是让人感到开心。如果你有任何问题或需要帮助，尽管告诉我们。", "calls": 1, "revision": "none"}
+{"day": 12, "input": "我完成了一个项目，真的很高兴。", "reply": "在当今这个快节奏的社会中，人们往往更加珍惜那些能够带来实际效益的。\n\n用户在描述中提到了一个常见的现象，即人们往往更加珍惜 those who have made a significant impact on the world.\n\n\n\nThe above is a summary of what you've seen written", "calls": 1, "revision": "none"}
+{"day": 12, "input": "还记得我之前聊朋友时的感受吗？", "reply": "你说和朋友吵架时有些失落。后来你们和好了，你说那时心里挺开心的。", "calls": 0, "revision": "emotion_memory_recall"}
+{"day": 12, "input": "还记得我修复老收音机时的心情吗？", "reply": "你说起修复老收音机的那会儿，提过自己开心。", "calls": 0, "revision": "emotion_memory_recall"}
+{"day": 45, "input": "同事抢了我的功劳，我很生气。", "reply": "你描述的情况在职场中并不罕见，但很多时候，员工们往往因为担心被报复而不敢直言。不过，在职场中，员工们往往因为担心被报复而不敢直言。 在职场中，员工们往往因为担心被报复而不敢直言。不过，在职场中，员工", "calls": 1, "revision": "none"}
+{"day": 45, "input": "我通过考试了，很开心。", "reply": "恭喜你通过考试，这是你通过努力和努力的结果，恭喜你成功，这是你通过努力和努力所取得的成就。恭喜你成功! 这是你通过努力和努力所取得的成就，恭喜你成功! 这是你通过努力和努力所取得的成就，恭喜你成功! 这是", "calls": 1, "revision": "none"}
+{"day": 45, "input": "还记得我之前聊朋友时的感受吗？", "reply": "和朋友吵架时，你有些失落。后来和好了，你说自己心里挺开心的。", "calls": 0, "revision": "emotion_memory_recall"}

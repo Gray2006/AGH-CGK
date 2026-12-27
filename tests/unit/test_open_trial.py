@@ -105,3 +105,37 @@ def test_new_frame():
     hint = repeated_frame([("a", "风过松林，第一件事。"), ("b", "风过松林，另一件事。")])
     assert "开头" in hint and "松林" not in hint
     assert "结尾" in repeated_frame([("a", "换句话说，随时找我。"), ("b", "慢慢看，随时找我。")])
+
+
+def test_short_praise():
+    text = "那真是太好了，辛苦你了。"
+    assert polish(text, "写完了", True, []) == "辛苦你了。"
+    assert polish(text, "写完了", False, []) == text
+    assert polish("太好了！", "完成了", True, []) == "太好了！"
+
+
+def test_open_archives():
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2] / "docs" / "evaluation"
+
+    def records(name):
+        return list(map(json.loads, (root / (name + ".jsonl")).read_text(encoding="utf-8").splitlines()))
+
+    for baseline, candidate in [("episode-candidate", "open-14b-final"), ("open-16b-base", "open-16b-candidate")]:
+        before, after = records(baseline), records(candidate)
+        assert [(r["day"], r["input"]) for r in before] == [(r["day"], r["input"]) for r in after]
+
+        def recalls(rows):
+            return [r["reply"] for r in rows if "聊朋友时" in r["input"] and r["day"]]
+
+        assert len(set(recalls(before))) == 1
+        assert len(set(recalls(after))) == 3
+        assert all(r.index("吵架") < r.index("和好") for r in recalls(after))
+        if "16b" in candidate:
+            assert len(after) == 15 and sum(r["calls"] for r in after) == 9
+            for i in (7, 11):
+                assert "开心" in after[i]["reply"] and after[i]["calls"] == 0
+        else:
+            assert len(after) == 12 and sum(r["calls"] for r in after) == 8

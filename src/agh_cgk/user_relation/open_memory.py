@@ -102,9 +102,13 @@ def polish(text, query, specific, history):
         r"(?<=[。！？])(?:这不代表你现在仍有同样的感受|这并不代表你现在的感受|以上仅供参考)[。！]?$", "", clean
     )
     m = re.match(r"^([一-鿿]{2,12})[，！。!,]\s*(.+)$", clean, re.S)
-    if m and len(m[2]) >= 6 and not re.match("但|可|然而|不过|因为|所以", m[2]):
+    if (
+        m
+        and (len(m[2]) >= 6 or (specific and re.fullmatch(r"[一-鿿]{3,5}[。！!]", m[2])))
+        and not re.match("但|可|然而|不过|因为|所以", m[2])
+    ):
         repeated = any(re.match(re.escape(m[1]) + r"[，！。!,]", previous) for _, previous in history)
-        praise = bool(re.fullmatch("太好了|真棒|太棒了|真不错|你真棒|那真是太好了|恭喜你", m[1]))
+        praise = bool(re.fullmatch("太好了|真棒|太棒了|真不错|你真棒|(?:那)?真是(?:太好|很好)了?|恭喜你", m[1]))
         if (specific and praise) or (
             repeated and re.search("听起来|我理解|我明白|太好了|真棒|好呀|没问题|当然可以|真不错", m[1])
         ):
