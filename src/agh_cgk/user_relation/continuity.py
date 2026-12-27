@@ -103,13 +103,34 @@ def _valid_variant(value, key, scene):
     return isinstance(code, str) and code in _VARIANTS and _VARIANTS[code][0] == value[scene]
 
 
+# Only closed categories from the bounded social grammar, never participant names.
+_EPISODES = {
+    "argument": ("friendship", "和朋友吵架", "和朋友吵过架"),
+    "reconciled": ("friendship", "和朋友和好", "和朋友和好了"),
+    "reunion": ("family", "和家人团聚", "和家人团聚了"),
+    "credit": ("work", "同事抢了我的功劳", "同事抢了你的功劳"),
+    "support": ("work", "同事支持了我", "同事支持了你"),
+}
+
+
+def _episode_allowed(topic, value, key):
+    code = value.get(key)
+    return key not in value or (isinstance(code, str) and code in _EPISODES and _EPISODES[code][0] == topic)
+
+
 def valid_topics(data: dict[str, Any]) -> bool:
     if not isinstance(data, dict) or len(data) > len(TOPICS):
         return False
     return all(
         topic in TOPICS
         and isinstance(value, dict)
-        and set(value) - {"variant", "previous_variant"} == {"scene", "previous", "count", "last_ms"}
+        and _episode_allowed(topic, value, "episode")
+        and (
+            "previous_episode" not in value
+            or (value.get("previous") is not None and _episode_allowed(topic, value, "previous_episode"))
+        )
+        and set(value) - {"variant", "previous_variant", "episode", "previous_episode"}
+        == {"scene", "previous", "count", "last_ms"}
         and _valid_variant(value, "variant", "scene")
         and _valid_variant(value, "previous_variant", "previous")
         and isinstance(value["scene"], str)
@@ -204,9 +225,16 @@ def observe_topic(data: dict[str, dict[str, Any]], text: str, now: int) -> dict[
         "last_ms": now,
     }
     if old:
+        previous = old.get("episode" if old["scene"] != scene else "previous_episode")
+        if previous:
+            active[topic]["previous_episode"] = previous
         prior = old.get("variant" if old["scene"] != scene else "previous_variant")
         if prior:
             active[topic]["previous_variant"] = prior
+    if report != text:
+        for code, (domain, phrase, _) in _EPISODES.items():
+            if domain == topic and phrase in text:
+                active[topic]["episode"] = code
     for code, (kind, word, _) in _VARIANTS.items():
         if scene == kind and word in report and not re.search(r"不|没|之前|以前|上次|当时|过去|后来|曾经", report):
             active[topic]["variant"] = code
@@ -252,6 +280,7 @@ def topic_reference(
         ),
         "prior_transition": MEMORY_SCENES.get(value["previous"]),
         **({"memory_tier": "milestone"} if older else {}),
+        **({k: value[k] for k in ("episode", "previous_episode") if k in value} if recalling else {}),
         **({k: value[k] for k in ("variant", "previous_variant") if k in value} if recalling else {}),
     }
 
@@ -276,6 +305,14 @@ def recall_feeling(record, concise=False, followup=False):
     earlier = record["prior_transition"]
     latest = record["prior_scene"]
     feeling = _VARIANTS[record["variant"]][2] if "variant" in record else words[latest]
+    if "episode" in record and not followup:
+        event = _EPISODES[record["episode"]][2]
+        if earlier:
+            first = _VARIANTS[record["previous_variant"]][2] if "previous_variant" in record else words[earlier]
+            if record.get("previous_episode") == "argument" and record["episode"] == "reconciled":
+                return f"你和朋友吵架那会儿{first}，后来你说你们和好了，{feeling}。"
+            return f"你先前说自己{first}，后来提到{event}时，说自己{feeling}。"
+        return f"{when}你说{event}，当时{feeling}。"
     if earlier:
         first = _VARIANTS[record["previous_variant"]][2] if "previous_variant" in record else words[earlier]
         if latest == "平静":
@@ -476,6 +513,9 @@ class OutcomeWindow:
                 vetoes[pair] = "quality_warning"
             elif len(recent) >= 2 and all(signal in ("disliked", "corrected") for _, signal in recent[-2:]):
                 vetoes[pair] = "negative_streak"
+        for pair, report in self._replacement_results(rated).items():
+            if report.get("replication", {}).get("verdict") == "gain_lost":
+                vetoes.setdefault(pair, "gain_lost")
         return vetoes
 
     def strategy_rollbacks(self, rated: dict[str, str]) -> dict[str, str]:
@@ -523,7 +563,7 @@ class OutcomeWindow:
                 trials[key] = max(choices, key=lambda candidate: len(histories.get(candidate, ())))
         return trials
 
-    def replacement_review(self, rated: dict[str, str]) -> dict[str, dict[str, Any]]:
+    def _replacement_results(self, rated):
         """Score only actual substitutions. Never reuse the winner's pre-switch votes as evidence."""
         histories = {}
         reviews = {}
@@ -564,6 +604,10 @@ class OutcomeWindow:
                     else "no_gain"
                 ),
             )
+        return reviews
+
+    def replacement_review(self, rated):
+        reviews = self._replacement_results(rated)
         for pair, reason in self.substitution_vetoes(rated).items():
             if pair in reviews and reviews[pair]["verdict"] == "improved":
                 reviews[pair].update(verdict="needs_review", reason=reason)

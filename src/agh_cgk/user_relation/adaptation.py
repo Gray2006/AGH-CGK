@@ -37,7 +37,7 @@ from .intent import (
     practical_switch,
     prior_user_context,
 )
-from .nuance import NUANCE_IDS
+from .nuance import NUANCE_IDS, read_affect
 
 # The alternatives describe communicative goals, not sentence templates.
 _MOVES = {
@@ -193,6 +193,22 @@ _HUMOR_OFF = re.compile(r"(?:别|不要|不用|不喜欢|不希望|不要再|少
 _HUMOR_ON = re.compile(r"(?:可以|喜欢你|希望你|偶尔|适当|说话|聊得).{0,3}(?:开玩笑|幽默|玩梗)")
 
 
+def _acknowledgment(text):
+    if re.search("如果|假如|比如|假设|朋友说|同事说|别人说|他说|她说|不是说|并不是|不希望你", text):
+        return ""
+    choices = []
+    for clause in re.split("[，,。；;]", text):
+        if re.search("恢复默认(?:的)?(?:说话|表达|聊天)风格|不用特别庆祝", clause):
+            choices.append("auto")
+        elif re.search(
+            r"(?:别|不要|不用|不喜欢你)(?:总是|总|老是|动不动就|再|每次都)?(?:夸我|夸奖我|表扬我|庆祝)", clause
+        ):
+            choices.append("specific")
+        elif re.search(r"(?:可以|希望你|请你|想让你)(?:跟我|和我|陪我)?一起庆祝", clause):
+            choices.append("celebrate")
+    return choices[-1] if choices else ""
+
+
 def _humor_choice(text: str) -> str:
     """Last explicit choice wins across contrast clauses; local negation wins."""
     result = ""
@@ -208,6 +224,7 @@ def _humor_choice(text: str) -> str:
 class Preferences:
     length: str = "normal"
     followups: bool = True
+    acknowledgment: str = "auto"
     direct: bool = False
     aliases: dict[str, str] = field(default_factory=dict)
     scores: dict[str, int] = field(default_factory=dict)
@@ -230,6 +247,7 @@ class Preferences:
         return (
             self.length in ("short", "normal", "full")
             and type(self.followups) is bool
+            and self.acknowledgment in ("auto", "specific", "celebrate")
             and type(self.direct) is bool
             and self.preferred_rhythm in ("auto", "short", "connected")
             and self.preferred_register in ("auto", "formal", "casual")
@@ -293,6 +311,8 @@ class Preferences:
             elif len(clauses) >= 2 and min(map(len, clauses)) >= 14:
                 self.rhythm = max(-4, self.rhythm - 1)
         if durable:
+            if choice := _acknowledgment(text):
+                self.acknowledgment = choice
             rhythm, tone = _voice_request(text)
             if rhythm:
                 self.preferred_rhythm = rhythm
@@ -528,6 +548,12 @@ class Preferences:
             parts.append("用轻松的日常口语，不刻意模仿对方的口头禅。")
         elif tone == "formal" or (tone == "auto" and self.register <= -3):
             parts.append("用克制、礼貌的书面表达。")
+        if mode != "help" and read_affect(query).current == ("joy",) and not unreliable_memory(query):
+            choice = (_acknowledgment(query) if re.search("这次|这回|本次|仅此", query) else "") or self.acknowledgment
+            if choice == "specific":
+                parts.append("回应对方做过的具体事情，别例行夸奖或评价对方。")
+            elif choice == "celebrate":
+                parts.append("听到明确的好消息时，可以和对方一起庆祝，别夸大。")
         if not self.followups:
             parts.append("不要在结尾追问。")
         if preferred_style in ("plain", "direct") or (
