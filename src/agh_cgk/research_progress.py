@@ -111,3 +111,60 @@ def milestones(topics, ancestors, active, struggling, suspended):
             "last_result": history["rows"][-1]["status"],
         }
     return result
+
+
+def check_hypothesis(hypothesis, verdict, evidence, prior):
+    """Test an observable prediction, never treat source agreement as proof of truth."""
+    if verdict == "conflicting":
+        return "conflicting"
+    if verdict != "diverse":
+        return "insufficient"
+    if hypothesis == "source_agreement":
+        return "supported"
+    if prior is None:
+        return "insufficient"
+    return "supported" if evidence[0].claim.strip() == prior.artifact.strip() else "changed_claim"
+
+
+def reflect(memory, status, quality, test):
+    """Keep the latest unresolved issue per topic, and count independently checked recoveries."""
+    issue = memory.get("open_issue")
+    verdict = quality.get("verdict")
+    if status in ("rejected", "no evidence", "unresolved evidence", "invalidated"):
+        issue = verdict if verdict and verdict != "diverse" else "validation_failed"
+        memory["open_issue"] = issue
+        return "needs_review"
+    if not issue:
+        return "no_prior_issue"
+    if status == "promoted" and verdict == "diverse" and test in ("supported", "changed_claim"):
+        memory.pop("open_issue")
+        memory["verified_recoveries"] = memory.get("verified_recoveries", 0) + 1
+        return "verified_recovery"
+    return "unresolved"
+
+
+def evidence_patterns(rows):
+    """Describe recurring outcomes across topics, retaining counterexamples in the denominator."""
+    grouped = {}
+    for row in rows:
+        if row["verdict"] != "not_evaluated":
+            grouped.setdefault((row["phase"], row["verdict"]), []).append(row)
+    patterns = []
+    for (phase, verdict), samples in sorted(grouped.items()):
+        topics = len({r["topic"] for r in samples})
+        if topics < 2 or len(samples) < 3:
+            continue
+        promoted = sum(r["status"] == "promoted" for r in samples)
+        unchanged = sum(r["status"] == "unchanged" for r in samples)
+        patterns.append(
+            {
+                "phase": phase,
+                "evidence": verdict,
+                "topics": topics,
+                "attempts": len(samples),
+                "promoted": promoted,
+                "unchanged": unchanged,
+                "unsuccessful": len(samples) - promoted - unchanged,
+            }
+        )
+    return patterns

@@ -183,6 +183,22 @@ def topic_reference(
     }
 
 
+def transition_hint(reference, text, scene):
+    """Use only coarse, recent self-reports; shared categories need not denote the same event."""
+    if not reference or not scene or not re.search(r"我|自己", text) or unreliable_memory(text):
+        return ""
+    if re.search("别记|不用记|不要保存|忘掉|不想记|不要记|下次|以后|另一次|另一个|新的", text):
+        return ""
+    prior = reference["prior_scene"]
+    if scene == "relief" and prior in (SCENES["anxiety"], SCENES["fatigue"]):
+        return "这次能松口气，顺着当下的轻松回应，不推断结果或认定是同一件事。"
+    if scene == "hurt" and prior == SCENES["joy"]:
+        return "当前的失落优先，别沿用先前庆祝的口吻，不把两次经历强行串联。"
+    if scene == "anxiety" and prior == SCENES["relief"]:
+        return "回应眼下的新顾虑，不用上次的释然否定现在的担心。"
+    return ""
+
+
 def asks_topic_recall(text: str) -> bool:
     return bool(_RECALL.search(text)) and personal_topic(text) is not None
 

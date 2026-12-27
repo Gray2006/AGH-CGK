@@ -27,6 +27,13 @@ PROVIDER_PRESETS: dict[str, ProviderConfig] = {
         api_key_env="OPEN_DESIGN_API_KEY",
         model="deepseek-v4.1-flash",
     ),
+    "openai": ProviderConfig(
+        name="openai",
+        api="openai-completions",
+        base_url="https://api.openai.com/v1",
+        api_key_env="OPENAI_API_KEY",
+        model="gpt-4.1-mini",
+    ),
     "deepseek": ProviderConfig(
         name="deepseek",
         api="openai-completions",
@@ -53,6 +60,12 @@ def provider_from_env(environ: dict[str, str]) -> ProviderConfig:
     api = environ.get("CGK_LLM_API", base.api)
     base_url = environ.get("CGK_LLM_BASE_URL", base.base_url).rstrip("/")
     model = environ.get("CGK_LLM_MODEL", base.model)
+    if name == "openai" and (
+        base_url != base.base_url
+        or api != base.api
+        or environ.get("CGK_LLM_API_KEY_ENV", base.api_key_env) != base.api_key_env
+    ):
+        raise ValueError("OpenAI preset requires the official endpoint and OPENAI_API_KEY")
     thinking = None
     if name == "deepseek" and api == "openai-completions":
         official = urlsplit(base_url).hostname == "api.deepseek.com"

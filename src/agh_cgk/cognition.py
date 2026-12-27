@@ -85,8 +85,11 @@ class AutonomyPolicy:
 
     conversational_outreach: bool = False
     require_source_diversity: bool = False
+    research_strategy: str = "balanced"
 
     def __post_init__(self):
+        if self.research_strategy not in ("balanced", "unlock", "protect"):
+            raise ValueError("unknown research strategy")
         if type(self.require_source_diversity) is not bool:
             raise ValueError("source diversity gate requires explicit opt-in")
         if type(self.conversational_outreach) is not bool:
@@ -761,15 +764,29 @@ class CognitiveKernel:
                 utility += 0.06 * (prediction - 0.5)
             utility /= 1 + 0.35 * m.get("failures", 0)
             candidates.append((utility, key, unlocks.get(key, 0), reason, parent, phase, prediction))
-        return sorted(candidates, key=lambda a: (a[0], a[1]), reverse=True)
+        return self._prioritize(candidates, self.policy.research_strategy, active)
+
+    def _prioritize(self, candidates, strategy, active):
+        def priority(candidate):
+            score, key, unlocks, focus, _, _, prediction = candidate
+            if strategy == "protect":
+                exposure = sum(key in self._ancestors[t] for t in active)
+                return (focus == "failure_review", exposure, score, key)
+            if strategy == "unlock":
+                return (unlocks * prediction, score, key)
+            return (score, key)
+
+        return sorted(candidates, key=priority, reverse=True)
 
     def _proposal(self, candidate, state, active, suspended):
         score, key, unlocks, focus, parent, phase, prediction = candidate
         topic = self.topics[key]
         memory = state["topics"].get(key, {})
         question = self._question(topic, memory)
-        if focus == "failure_review":
+        if focus == "failure_review" or memory.get("open_issue") == "validation_failed":
             question = f"Which counterexamples challenge the findings about {topic.query}?"
+        elif memory.get("open_issue"):
+            question = self._question(topic, {"last_quality": {"verdict": memory["open_issue"]}})
         elif parent:
             question = f"After studying {self.topics[parent].query}, what independent evidence supports {topic.query}?"
         elif focus in ("coverage", "prerequisite") and not memory.get("attempts"):
@@ -801,6 +818,8 @@ class CognitiveKernel:
             "steps": steps,
             "phase": phase,
             "promotion_forecast": prediction,
+            "hypothesis": "source_agreement" if phase == "acquisition" else "prior_claim_stable",
+            "strategy": self.policy.research_strategy,
         }
 
     def research_plan(self, ctx: CGKContext) -> dict:
@@ -828,6 +847,8 @@ class CognitiveKernel:
                 status = "active" if key in active else "unknown"
             gaps[key] = {
                 "state": status,
+                "open_issue": memory.get("open_issue"),
+                "verified_recoveries": memory.get("verified_recoveries", 0),
                 "missing": sorted(deps - active),
                 "evidence": memory.get("last_quality", {}).get("verdict", "not_evaluated"),
                 "wait_ms": max(0, memory.get("due", 0) - now),
@@ -844,7 +865,23 @@ class CognitiveKernel:
             plan["if_deferred"] = next((other[1] for other in ranked if other[1] != key), None)
             choices.append(plan)
         rows = research_progress.observations(state["topics"], self.topics)
+        alternatives = {}
+        if ranked:
+            by_topic = {p["topic"]: p for p in choices}
+            for strategy in ("balanced", "unlock", "protect"):
+                key = self._prioritize(ranked, strategy, active)[0][1]
+                choice = by_topic[key]
+                alternatives[strategy] = {
+                    "topic": key,
+                    "minimum_attempts": len(choice["steps"]),
+                    "fits_daily_quota": len(choice["steps"]) <= remaining,
+                    "projected_unlocks": choice["unlocks"],
+                    "exposed_dependents": len(choice["if_invalidated"]),
+                    "promotion_forecast": choice["promotion_forecast"],
+                }
         return {
+            "strategies": alternatives,
+            "evidence_patterns": research_progress.evidence_patterns(rows),
             "goals": research_progress.milestones(state["topics"], self._ancestors, active, struggling, suspended),
             "calibration": {
                 phase: research_progress.summarize([r for r in rows if r["phase"] == phase])
@@ -1099,6 +1136,10 @@ class CognitiveKernel:
 
             def evaluate_evidence(rows, rejected):
                 report = research_quality(rows)
+                if metrics is not None:
+                    metrics["hypothesis_result"] = research_progress.check_hypothesis(
+                        act["hypothesis"], report["verdict"], rows, prior
+                    )
                 if quality is not None:
                     quality.update(report, rejected=rejected)
                 return not self.policy.require_source_diversity or report["verdict"] == "diverse"
@@ -1335,7 +1376,15 @@ class CognitiveKernel:
         quality = {}
         delivery = {}
         metrics = (
-            {"unlocks": act["unlocks"], "unlocked": 0, "unlocked_topics": [], "focus": act["focus"]}
+            {
+                "unlocks": act["unlocks"],
+                "unlocked": 0,
+                "unlocked_topics": [],
+                "focus": act["focus"],
+                "strategy": act["strategy"],
+                "hypothesis": act["hypothesis"],
+                "hypothesis_result": "not_evaluated",
+            }
             if act["kind"] == "research"
             else {}
         )
@@ -1354,6 +1403,7 @@ class CognitiveKernel:
             s["pending"] = None
             if act["kind"] == "research":
                 m = s["topics"].setdefault(act["topic"], {})
+                metrics["reflection"] = research_progress.reflect(m, status, quality, metrics["hypothesis_result"])
                 research_progress.remember(s["topics"], act, now, status, quality)
                 m["last_quality"] = quality or {"verdict": "not_evaluated"}
                 ok = status in ("promoted", "unchanged")

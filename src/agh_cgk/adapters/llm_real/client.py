@@ -47,6 +47,8 @@ def urllib_transport(
         with urllib.request.urlopen(request, timeout=timeout_s) as response:
             return response.status, json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
+        if url == "https://api.openai.com/v1/chat/completions":
+            raise LLMError(f"OpenAI HTTP {exc.code}", status=exc.code) from None
         detail = exc.read().decode("utf-8", "replace")[:400]
         raise LLMError(f"HTTP {exc.code}: {detail}", status=exc.code) from exc
     except Exception as exc:  # network/timeout
@@ -138,6 +140,9 @@ class RealLLM:
             if system:
                 messages = [{"role": "system", "content": system}, *messages]
             body = {"model": self.config.model, "max_tokens": int(max_tokens), "messages": messages}
+            if self.config.name == "openai":
+                body["max_completion_tokens"] = body.pop("max_tokens")
+                body["store"] = False
             if self.config.thinking is not None:
                 if self.config.thinking not in ("enabled", "disabled"):
                     raise LLMError("invalid DeepSeek thinking mode")

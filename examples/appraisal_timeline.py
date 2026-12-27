@@ -1,12 +1,14 @@
-"""Compare cause cues on a fixed, synthetic 60-day timeline. No external services."""
+"""Compare cause cues on a fixed, synthetic 60-day timeline. No external calls by default."""
 
 import argparse
 import json
+import os
 from contextlib import nullcontext
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from agh_cgk.adapters.llm_real.client import RealLLM
 from agh_cgk.cognition import DAY
 from agh_cgk.events.clock import FakeClock
 from agh_cgk.loop import BudgetVector, CGKContext
@@ -35,6 +37,31 @@ class PromptProbe:
         return "我在听。"
 
 
+def openai_probe():
+    return RealLLM.from_env(
+        {
+            "CGK_LLM_BACKEND": "openai",
+            "CGK_LLM_MAX_RETRIES": "0",
+            "OPENAI_API_KEY": os.environ.get("OPENAI_API_KEY", ""),
+        }
+    )
+
+
+class DraftReplay:
+    """One stored draft per case. Do not silently fabricate a second revision."""
+
+    def __init__(self):
+        path = Path(__file__).resolve().parents[1] / "docs/evaluation/appraisal-session-drafts.json"
+        self.current = None
+        self.drafts = json.loads(path.read_text(encoding="utf-8"))["drafts"]
+
+    def complete(self, prompt, *, system=None, max_tokens=48):
+        if self.current is None:
+            raise RuntimeError("replay has no second draft")
+        draft, self.current = self.current, None
+        return draft
+
+
 def run(model, directory, baseline):
     profile = Path(directory) / "state.json"
     rows = []
@@ -49,7 +76,17 @@ def run(model, directory, baseline):
             chat = RelationLayer(ctx, longitudinal_feedback=True)
             if rows and not chat.load_state(str(profile))["loaded"]:
                 raise RuntimeError("missing profile after restart")
-            out = chat.converse(user_message=query, learn_unknown=False, max_tokens=64)
+            if isinstance(model, DraftReplay):
+                model.current = model.drafts[query]
+            out = chat.converse(
+                user_message=query,
+                learn_unknown=False,
+                max_tokens=64,
+                retry_repetition=not isinstance(model, DraftReplay),
+            )
+            if isinstance(model, RealLLM) and (model.total_tokens()["failed"] or not out.get("text")):
+                raise RuntimeError("incomplete GPT timeline")
+
             observed = out["affective_reading"]["cause_cue"]
             rows.append(
                 {
@@ -60,6 +97,7 @@ def run(model, directory, baseline):
                     "prompt_hash": out["system_prompt_hash"],
                     "reply": None if isinstance(model, PromptProbe) else out["text"],
                     "revision": out["revision"],
+                    "warnings": out.get("expression_warnings", []),
                 }
             )
             chat.persist_state(str(profile))
@@ -68,24 +106,36 @@ def run(model, directory, baseline):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--gguf", type=Path, help="Run local ChatML inference instead of the prompt-only probe")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--openai", action="store_true", help="Send synthetic cases to the paid OpenAI API")
+    modes.add_argument("--replay", action="store_true", help="Replay static GPT session examples offline")
+    modes.add_argument("--gguf", type=Path, help="Run local ChatML inference instead of the prompt-only probe")
     parser.add_argument("--baseline", action="store_true", help="Suppress only the cause classifier")
     args = parser.parse_args()
     model = PromptProbe()
-    if args.gguf:
+    mode = "prompts_only"
+    if args.openai:
+        model = openai_probe()
+        mode = model.config.model
+    elif args.replay:
+        model = DraftReplay()
+        mode = "offline_session_drafts"
+    elif args.gguf:
+        mode = "gguf"
         from long_term_eval import LargerLocalModel
 
         model = LargerLocalModel(str(args.gguf), 4)
     with TemporaryDirectory() as directory:
         rows = run(model, directory, args.baseline)
+    usage = model.total_tokens() if args.openai else {}
     print(
         json.dumps(
             {
-                "mode": "gguf" if args.gguf else "prompts_only",
+                "mode": mode,
                 "baseline": args.baseline,
-                "calls": getattr(model, "calls", 0),
-                "input_tokens": getattr(model, "total_in", 0),
-                "output_tokens": getattr(model, "total_out", 0),
+                "calls": usage.get("calls", getattr(model, "calls", 0)),
+                "input_tokens": usage.get("in", getattr(model, "total_in", 0)),
+                "output_tokens": usage.get("out", getattr(model, "total_out", 0)),
                 "rows": rows,
             },
             ensure_ascii=False,

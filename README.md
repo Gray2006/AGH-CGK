@@ -154,6 +154,14 @@ assert ctx.store.check_recorded_digests() == []
 
 计划会随技能状态与证据变化重新计算。实际 `tick()` 还需处理主动对话、预算预留和验收，计划不承诺完成时间。
 
+### 比较策略和复盘失败
+
+`AutonomyPolicy(research_strategy="balanced")` 默认综合考虑知识缺口、近期目标和复查需求。改为 `unlock` 时，按预计解锁数与晋升预测的乘积排序。改为 `protect` 时，优先复核连续失败的技能，再按依赖它的活动主题数量排序。调用 `kernel.research_plan(ctx)["strategies"]` 可在同一快照上比较三种策略的首选主题、最少尝试次数、剩余额度是否够用和受影响的下游主题数。最少次数假定每一步一次成功，不估算货币成本。
+
+首次研究检验资料能否相互印证，复核时检验资料主张与当前技能文本是否一致。`tick()` 返回 `hypothesis`、`hypothesis_result` 和 `reflection`。文本变化仅表示字面差异，来源一致也不能证明真实。独立回放与宿主契约仍然生效。未解决的问题写入 `gaps`，后续研究会针对问题提问。只有证据通过多样性检查且新版本晋升时才计为修正成功。重新查到相同资料不会清除问题。
+
+`evidence_patterns` 按阶段和证据类型汇总至少两个主题、三次已评分研究的结果，同时列出晋升、未变和失败次数。统计来自有限历史，不作为自动启用技能的依据。
+
 ### 跨天进度与预测校准
 
 `kernel.research_plan(ctx)["goals"]` 显示各目标的首次和最近尝试时间、累计尝试次数、当前完成数与剩余步骤。进度按当前技能重新计算。前置技能暂停或需要复核时，已达成的目标也会重新标记。最近 14 天尝试过的未完成目标及其前置步骤会获得少量调度加分。每个目标保留最近 16 次尝试，不保存检索正文。
@@ -173,6 +181,21 @@ assert ctx.store.check_recorded_digests() == []
 python examples/appraisal_timeline.py --baseline
 python examples/appraisal_timeline.py
 ```
+
+同一类话题在最近 30 天出现明确的情绪变化时，动态表达可用固定提示调整语气，例如从紧张转为释然。相同类别不代表同一件事。关闭情绪记忆或使用隐私模式时不会引用这些历史线索。
+
+### GPT 接入与离线回放
+
+`python examples/appraisal_timeline.py --replay` 读取[本次对话中编写的固定示例](docs/evaluation/appraisal-session-drafts.json)，每题只有一条草稿，不调用 API。它能检查项目如何处理已有回复，不能评估实时模型生成效果。
+
+实时对照需要在环境中安全配置 `OPENAI_API_KEY` 并允许 HTTPS 访问 `api.openai.com`。以下两条命令会把合成用例及相关上下文发送到官方接口，按 API 用量计费。默认模型为 `gpt-4.1-mini`，请求设置 `store=false`。请分别保存输出并独立评阅回复。实验脚本不使用自定义代理地址或其他供应商作为替代。
+
+```bash
+python examples/appraisal_timeline.py --openai --baseline
+python examples/appraisal_timeline.py --openai
+```
+
+应用接入时设置 `CGK_REAL_LLM=1` 和 `CGK_LLM_BACKEND=openai`，使用 `agh_cgk.adapters.llm_real.from_env()`。实验脚本的 `--openai` 选项独立启用真实调用。
 
 ### 跨领域迁移与条件比较
 

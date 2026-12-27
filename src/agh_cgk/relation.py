@@ -40,6 +40,7 @@ from .user_relation.continuity import (
     personal_topic,
     style_hint,
     topic_reference,
+    transition_hint,
 )
 from .user_relation.curiosity import (
     CuriosityExplorer,
@@ -1110,6 +1111,16 @@ class RelationLayer:
             )
             references = local[:2] + refs + guidance
             if past_emotion:
+                if (
+                    dynamic
+                    and reading
+                    and reading.current
+                    and not move.startswith("help.")
+                    and expression.style != "direct"
+                ):
+                    transition = transition_hint(past_emotion, user_message, reading.scene)
+                    nuancing += transition
+                    system += transition
                 references = [
                     *references,
                     {
