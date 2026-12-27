@@ -671,10 +671,14 @@ class CognitiveKernel:
             return "认知状态偏积极：措辞可轻快自然，但别把自己的研究进展强加给本轮对话。"
         return ""
 
-    def _active_topics(self) -> set[str]:
-        active = self.skill_store.active_keys()
+    def _topic_health(self) -> tuple[set[str], set[str]]:
+        active = self.skill_store.active_failure_flags()
         available = {key for key, t in self.topics.items() if "skill:" + t.query in active}
-        return {key for key in available if self._ancestors[key] <= available}
+        eligible = {key for key in available if self._ancestors[key] <= available}
+        return eligible, {key for key in eligible if active["skill:" + self.topics[key].query]}
+
+    def _active_topics(self) -> set[str]:
+        return self._topic_health()[0]
 
     @staticmethod
     def _question(topic, state):
@@ -687,13 +691,22 @@ class CognitiveKernel:
             return f"Does current evidence still support the previous findings about {topic.query}?"
         return f"What can independent evidence establish about {topic.query}?"
 
-    def _select(self, s: dict, now: int, active: set[str]):
+    def _select(self, s: dict, now: int, active: set[str], struggling: frozenset[str] | set[str] = frozenset()):
         # If a topic gets repeatedly stuck, its curiosity score decays and it backs off.
         candidates = []
+        # Completed work can move the next tick to the newly accessible part of the catalog.
+        last = {}
+        for row in s["log"]:
+            if row["action"] == "research" and "unlocked" in row:
+                last[row["topic"]] = row
+        demand = {}
         # Only the last missing prerequisite unlocks an immediate new research opportunity.
         unlocks = {}
         for other, deps in self._ancestors.items():
             missing = deps - active
+            if other not in active and missing:
+                for parent in missing:
+                    demand[parent] = max(demand.get(parent, 0), self.topics[other].priority / len(missing))
             if other not in active and len(missing) == 1:
                 key = next(iter(missing))
                 unlocks[key] = unlocks.get(key, 0) + 1
@@ -706,8 +719,29 @@ class CognitiveKernel:
             progress = m.get("progress", 0.0)
             utility = 0.45 * uncertainty + 0.25 * novelty + 0.20 * progress + 0.10 * topic.priority
             utility += 0.04 * min(3, unlocks.get(key, 0))
+            parent = None
+            reason = "coverage" if key not in active else "recheck"
+            if key in struggling:
+                # Two distinct failed evaluations warrant a review at the next due time.
+                # Rechecking unchanged evidence alone does not prove recovery.
+                utility += 0.40 if last.get(key, {}).get("focus") != "failure_review" else 0.10
+                reason = "failure_review"
+            elif key in active and last.get(key, {}).get("reason") == "unchanged":
+                utility *= 0.75
+                reason = "stable_recheck"
+            if key not in active:
+                if key in demand:
+                    utility += 0.06 * demand[key]
+                    reason = "prerequisite"
+                if not m.get("attempts"):
+                    parent = next(
+                        (p for p in topic.requires if key in last.get(p, {}).get("unlocked_topics", ())), None
+                    )
+                if parent:
+                    utility += 0.07
+                    reason = "follow_through"
             utility /= 1 + 0.35 * m.get("failures", 0)
-            candidates.append((utility, key, unlocks.get(key, 0)))
+            candidates.append((utility, key, unlocks.get(key, 0), reason, parent))
         return max(candidates, default=None, key=lambda a: (a[0], a[1]))
 
     def _outreach_ready(self, s: dict, now: int, ctx: CGKContext, user_state: str):
@@ -770,7 +804,7 @@ class CognitiveKernel:
 
     def _reserve(self, ctx: CGKContext, user_state: str):
         now = ctx.clock.now_ms()
-        active = self._active_topics()
+        active, struggling = self._topic_health()
         with self.store.transaction() as s:
             if s["paused"] or now < s["last_clock"]:
                 return None, "paused_or_clock_reversed"
@@ -792,7 +826,7 @@ class CognitiveKernel:
                 s["latest_update"] = None
                 s["latest_update_id"] = None
             ready = self._outreach_ready(s, now, ctx, user_state)
-            selected = self._select(s, now, active)
+            selected = self._select(s, now, active, struggling)
             planned = self._motivation(s, now, selected, active) if ready else None
             if planned:
                 score, plan = planned
@@ -826,12 +860,20 @@ class CognitiveKernel:
                 elif "affect_turn" in act:
                     s["affect_episode_used"] = act["affect_turn"]
             elif selected and len(s["research_times"]) < self.policy.research_daily:
-                score, key, unlocks = selected
+                score, key, unlocks, focus, parent = selected
                 act = {"kind": "research", "topic": key, "score": round(score, 4)}
                 s["research_times"].append(now)
                 m = s["topics"].setdefault(key, {})
                 act["question"] = self._question(self.topics[key], m)
                 act["unlocks"] = unlocks
+                act["focus"] = focus
+                if focus == "failure_review":
+                    act["question"] = f"Which counterexamples challenge the findings about {self.topics[key].query}?"
+                elif parent:
+                    topic = self.topics[key]
+                    act["question"] = (
+                        f"After studying {self.topics[parent].query}, what independent evidence supports {topic.query}?"
+                    )
                 m["attempts"] = min(1000000, m.get("attempts", 0) + 1)
                 m["due"] = now + self.policy.revisit_ms
             else:
@@ -1005,7 +1047,8 @@ class CognitiveKernel:
                 "(SELECT rowid FROM cognitive_audits ORDER BY rowid DESC LIMIT 32)"
             )
         if metrics is not None and stage == "promoted":
-            metrics["unlocked"] = len(self._eligible_topics(ctx) - before)
+            metrics["unlocked_topics"] = sorted(self._eligible_topics(ctx) - before)
+            metrics["unlocked"] = len(metrics["unlocked_topics"])
         return stage
 
     def _outreach(self, ctx: CGKContext, act: dict, user_state: str, delivery: dict) -> str:
@@ -1187,7 +1230,11 @@ class CognitiveKernel:
             return {"action": "idle", "status": reason}
         quality = {}
         delivery = {}
-        metrics = {"unlocks": act["unlocks"], "unlocked": 0} if act["kind"] == "research" else {}
+        metrics = (
+            {"unlocks": act["unlocks"], "unlocked": 0, "unlocked_topics": [], "focus": act["focus"]}
+            if act["kind"] == "research"
+            else {}
+        )
         try:
             status = (
                 self._research(self.topics[act["topic"]], ctx, act, quality, metrics)

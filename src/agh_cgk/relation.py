@@ -76,6 +76,7 @@ from .user_relation.expression import (
 from .user_relation.generation import DialogueGenerationPolicy, compact_fixed_guidance
 from .user_relation.intent import listening_switch, practical_switch
 from .user_relation.nuance import (
+    cadence_guidance,
     calm_correction,
     contrast_acknowledged,
     could_continue,
@@ -907,6 +908,8 @@ class RelationLayer:
         summary = self.dialogue.outcomes.summary(self.dialogue.rated)
         if self.longitudinal_feedback:
             ratings = self._comparison_ratings()
+            summary["strategy_trials"] = self.dialogue.outcomes.strategy_trials(ratings)
+            summary["replacement_review"] = self.dialogue.outcomes.replacement_review(ratings)
             summary["strategy_trends"] = self.dialogue.outcomes.strategy_trends(ratings)
             summary["strategy_rollbacks"] = self.dialogue.outcomes.strategy_rollbacks(ratings)
             summary["rolling_expression_scores"] = self._rolling_expression_scores()
@@ -991,13 +994,16 @@ class RelationLayer:
                 else []
             )
             longitudinal = self.longitudinal_feedback is True and not private and not move.startswith("help.")
+            substitutions = {}
+            if longitudinal:
+                ratings = self._comparison_ratings()
+                outcomes = self.dialogue.outcomes
+                substitutions = outcomes.strategy_trials(ratings) | outcomes.strategy_rollbacks(ratings)
             expression = select_expression(
                 meaning,
                 move,
                 scores=(self._rolling_expression_scores() if longitudinal else preferences.expression_scores),
-                rollbacks=self.dialogue.outcomes.strategy_rollbacks(self._comparison_ratings())
-                if longitudinal
-                else None,
+                rollbacks=substitutions,
                 recent=[] if private else list(self.dialogue.expression_moves.values()),
                 style="gentle" if temporary_gentle else contextual,
                 reading=reading,
@@ -1049,6 +1055,8 @@ class RelationLayer:
                         nuancing = "平静是背景，优先实际请求。"
                     if diverse_eligible and not corrected_calm:
                         opening_hint = opener_guidance(recent_openers)
+                        if not private and not move.startswith("help.") and reading.intent == "normal":
+                            nuancing += cadence_guidance([reply for _, reply in self.dialogue.history[-2:]])
                 elif not dynamic:
                     nuancing = nuance_context(meaning)
             if (
@@ -1531,6 +1539,7 @@ class RelationLayer:
                 expression.scene,
                 flags,
                 strategy=expression.key,
+                replaced=expression.replaced,
                 style=expression.style,
                 draft_problem=bool(first_issues or semantic_detected or role_detected or promise_detected),
                 model_calls=model_calls,

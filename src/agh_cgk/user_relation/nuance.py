@@ -83,7 +83,7 @@ _THIRD = re.compile(
 _SELF = re.compile(r"我(?!的?(?:朋友|同事|家人|同学))|自己|\bI\b|\bme\b", re.I)
 _SPLIT = re.compile(r"[，。！？,!?；;\n]|但(?:是)?|不过|而现在|后来|现在")
 _TRANSITION = re.compile(
-    r"但现在|不过现在|可现在|而现在|现在却|现在反而|后来(?:我)?|可突然|却突然|\bbut now\b|\bnow I\b", re.I
+    r"但现在|不过现在|可现在|而现在|现在却|现在只剩|现在反而|后来(?:我)?|可突然|却突然|\bbut now\b|\bnow I\b", re.I
 )
 _FOLLOWUP = re.compile(
     r"刚才|刚刚|前面|之前|这件事|那件事|反而|现在终于|总算|说完(?:了)?|只是想|还在|还是|\bjust now\b"
@@ -93,6 +93,36 @@ _INTENSE = re.compile(
     r"特别|非常|太.{0,4}(?:开心|难过|紧张|生气|失落)|真的很|极其|精疲力尽|气得发抖|\b(?:very|extremely)\b", re.I
 )
 _SOFT = re.compile(r"有点|一点|些许|好像|似乎|说不上|\b(?:a bit|somewhat|maybe)\b", re.I)
+
+
+# A pair may need a different response than two independent acknowledgements.
+# Only use the pair for simultaneous first-person cues, never for a change of state.
+_PAIRS = {
+    frozenset(("pride", "emptiness")): (
+        "肯定做成的事，也给空落留位置，别急着找新目标。",
+        ("做到了，心里却也空了一块。那份自豪还在。", "有成就感，也会觉得空落。两边都是真的。"),
+    ),
+    frozenset(("relief", "guilt")): (
+        "松口气与内疚可以并存，不替对方判定责任。",
+        ("松了口气，心里又有些过意不去。", "那一口气松下来了，内疚却还在。"),
+    ),
+    frozenset(("joy", "longing")): (
+        "分享喜悦，也轻轻接住牵挂，别猜关系。",
+        ("开心是真的，那份牵挂也是真的。", "这份高兴里，还带着一点想念。"),
+    ),
+    frozenset(("anticipation", "anxiety")): (
+        "把盼着的事和担心的事分开接，不预言结果。",
+        ("盼着它来，心里又有点悬。", "期待归期待，紧张也在。"),
+    ),
+    frozenset(("anger", "hurt")): (
+        "听见气愤里的委屈，不推断谁对谁错。",
+        ("这件事让你生气，也让你难过。", "有火气，也有不好受的地方。"),
+    ),
+    frozenset(("joy", "envy")): (
+        "允许开心和羡慕同时出现，别把比较说成人品问题。",
+        ("开心和羡慕，原来可以一起冒出来。", "有羡慕，也有实实在在的高兴。"),
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -130,6 +160,11 @@ class AffectiveReading:
             "completion_contrast": self.completion_contrast,
         }
 
+    def paired_expression(self) -> tuple[str, tuple[str, ...]] | None:
+        if self.relation != "coexist" or self.intent != "normal" or self.completion_contrast:
+            return None
+        return _PAIRS.get(frozenset(self.current))
+
     def guide(self, *, lean: bool = False) -> str:
         if self.intent == "preference":
             return "这是沟通偏好，不是当前感受；简短确认调整。"
@@ -152,6 +187,8 @@ class AffectiveReading:
             base = "回应完成后的不同感受，不替对方解释原因。"
         elif self.relation == "shift":
             base = "语气跟着转折放松或收敛，以眼下感受为主，不翻旧账。"
+        elif pair := self.paired_expression():
+            base = pair[0]
         elif self.relation == "coexist":
             base = "回应并存的不同感受，不替人选一边或猜原因。"
         else:
@@ -226,7 +263,7 @@ def read_affect(text: str, previous: str = "", *, prior: AffectiveReading | None
     if _EXCLUDED.search(text) or re.search(r"^\s*(?:如果|要是|\bif\b)", text, re.I):
         return AffectiveReading(intent="non_affective")
     parts = _TRANSITION.split(text)
-    if len(parts) == 1 and re.search(r"之前|以前|起初|刚开始|原本|一开始|刚才", text):
+    if len(parts) == 1 and re.search(r"之前|以前|起初|刚开始|原本|本来|一开始|刚才", text):
         parts = re.split(r"现在|如今|此刻|目前", text, maxsplit=1)
     current = _labels(parts[-1]) if len(parts) > 1 else _labels(text)
     earlier = _labels("，".join(parts[:-1])) if len(parts) > 1 else ()
@@ -296,6 +333,22 @@ def opener_id(text: str) -> str:
 
 def opener_repeated(opener: str, recent: list[str]) -> bool:
     return bool(opener and recent[-5:].count(opener) >= 2)
+
+
+def cadence_guidance(recent: list[str]) -> str:
+    """Choose one short fixed hint from the last two replies. No retention or prompt interpolation."""
+    replies = [text.strip() for text in recent[-2:]]
+    if len(replies) < 2 or not all(replies):
+        return ""
+    for pattern, hint in (
+        (r"[？?]$", "这次用陈述句收尾，给对方留白。"),
+        (r"[！!]", "收一点语气，用具体细节表达在意。"),
+        (r"不必|不用|不需要|别急|慢慢来", "换掉劝慰句式，直接回应事情本身。"),
+        (r"一边.{1,24}一边|既.{1,24}又|一方面.{1,24}另一方面", "别再对仗列感受，从一个具体瞬间切入。"),
+    ):
+        if all(re.search(pattern, text) for text in replies):
+            return hint
+    return ""
 
 
 def opener_guidance(recent: list[str]) -> str:

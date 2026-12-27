@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass
 
 from .intent import explicit_dialogue_intent
-from .nuance import AffectiveReading, calm_correction, premature_celebration
+from .nuance import AffectiveReading, calm_correction, premature_celebration, read_affect
 
 # Different communicative approaches, not sample sentences for copying.
 _APPROACHES = {
@@ -46,7 +46,7 @@ _APPROACHES = {
     },
     "mixed": {
         "both": "承认两种相反感受可以同时存在，别替对方选一边。",
-        "tension": "联系用户明确提到的期待与顾虑，避免替用户下定义。",
+        "tension": "把两种感受放回对方说的具体处境，不猜原因。",
         "choice": "若对方求助，在承认两面之后给可选择的下一步。",
     },
 }
@@ -64,7 +64,7 @@ _SHORT_APPROACH = {
     "moment": "分享当下好事。",
     "turning": "接住转折。",
     "both": "承认两面。",
-    "tension": "联系明确顾虑。",
+    "tension": "从具体处境说起。",
 }
 
 
@@ -114,6 +114,7 @@ class ExpressionPlan:
     approach: str = "none"
     style: str = "natural"
     guidance: str = ""
+    replaced: str = ""
 
     @property
     def key(self) -> str:
@@ -150,10 +151,11 @@ def select_expression(
     else:
         choices = [x for x in choices if x not in ("next", "boundary", "choice")]
     keys = [f"{scene}.{key}" for key in choices]
-    if rollbacks and not help_requested:
-        keys = [key for key in keys if rollbacks.get(key) not in keys] or keys
     allowed = [key for key in keys if key != (recent[-1] if recent else "")] or keys
     selected = max(allowed, key=lambda key: scores.get(key, 0) - recent[-4:].count(key) + (1 if key == keys[0] else 0))
+    replaced = ""
+    if rollbacks and not help_requested and rollbacks.get(selected) in keys:
+        replaced, selected = selected, rollbacks[selected]
     approach = selected.split(".", 1)[1]
     detailed = bool(reading and reading.detail_needed and reading.current)
     guide = _SHORT_APPROACH[approach] if detailed else _APPROACHES[scene][approach]
@@ -165,7 +167,7 @@ def select_expression(
         guide += "自然回应，不说教、不编造亲历。"
     if style == "gentle" and not detailed:
         guide += "语气柔和、有分寸，不用命令式句型。"
-    return ExpressionPlan(scene, approach, style, guide)
+    return ExpressionPlan(scene, approach, style, guide, replaced)
 
 
 # High-precision dismissive, blaming or command-like signals, not every direct
@@ -277,7 +279,7 @@ _FALLBACK = {
     "fatigue": ("已经很累的时候，可以不用再催自己。", "不必现在又给自己增加一个要求。"),
     "joy": ("这份好消息值得好好享受一下。", "这样的进展，先留一点时间庆祝也不错。"),
     "relief": ("终于可以松一口气了，不妨让自己缓一缓。", "困难过去之后，能放松一点也是很重要的。"),
-    "mixed": ("两种感受并存，也不必急着分出一个答案。", "有期待，也有顾虑，这两面都可以先留着。"),
+    "mixed": ("两种感受并存，也不必急着分出一个答案。", "两边都在心里，确实很难一句话讲清。"),
 }
 
 
@@ -292,7 +294,12 @@ def expression_fallback(plan: ExpressionPlan, query: str, recent: list[str]) -> 
     # Never paste an unrestricted user substring into the assistant's voice.
     options = ()
     if not re.search(r"别人|朋友说|他觉得|她觉得|[「“]", query):
-        if plan.scene == "hurt" and re.search("准备了很久|付出很多|花了很久", query):
+        reading = read_affect(query)
+        if reading.completion_contrast and "joy" not in reading.current:
+            options = ("事情做完了，心里却空落落的。", "到了终点，反倒有点空。")
+        elif pair := reading.paired_expression():
+            options = pair[1]
+        elif plan.scene == "hurt" and re.search("准备了很久|付出很多|花了很久", query):
             options = ("准备了那么久，这个结果一时很难消化吧。",)
         elif plan.scene == "anger" and re.search("把我的.{1,6}说成[他她]的|抢了我的功劳", query):
             options = ("明明有你的付出，听到那样的说法，确实容易窝火。",)
@@ -302,8 +309,11 @@ def expression_fallback(plan: ExpressionPlan, query: str, recent: list[str]) -> 
             options = ("开心归开心，心里那根弦可能还绷着。",)
         elif plan.scene == "relief" and re.search("交了|交上去|提交完", query):
             options = ("交出去的那一刻，总算能喘口气了。",)
-    options = options + _FALLBACK.get(plan.scene, ("可以先把这件事说下去，不必急着得出结论。",))
-    return next((option for option in options if option not in recent[-4:]), options[-1])
+    if len(options) < 2:
+        options = options + _FALLBACK.get(plan.scene, ("可以先把这件事说下去，不必急着得出结论。",))
+    # If every option has appeared, use the least recently used one.
+    last_use = {text: index for index, text in enumerate(recent)}
+    return min(options, key=lambda option: last_use.get(option, -1))
 
 
 REPAIR_HINTS = {

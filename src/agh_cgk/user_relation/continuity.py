@@ -251,6 +251,7 @@ class OutcomeWindow:
         *,
         repaired: bool,
         strategy: str = "",
+        replaced: str = "",
         style: str = "natural",
         draft_problem: bool = False,
         model_calls: int = 0,
@@ -272,6 +273,7 @@ class OutcomeWindow:
             "flags": sorted(flags & _FLAGS),
             "repaired": repaired,
             "strategy": strategy if strategy in EXPRESSION_KEYS else "",
+            "replaced": replaced,
             "style": "plain" if style == "direct" else style if style in STYLES else "natural",
             "draft_problem": bool(draft_problem),
             "model_calls": model_calls,
@@ -287,15 +289,19 @@ class OutcomeWindow:
         if len(self.rows) > 64:
             del self.rows[next(iter(self.rows))]
 
-    def _votes(self, rated: dict[str, str]) -> dict[str, list[int]]:
+    def _rated_rows(self, rated: dict[str, str]):
         """Compare recent clean votes within a scene, in delivery order even for late feedback."""
-        histories = {}
         for rid, row in self.rows.items():
             key, signal = row["strategy"], rated.get(rid)
             if not key or row["flags"] or not row["model_calls"] or row["scene"] != key.partition(".")[0]:
                 continue
             if signal in ("liked", "accepted", "disliked", "corrected"):
-                histories.setdefault(key, []).append(1 if signal in ("liked", "accepted") else -1)
+                yield row, 1 if signal in ("liked", "accepted") else -1
+
+    def _votes(self, rated: dict[str, str]) -> dict[str, list[int]]:
+        histories = {}
+        for row, vote in self._rated_rows(rated):
+            histories.setdefault(row["strategy"], []).append(vote)
         return histories
 
     def strategy_trends(self, rated: dict[str, str]) -> dict[str, dict[str, int | str]]:
@@ -325,6 +331,71 @@ class OutcomeWindow:
             if peers:
                 decisions[key] = max(peers, key=stable.get)
         return decisions
+
+    def strategy_trials(self, rated: dict[str, str]) -> dict[str, str]:
+        """Try one under-observed listening alternative after a sustained reversal."""
+        from .expression import EXPRESSION_KEYS
+
+        histories = self._votes(rated)
+        rollbacks = self.strategy_rollbacks(rated)
+        trials = {}
+        for key, history in histories.items():
+            if key in rollbacks or len(history) < 8 or history[-8:-4].count(1) < 3 or history[-4:].count(1) > 1:
+                continue
+            # Count even unscored substitutions against the trial cap, and stop on an explicit rejection.
+            attempts = [row for row in self.rows.values() if row["replaced"] == key]
+            if len(attempts) >= 4 or any(row["flags"] for row in attempts):
+                continue
+            scene = key.partition(".")[0]
+            choices = sorted(
+                candidate
+                for candidate in EXPRESSION_KEYS
+                if candidate.partition(".")[0] == scene
+                and candidate != key
+                and candidate.partition(".")[2] not in ("next", "boundary", "choice")
+                and len(histories.get(candidate, ())) < 4
+                and -1 not in histories.get(candidate, ())
+            )
+            if attempts:
+                choices = [candidate for candidate in choices if candidate == attempts[-1]["strategy"]]
+            if choices:
+                trials[key] = max(choices, key=lambda candidate: len(histories.get(candidate, ())))
+        return trials
+
+    def replacement_review(self, rated: dict[str, str]) -> dict[str, dict[str, Any]]:
+        """Score only actual substitutions. Never reuse the winner's pre-switch votes as evidence."""
+        histories = {}
+        reviews = {}
+        for row, vote in self._rated_rows(rated):
+            key, old = row["strategy"], row["replaced"]
+            histories.setdefault(key, []).append(vote)
+            if not old or len(histories.get(old, ())) < 4:
+                continue
+            baseline = histories[old][-4:].count(1)
+            if baseline > 1:
+                continue
+            pair = f"{old}->{key}"
+            if pair not in reviews or reviews[pair]["anchor"] != len(histories[old]):
+                reviews[pair] = {"anchor": len(histories[old]), "baseline_positive": baseline, "votes": []}
+            reviews[pair]["votes"].append(vote)
+        for review in reviews.values():
+            review.pop("anchor")
+            votes = review.pop("votes")[-4:]
+            positives = votes.count(1)
+            review.update(
+                samples=len(votes),
+                positive=positives,
+                verdict=(
+                    "insufficient"
+                    if len(votes) < 4
+                    else "improved"
+                    if positives >= 3
+                    else "inconclusive"
+                    if positives > review["baseline_positive"]
+                    else "no_gain"
+                ),
+            )
+        return reviews
 
     def rolling_scores(self, rated: dict[str, str], base: dict[str, int]) -> dict[str, int]:
         """Recompute a reversible preference from actual, attributable outcomes only."""
@@ -410,6 +481,7 @@ class OutcomeWindow:
                 raise ValueError("invalid outcome window")
             row = {
                 "strategy": "",
+                "replaced": "",
                 "style": "natural",
                 "draft_problem": False,
                 "model_calls": 0,
@@ -430,6 +502,7 @@ class OutcomeWindow:
                     "flags",
                     "repaired",
                     "strategy",
+                    "replaced",
                     "style",
                     "draft_problem",
                     "model_calls",
@@ -464,6 +537,15 @@ class OutcomeWindow:
                 or type(row["repaired"]) is not bool
                 or type(row["draft_problem"]) is not bool
                 or row["strategy"] not in (*EXPRESSION_KEYS, "")
+                or row["replaced"] not in (*EXPRESSION_KEYS, "")
+                or (
+                    row["replaced"]
+                    and (
+                        not row["strategy"]
+                        or row["strategy"] == row["replaced"]
+                        or any(key.partition(".")[0] != row["scene"] for key in (row["strategy"], row["replaced"]))
+                    )
+                )
                 or row["style"] not in STYLES
                 or not isinstance(row["flags"], list)
                 or not all(isinstance(flag, str) and flag in _FLAGS for flag in row["flags"])
