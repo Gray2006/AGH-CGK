@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import urllib.request
 from contextlib import nullcontext
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -47,6 +48,25 @@ def openai_probe():
     )
 
 
+def local_probe(model_id, port):
+    """Use the local server's chat template, never inherit cloud credentials."""
+    if not 1 <= port <= 65535 or not model_id.strip():
+        raise ValueError("Expected a model ID and a valid local port")
+    base = f"http://127.0.0.1:{port}/v1"
+    with urllib.request.urlopen(base + "/models", timeout=10) as response:
+        models = json.load(response)["data"]
+    if not any(entry.get("id") == model_id for entry in models):
+        raise ValueError(f"Local server does not list {model_id}")
+    return RealLLM.from_env(
+        {
+            "CGK_LLM_BACKEND": "ollama",
+            "CGK_LLM_BASE_URL": base,
+            "CGK_LLM_MODEL": model_id,
+            "CGK_LLM_MAX_RETRIES": "0",
+        }
+    )
+
+
 class DraftReplay:
     """One stored draft per case. Do not silently fabricate a second revision."""
 
@@ -85,7 +105,7 @@ def run(model, directory, baseline):
                 retry_repetition=not isinstance(model, DraftReplay),
             )
             if isinstance(model, RealLLM) and (model.total_tokens()["failed"] or not out.get("text")):
-                raise RuntimeError("incomplete GPT timeline")
+                raise RuntimeError("incomplete model timeline")
 
             observed = out["affective_reading"]["cause_cue"]
             rows.append(
@@ -107,6 +127,8 @@ def run(model, directory, baseline):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--local-model", help="Exact model ID on a local OpenAI-compatible server")
+    parser.add_argument("--port", type=int, help="Local inference port (default 8000)")
     modes.add_argument("--openai", action="store_true", help="Send synthetic cases to the paid OpenAI API")
     modes.add_argument("--replay", action="store_true", help="Replay static GPT session examples offline")
     modes.add_argument("--gguf", type=Path, help="Run local ChatML inference instead of the prompt-only probe")
@@ -114,7 +136,15 @@ def main():
     args = parser.parse_args()
     model = PromptProbe()
     mode = "prompts_only"
-    if args.openai:
+    if args.port is not None and args.local_model is None:
+        parser.error("--port requires --local-model")
+    if args.local_model is not None:
+        try:
+            model = local_probe(args.local_model, 8000 if args.port is None else args.port)
+        except (OSError, ValueError, KeyError) as exc:
+            parser.error(f"Local model unavailable: {exc}")
+        mode = model.config.model
+    elif args.openai:
         model = openai_probe()
         mode = model.config.model
     elif args.replay:
@@ -127,7 +157,7 @@ def main():
         model = LargerLocalModel(str(args.gguf), 4)
     with TemporaryDirectory() as directory:
         rows = run(model, directory, args.baseline)
-    usage = model.total_tokens() if args.openai else {}
+    usage = model.total_tokens() if isinstance(model, RealLLM) else {}
     print(
         json.dumps(
             {

@@ -186,6 +186,8 @@ python examples/appraisal_timeline.py
 
 ### GPT 接入与离线回放
 
+本机已部署兼容 OpenAI 的推理服务时，可用 `python examples/appraisal_timeline.py --local-model deepseek-v4.1-flash --port 8000`。请替换为服务在 `/v1/models` 实际列出的 ID。示例名称来自项目的第三方预设，不能证明权重版本。服务负责聊天模板，脚本仅连接本机端口，不加载云端密钥。加 `--baseline` 运行对照组。
+
 `python examples/appraisal_timeline.py --replay` 读取[本次对话中编写的固定示例](docs/evaluation/appraisal-session-drafts.json)，每题只有一条草稿，不调用 API。它能检查项目如何处理已有回复，不能评估实时模型生成效果。
 
 实时对照需要在环境中安全配置 `OPENAI_API_KEY` 并允许 HTTPS 访问 `api.openai.com`。以下两条命令会把合成用例及相关上下文发送到官方接口，按 API 用量计费。默认模型为 `gpt-4.1-mini`，请求设置 `store=false`。请分别保存输出并独立评阅回复。实验脚本不使用自定义代理地址或其他供应商作为替代。

@@ -190,3 +190,31 @@ def test_openai_429_retry_and_redaction(monkeypatch, code, calls):
     assert len(attempts) == calls
     assert "private" not in client.usage[-1].error
     assert ("insufficient_quota" in str(caught.value)) == (calls == 1)
+
+
+def test_local_timeline_model_selection(monkeypatch, tmp_path):
+    import io
+    import json
+    import urllib.request
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "examples"))
+    from appraisal_timeline import local_probe, run
+
+    def serve(request, timeout):
+        if isinstance(request, str):
+            assert request == "http://127.0.0.1:8000/v1/models"
+            return io.BytesIO(b'{"data":[{"id":"deepseek-v4.1-flash"}]}')
+        assert request.full_url == "http://127.0.0.1:8000/v1/chat/completions"
+        assert request.get_header("Authorization") == "Bearer ollama"
+        assert json.loads(request.data)["model"] == "deepseek-v4.1-flash"
+        response = io.BytesIO(b'{"choices":[{"message":{"content":"OK"}}],"usage":{"prompt_tokens":5}}')
+        response.status = 200
+        return response
+
+    monkeypatch.setenv("OLLAMA_API_KEY", "private")
+    monkeypatch.setattr(urllib.request, "urlopen", serve)
+    with pytest.raises(ValueError, match="does not list"):
+        local_probe("other", 8000)
+    model = local_probe("deepseek-v4.1-flash", 8000)
+    assert len(run(model, tmp_path, False)) == 10
+    assert model.total_tokens()["in"] >= 50
