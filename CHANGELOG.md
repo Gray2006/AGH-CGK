@@ -4,6 +4,13 @@ All notable changes are documented here. Version policy: X = major breakthrough,
 Y = feature addition, Z = optimization and fixes. Published releases use immutable
 git tags (vX.Y.Z); the source version and package metadata remain in sync.
 
+## 0.16.0 (2026-12-27)
+
+- Track research goals across sessions, compare research strategies, and calibrate promotion forecasts against observed outcomes.
+- Revisit struggling skills and retire recurring evidence warnings after verified recovery while retaining historical forecast errors.
+- Track strategy feedback drift, preserve explicit voice preferences, and distinguish expected feelings from present emotions.
+- Add synthetic timeline evaluation with local model servers and OpenAI, including offline replay and handling of exhausted API quota.
+
 ## 0.15.0 (2026-12-27)
 
 - Add dynamic dialogue expression, contextual intent switching, and bounded generation controls with offline comparison and replay tools.
