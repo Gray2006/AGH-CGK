@@ -854,7 +854,28 @@ class CognitiveKernel:
             )
             return dict(act), "reserved"
 
-    def _research(self, topic: ResearchTopic, host: CGKContext, act: dict, quality: dict) -> str:
+    def research_evaluation(self) -> dict[str, int]:
+        """Completed, instrumented attempts retained in the shared 96-event window."""
+        rows = [row for row in self.store.snapshot()["log"] if row["action"] == "research" and "unlocked" in row]
+        return {
+            "attempts": len(rows),
+            "promoted": sum(row["reason"] == "promoted" for row in rows),
+            "unchanged": sum(row["reason"] == "unchanged" for row in rows),
+            "projected_unlocks": sum(row["unlocks"] for row in rows),
+            "unlocked": sum(row["unlocked"] for row in rows),
+        }
+
+    def _eligible_topics(self, ctx: CGKContext) -> set[str]:
+        """Missing topics with all prerequisites active, independent of scheduler cooldowns."""
+        active = set()
+        for key, topic in self.topics.items():
+            skill_id = "skill:" + topic.query
+            candidate = ctx.skills.active(skill_id)
+            if candidate and candidate.status == "promoted" and not ctx.skills._skills[skill_id].pending_recheck:
+                active.add(key)
+        return {key for key, deps in self._ancestors.items() if key not in active and deps <= active}
+
+    def _research(self, topic: ResearchTopic, host: CGKContext, act: dict, quality: dict, metrics: dict) -> str:
         # Reserve host capacity before any external research; child ledger retains per-purpose checks.
         reservations = []
         try:
@@ -890,7 +911,7 @@ class CognitiveKernel:
             budget=BudgetVector(compute_units=250, wall_ms=40_000, usd=0.5),
         )
         try:
-            return self._research_cycle(topic, ctx, act, quality)
+            return self._research_cycle(topic, ctx, act, quality, metrics)
         finally:
             for purpose, lease in reservations:
                 host.adapter.settle(
@@ -900,12 +921,15 @@ class CognitiveKernel:
                     session_id=host.session_id,
                 )
 
-    def _research_cycle(self, topic: ResearchTopic, ctx: CGKContext, act: dict, quality: dict | None = None) -> str:
+    def _research_cycle(
+        self, topic: ResearchTopic, ctx: CGKContext, act: dict, quality: dict | None = None, metrics: dict | None = None
+    ) -> str:
         # Snapshot/read first; network retrieval outside SQLite write transactions.
         with closing(sqlite3.connect(self.skill_store.path, timeout=10)) as db:
             db.execute("BEGIN")
             token = db.execute("SELECT digest FROM snapshot WHERE id=1").fetchone()
             self.skill_store._restore(db, ctx)
+        before = self._eligible_topics(ctx)
         # A dependency may have been withdrawn after reservation, before this snapshot.
         for key in self._ancestors[topic.key]:
             parent_id = "skill:" + self.topics[key].query
@@ -980,6 +1004,8 @@ class CognitiveKernel:
                 "DELETE FROM cognitive_audits WHERE rowid NOT IN "
                 "(SELECT rowid FROM cognitive_audits ORDER BY rowid DESC LIMIT 32)"
             )
+        if metrics is not None and stage == "promoted":
+            metrics["unlocked"] = len(self._eligible_topics(ctx) - before)
         return stage
 
     def _outreach(self, ctx: CGKContext, act: dict, user_state: str, delivery: dict) -> str:
@@ -1161,9 +1187,10 @@ class CognitiveKernel:
             return {"action": "idle", "status": reason}
         quality = {}
         delivery = {}
+        metrics = {"unlocks": act["unlocks"], "unlocked": 0} if act["kind"] == "research" else {}
         try:
             status = (
-                self._research(self.topics[act["topic"]], ctx, act, quality)
+                self._research(self.topics[act["topic"]], ctx, act, quality, metrics)
                 if act["kind"] == "research"
                 else self._outreach(ctx, act, user_state, delivery)
             )
@@ -1214,6 +1241,7 @@ class CognitiveKernel:
                 id=act["id"],
                 topic=act["topic"],
                 motivation=act.get("motivation"),
+                **metrics,
                 **delivery,
             )
             affect = AffectDynamics.from_state(s["affect"]).to_dict()
@@ -1225,7 +1253,8 @@ class CognitiveKernel:
             "affect": affect,
             "motivation": act.get("motivation"),
             "score": act.get("score"),
-            **({"question": act["question"], "unlocks": act["unlocks"]} if act["kind"] == "research" else {}),
+            **metrics,
+            **({"question": act["question"]} if act["kind"] == "research" else {}),
             **({"research_quality": quality} if quality else {}),
         }
 

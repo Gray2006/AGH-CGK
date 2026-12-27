@@ -89,3 +89,98 @@ def test_rollback_overrides_rotation_and_expires_on_feedback_undo(tmp_path):
     assert out["expression_plan"]["approach"] == "space"
     assert rel.rollback_learning()
     assert not rel.expression_evaluation()["strategy_rollbacks"]
+
+
+def test_measured_unlocks_require_committed_success(tmp_path):
+    topics = (ResearchTopic("base", "base"), ResearchTopic("child", "child", requires=("base",)))
+    policy = AutonomyPolicy(enabled=True, require_source_diversity=True)
+    ctx = context()
+    k = make(tmp_path, topics=topics, policy=policy, provider=MockRetriever(sources("base")[:1]))
+    failed = k.tick(ctx)
+    assert failed["unlocks"] == 1 and failed["unlocked"] == 0
+    assert k.tick(ctx)["status"] == "idle_or_cap"
+    ctx.clock.advance(2 * DAY)
+    k = make(tmp_path, topics=topics, policy=policy, provider=MockRetriever(sources("base")))
+    promoted = k.tick(ctx)
+    assert promoted["status"] == "promoted" and promoted["unlocked"] == 1
+    assert k.research_evaluation() == {
+        "attempts": 2,
+        "promoted": 1,
+        "unchanged": 0,
+        "projected_unlocks": 2,
+        "unlocked": 1,
+    }
+
+
+def test_recheck_does_not_double_count_unlocks(tmp_path):
+    ctx = context()
+    k = make(tmp_path)
+    assert k.tick(ctx)["unlocked"] == 0
+    ctx.clock.advance(DAY)
+    assert k.tick(ctx)["status"] == "unchanged"
+    assert k.research_evaluation() == {
+        "attempts": 2,
+        "promoted": 1,
+        "unchanged": 1,
+        "projected_unlocks": 0,
+        "unlocked": 0,
+    }
+
+
+def test_strategy_trend_uses_delivery_order_and_clean_votes_only(tmp_path):
+    rel = chat(longitudinal_feedback=True)
+    key = "anxiety.space"
+    memory = rel.dialogue
+    for i in range(11):
+        rid = str(i)
+        memory.moves[rid] = "help.next" if i == 8 else "listen.space"
+        memory.expression_moves[rid] = key
+        memory.outcomes.record(
+            rid, "anxiety", {"fallback"} if i == 9 else set(), repaired=False, strategy=key, model_calls=int(i != 10)
+        )
+    for i in reversed(range(1, 11)):
+        rel.feedback(str(i), "liked" if i < 4 or i >= 8 else "disliked")
+    assert rel.expression_evaluation()["strategy_trends"] == {}
+    rel.feedback("0", "liked")
+    path = str(tmp_path / "profile.json")
+    rel.persist_state(path)
+    restored = chat(longitudinal_feedback=True)
+    restored.load_state(path)
+    summary = restored.expression_evaluation()
+    assert summary["strategy_trends"][key] == {"prior_positive": 4, "recent_positive": 0, "trend": "declining"}
+    assert not summary["strategy_rollbacks"]
+    restored.longitudinal_feedback = False
+    assert "strategy_trends" not in restored.expression_evaluation()
+
+
+def test_strategy_recovery_replaces_old_decline():
+    rel = chat(longitudinal_feedback=True)
+    memory = rel.dialogue
+    key = "hurt.space"
+    for i in range(12):
+        rid = str(i)
+        memory.moves[rid] = "listen.space"
+        memory.expression_moves[rid] = key
+        memory.outcomes.record(rid, "hurt", set(), repaired=False, strategy=key, model_calls=1)
+        rel.feedback(rid, "corrected" if 4 <= i < 8 else "accepted")
+        if i in (7, 9, 11):
+            assert (
+                rel.expression_evaluation()["strategy_trends"][key]["trend"]
+                == {7: "declining", 9: "stable", 11: "improving"}[i]
+            )
+
+
+def test_only_last_prerequisite_counts_as_an_unlock(tmp_path):
+    topics = (
+        ResearchTopic("base", "base", priority=1),
+        ResearchTopic("extra", "extra"),
+        ResearchTopic("child", "child", requires=("base", "extra")),
+        ResearchTopic("later", "later", requires=("child",)),
+    )
+    ctx = context()
+    k = make(tmp_path, topics=topics, provider=MockRetriever(sources("base") + sources("extra")))
+    first = k.tick(ctx)
+    assert first["status"] == "promoted" and first["unlocked"] == 0
+    second = k.tick(ctx)
+    assert second["status"] == "promoted" and second["unlocked"] == 1
+    assert k.research_evaluation()["unlocked"] == 1

@@ -886,16 +886,14 @@ class RelationLayer:
                 data.pop(topic, None)
         return True
 
-    def _strategy_rollbacks(self):
+    def _comparison_ratings(self) -> dict[str, str]:
         memory = self.dialogue
-        return memory.outcomes.strategy_rollbacks(
-            {
-                rid: signal
-                for rid, signal in memory.rated.items()
-                if memory.expression_moves.get(rid) == memory.outcomes.rows.get(rid, {}).get("strategy")
-                and not memory.moves.get(rid, "").startswith("help.")
-            }
-        )
+        return {
+            rid: signal
+            for rid, signal in memory.rated.items()
+            if memory.expression_moves.get(rid) == memory.outcomes.rows.get(rid, {}).get("strategy")
+            and not memory.moves.get(rid, "").startswith("help.")
+        }
 
     def _rolling_expression_scores(self) -> dict[str, int]:
         memory = self.dialogue
@@ -908,7 +906,9 @@ class RelationLayer:
             return {"skipped": True, "reason": "privacy_only"}
         summary = self.dialogue.outcomes.summary(self.dialogue.rated)
         if self.longitudinal_feedback:
-            summary["strategy_rollbacks"] = self._strategy_rollbacks()
+            ratings = self._comparison_ratings()
+            summary["strategy_trends"] = self.dialogue.outcomes.strategy_trends(ratings)
+            summary["strategy_rollbacks"] = self.dialogue.outcomes.strategy_rollbacks(ratings)
             summary["rolling_expression_scores"] = self._rolling_expression_scores()
         return summary
 
@@ -995,7 +995,9 @@ class RelationLayer:
                 meaning,
                 move,
                 scores=(self._rolling_expression_scores() if longitudinal else preferences.expression_scores),
-                rollbacks=self._strategy_rollbacks() if longitudinal else None,
+                rollbacks=self.dialogue.outcomes.strategy_rollbacks(self._comparison_ratings())
+                if longitudinal
+                else None,
                 recent=[] if private else list(self.dialogue.expression_moves.values()),
                 style="gentle" if temporary_gentle else contextual,
                 reading=reading,

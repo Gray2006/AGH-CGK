@@ -127,6 +127,12 @@ assert ctx.store.check_recorded_digests() == []
 - **策略回退**。创建 `RelationLayer(ctx, longitudinal_feedback=True)` 后，可用 `chat.expression_evaluation()["strategy_rollbacks"]` 查看暂时避开的策略和表现较好的同场景策略。在最近 64 条记录内，每个策略至少需要 4 条有效反馈。最近 4 条中一个策略最多 1 条正评，另一个至少 3 条正评时，暂停选择前者。求助轮次、未调用模型和带质量警告的记录不参与比较。反馈撤销或记录过期后重新计算，基础分不被回退操作改写。
 - **研究优先级**。启用自主研究后，`CognitiveKernel.tick()` 的研究结果包含 `question` 和 `unlocks`。前者会根据上次的证据冲突、来源不足或已学状态调整，后者表示完成该主题能直接解锁多少个后续主题。查阅仍使用宿主授权的公开查询词，并受原有预算和冷却时间限制。
 
+### 观察长期效果
+
+开启 `longitudinal_feedback=True` 后，`chat.expression_evaluation()["strategy_trends"]` 按策略列出前后两组各 4 次有效反馈的正评数。两组按回复发出顺序排列，正评数减少至少 2 次标记为 `declining`，增加至少 2 次标记为 `improving`，其余为 `stable`。少于 8 次有效反馈时省略该策略。趋势用于观察，自动回退仍需有同场景的替代策略。
+
+`kernel.research_evaluation()` 汇总最近 96 条认知日志中带计量字段的已完成研究，包含尝试、晋升、复核未变、预计解锁和实际解锁次数。一次研究的 `unlocks` 是调度时的估计，`unlocked` 统计成功晋升后新满足全部前置条件的待研究主题。重复尝试可能多次预计解锁同一主题。解锁仅表示先决条件已满足，仍需遵守预算和冷却期，也不代表下游研究已经成功。
+
 ## 技能如何更新
 
 [AGH](https://github.com/Gray2006/AGH) 提供账本、签名、事件日志和治理状态机。AGH-CGK 通过[公开契约适配层](src/agh_cgk/adapters/agh_adapter.py) 使用这些能力，负责编排从问题到技能更新的过程。

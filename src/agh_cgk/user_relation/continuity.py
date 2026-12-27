@@ -298,6 +298,21 @@ class OutcomeWindow:
                 histories.setdefault(key, []).append(1 if signal in ("liked", "accepted") else -1)
         return histories
 
+    def strategy_trends(self, rated: dict[str, str]) -> dict[str, dict[str, int | str]]:
+        """Compare disjoint groups of four attributable ratings, without inferring causality."""
+        trends = {}
+        for key, votes in self._votes(rated).items():
+            if len(votes) < 8:
+                continue
+            prior, recent = votes[-8:-4].count(1), votes[-4:].count(1)
+            delta = recent - prior
+            trends[key] = {
+                "prior_positive": prior,
+                "recent_positive": recent,
+                "trend": "declining" if delta <= -2 else "improving" if delta >= 2 else "stable",
+            }
+        return trends
+
     def strategy_rollbacks(self, rated: dict[str, str]) -> dict[str, str]:
         histories = self._votes(rated)
         # A single reversal cannot trigger a rollback. New votes or eviction can lift it.
