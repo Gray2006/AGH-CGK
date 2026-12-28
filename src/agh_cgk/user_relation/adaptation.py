@@ -15,7 +15,7 @@ from ..adapters.agh_adapter import BudgetExceeded, BudgetVector
 from ..leases.lease import LeaseDenied
 from ..ledger_adapter import PurposeCapExceeded
 from ..retrieval.injection import wrap_untrusted
-from . import goals, open_memory
+from . import goals, grounding, open_memory
 from .continuity import (
     SCENES,
     STYLE_KEYS,
@@ -595,6 +595,7 @@ class DialogueMemory:
     rated: dict[str, str] = field(default_factory=dict)
     expression_moves: dict[str, str] = field(default_factory=dict)
     outcomes: OutcomeWindow = field(default_factory=OutcomeWindow)
+    review_traces: dict[str, dict[str, Any]] = field(default_factory=dict, repr=False)
     recall_signatures: list[str] = field(default_factory=list)
     history: list[tuple[str, str]] = field(default_factory=list, repr=False)
 
@@ -604,6 +605,7 @@ class DialogueMemory:
             oldest = next(iter(self.moves))
             del self.moves[oldest]
             self.expression_moves.pop(oldest, None)
+            self.review_traces.pop(oldest, None)
         if retain:
             self.history = [*self.history[-2:], (query[:180], reply[:240])]
 
@@ -686,6 +688,7 @@ class DialogueMemory:
 
     def export(self) -> dict[str, Any]:
         return {
+            "review_traces": self.review_traces,
             "recall_signatures": self.recall_signatures.copy(),
             "prefs": asdict(self.prefs),
             "version": self.version,
@@ -699,6 +702,7 @@ class DialogueMemory:
     @classmethod
     def restore(cls, raw: dict[str, Any]) -> DialogueMemory:
         memory = cls(
+            review_traces=raw.get("review_traces", {}),
             recall_signatures=raw.get("recall_signatures", []),
             prefs=Preferences(**raw.get("prefs", {})),
             version=int(raw.get("version", 0)),
@@ -709,7 +713,8 @@ class DialogueMemory:
             outcomes=OutcomeWindow.restore(raw.get("outcomes", {})),
         )
         if (
-            not isinstance(memory.recall_signatures, list)
+            not grounding.valid_traces(memory.review_traces, memory.moves)
+            or not isinstance(memory.recall_signatures, list)
             or len(memory.recall_signatures) > 12
             or not all(isinstance(x, str) and re.fullmatch("[0-9a-f]{64}", x) for x in memory.recall_signatures)
             or len(memory.moves) > 64

@@ -20,7 +20,7 @@ from .adapters.llm_real.client import LLMError
 from .ledger_adapter import PurposeCapExceeded
 from .memory.persona import PersonaGraph
 from .retrieval.injection import wrap_untrusted
-from .user_relation import goals, validation
+from .user_relation import goals, grounding, validation
 from .user_relation import open_memory as named
 from .user_relation.adaptation import (
     DialogueMemory,
@@ -153,6 +153,7 @@ class RelationLayer:
     longitudinal_feedback: bool = field(default=False, kw_only=True)
     verified_style: bool = field(default=False, kw_only=True)
     notebook: LocalNotebook | None = field(default=None, kw_only=True, repr=False)
+    grounded_dialogue: bool = field(default=False, kw_only=True)
     paired_trial: PairedTrial | None = field(default=None, kw_only=True, repr=False)
     goal_memory: bool = field(default=False, kw_only=True)
     open_memory: bool = field(default=False, kw_only=True)
@@ -644,6 +645,8 @@ class RelationLayer:
             checkpoint = memory.checkpoints.pop()
             if checkpoint.get("rating"):
                 memory.rated.pop(checkpoint["rating"], None)
+                if self.paired_trial:
+                    self.paired_trial.check_source(memory.rated)
         else:
             if reason in ("corrected", "liked", "disliked", "accepted", "ignored"):
                 old["rating"] = rid
@@ -692,6 +695,8 @@ class RelationLayer:
             )
             # A factual correction is not a judgement of the expression strategy.
             memory.expression_moves.pop(response_id, None)
+            if self.paired_trial:
+                self.paired_trial.rate_delivery(response_id, signal, factual=True)
             memory.rated[response_id] = signal
             if len(memory.rated) > 128:
                 del memory.rated[next(iter(memory.rated))]
@@ -740,6 +745,10 @@ class RelationLayer:
         memory.rated[response_id] = signal
         if len(memory.rated) > 128:
             del memory.rated[next(iter(memory.rated))]
+        if self.paired_trial:
+            self.paired_trial.rate_delivery(response_id, signal)
+        elif self.grounded_dialogue and self.longitudinal_feedback and outcome:
+            self.paired_trial = PairedTrial.discover(memory, outcome["scene"])
         result["affect"] = self.affect.to_dict()
         summary = {k: v for k, v in result["profile"].items() if not isinstance(v, dict)}
         self._emit(
@@ -867,6 +876,12 @@ class RelationLayer:
         )
         return {"loaded": True, "path": str(target)}
 
+    def forget_observations(self):
+        """Purge locally inferred notes and transient context, preserving explicit notes."""
+        if self.notebook is not None:
+            self.notebook.forget_observations()
+        self.dialogue.history.clear()
+
     def forget_goal(self, label=None):
         memory = self.dialogue
         memory.history.clear()
@@ -961,6 +976,8 @@ class RelationLayer:
         if self.ctx.privacy.mode == AuditMode.PRIVACY_ONLY:
             return {"skipped": True, "reason": "privacy_only"}
         summary = self.dialogue.outcomes.summary(self.dialogue.rated)
+        if self.paired_trial:
+            summary["paired_trial"] = self.paired_trial.report()
         if self.longitudinal_feedback:
             ratings = self._comparison_ratings()
             summary["style_validation"] = validation.evaluate(self.dialogue.outcomes.rows, ratings)
@@ -1250,20 +1267,35 @@ class RelationLayer:
                     concise_system + f"内在状态（仅语气）：{state.label}/{self.affect.tone()}；"
                     f"温暖{profile.warmth:.2f}，直接{profile.directness:.2f}，详略{profile.verbosity:.2f}。" + turn
                 )
-            if (
-                self.paired_trial
-                and self.paired_trial.status == "verified"
+            checking = bool(
+                self.grounded_dialogue
                 and dynamic
                 and not private
-                and expression.scene == "anxiety"
+                and not move.startswith("help.")
+                and not temporary_direct
+                and grounding.eligible(user_message)
+                and (expression.key or (reading and reading.current) or move.startswith("listen."))
+            )
+            seen = grounding.recent(self.dialogue.review_traces) if checking else set()
+            if checking:
+                system += grounding.GUIDE
+            trial_applied = False
+            if (
+                self.paired_trial
+                and dynamic
+                and not private
+                and self.paired_trial.check_source(self.dialogue.rated) == "verified"
+                and expression.scene == self.paired_trial.scene
                 and not move.startswith("help.")
                 and not temporary_direct
                 and not temporary_gentle
-                and contextual == "natural"
+                and preferences.emotional_style == "natural"
+                and not any(n in preferences.style_by_nuance for n in (reading.current if reading else ()))
                 and not preferences.direct
                 and expression.scene not in preferences.style_by_scene
                 and not re.search("详细|展开|多说|具体步骤", user_message)
             ):
+                trial_applied = True
                 system += self.paired_trial.instruction()
             prompt = self.dialogue.prompt(user_message, references, focused=self.focused_context)
             rid = response_id or self._next("resp")
@@ -1344,6 +1376,15 @@ class RelationLayer:
         sampling_revision = None
         optional_gate = "not_requested"
         model_calls, retry_kind = 1, "none"
+
+        def inspect_draft(candidate):
+            return grounding.issues(user_message, candidate, seen, linked_previous) if checking else set()
+
+        draft_flags = inspect_draft(text)
+        if "repetition" in draft_flags:
+            text = grounding.trim_echo(text, user_message, seen)
+        checked_flags = inspect_draft(text)
+        grounding_risk = bool(checked_flags & grounding.CRITICAL)
         first_issues = expression_issues(expression, text, query=user_message, reading=reading)
         role_detected = False
         promise_detected = False
@@ -1382,15 +1423,20 @@ class RelationLayer:
             promise = empty_promise(user_message, draft)
             role = role_confusion(user_message, draft)
             role_detected, promise_detected = role, promise
-            fresh_retry = parrot or scaffold or emotion_retry or promise or role
+            fresh_retry = parrot or scaffold or emotion_retry or promise or role or grounding_risk
             reasons = self.quality.repeats(draft)
-            if semantic_detected:
+            if semantic_detected or "repetition" in checked_flags:
                 reasons = [*reasons, "semantic"]
             # Critical invalid replies retain one bounded repair. Optional stylistic
             # retries use a small rolling allowance, never a hidden model evaluator.
             soft_issues = {"generic_reassurance", "premature_celebration"}
             critical = bool(
-                parrot or scaffold or promise or role or (emotion_retry and bool(set(first_issues) - soft_issues))
+                grounding_risk
+                or parrot
+                or scaffold
+                or promise
+                or role
+                or (emotion_retry and bool(set(first_issues) - soft_issues))
             )
             recent = list(self.dialogue.outcomes.rows.values())[-8:] if not private else []
             allowed = (
@@ -1423,6 +1469,14 @@ class RelationLayer:
                         else "上次草稿与近期回复重复。换一个切入点和句式，保持事实、条件和数字。"
                     )
                 )
+                if grounding_risk:
+                    revised_system = (
+                        concise_system
+                        + grounding.GUIDE
+                        + "只参考本轮原话，去掉无依据的时间和回忆。对方只想倾诉时不要给建议。"
+                    )
+                elif "repetition" in checked_flags:
+                    revised_system += "省略惯用安慰，换一个具体细节来回应。"
                 if "premature_celebration" in first_issues:
                     revised_system += "先回应完成后空下来的反差，不要只庆祝，也别猜原因。"
                 retry_prompt = (
@@ -1474,7 +1528,9 @@ class RelationLayer:
                         sampling_revision["forwarded"] = retry.get("temperature_forwarded")
                     candidate = str(retry.get("text") or "").strip()
                     revision = "kept_original"
-                    if fresh_retry:
+                    if inspect_draft(candidate) & (grounding.CRITICAL | {"repetition", "echo", "unfinished"}):
+                        pass
+                    elif fresh_retry:
                         # The original is not an answer, so a sensible replacement
                         # need not preserve its wording. Never accept another echo.
                         cleaned, _ = humanize(candidate, style=style)
@@ -1498,7 +1554,9 @@ class RelationLayer:
                         ):
                             text, system = candidate, revised_system
                             revision = (
-                                "wording_repaired"
+                                "grounding_repaired"
+                                if grounding_risk
+                                else "wording_repaired"
                                 if promise
                                 else "role_repaired"
                                 if role
@@ -1518,6 +1576,7 @@ class RelationLayer:
                         )
                 if (
                     fresh_retry
+                    and not grounding_risk
                     and not promise
                     and revision not in ("parrot_repaired", "context_repaired", "emotion_repaired", "role_repaired")
                 ):
@@ -1587,6 +1646,22 @@ class RelationLayer:
                 preferences.acknowledgment == "specific" and "一起庆祝" not in user_message,
                 self.dialogue.history if self.longitudinal_feedback else [],
             )
+        if inspect_draft(text) & grounding.CRITICAL:
+            # An unsuccessful second attempt must not reintroduce the unsupported
+            # detail. Retain only complete, independent, grounded sentences.
+            safe = [
+                part.strip()
+                for part in re.findall(r"[^。！？!?]+[。！？!?]", text)
+                if len(part.strip()) >= 6
+                and not inspect_draft(part)
+                and not re.match("所以|但是|而且|因此|那就", part.strip())
+            ]
+            if safe:
+                text = "".join(safe)
+                revision = "grounding_trimmed"
+            else:
+                text = expression_fallback(expression, user_message, self.quality._recent_replies)
+                revision = "emotion_fallback"
         semantic_remaining = repeated(text)
         out = self._finish(
             text,
@@ -1642,6 +1717,20 @@ class RelationLayer:
         )
         if not private and style != "verbatim" and not wants_verbatim(user_message):
             flags = set()
+            if checking:
+                final_flags = inspect_draft(out["text"])
+                out["dialogue_review"] = {
+                    "draft": sorted(draft_flags),
+                    "delivered": sorted(final_flags),
+                    "edited": draft_flags != final_flags,
+                    "fallback": revision == "emotion_fallback",
+                }
+                if out["response_id"] in self.dialogue.moves:
+                    self.dialogue.review_traces[out["response_id"]] = grounding.trace(
+                        user_message, out["text"], final_flags
+                    )
+                if final_flags & (grounding.CRITICAL | {"repetition", "echo"}):
+                    flags.add("expression")
             if (
                 self.longitudinal_feedback
                 and not is_verbatim(out["text"])
@@ -1676,7 +1765,9 @@ class RelationLayer:
                 strategy=expression.key,
                 replaced=expression.replaced,
                 style=expression.style,
-                draft_problem=bool(first_issues or semantic_detected or role_detected or promise_detected),
+                draft_problem=bool(
+                    draft_flags or first_issues or semantic_detected or role_detected or promise_detected
+                ),
                 model_calls=model_calls,
                 input_tokens=tokens["in"],
                 output_tokens=tokens["out"],
@@ -1689,6 +1780,8 @@ class RelationLayer:
                 repaired=revision
                 in (
                     "accepted",
+                    "grounding_repaired",
+                    "grounding_trimmed",
                     "parrot_repaired",
                     "context_repaired",
                     "emotion_repaired",
@@ -1697,7 +1790,24 @@ class RelationLayer:
                     "role_repaired",
                 ),
             )
+            if trial_applied:
+                trial_applied = (
+                    self.paired_trial.instruction() in system
+                    and revision
+                    not in (
+                        "emotion_fallback",
+                        "context_unresolved",
+                        "empty",
+                        "parrot_unresolved",
+                        "role_unresolved",
+                        "wording_unresolved",
+                    )
+                    and out["boundary_check"]
+                )
+                if trial_applied:
+                    self.paired_trial.mark_delivery(out["response_id"], inspect_draft(out["text"]))
             out["evaluation"] = self.expression_evaluation()
+            out["paired_trial_applied"] = trial_applied
         if (
             expression.key
             and not private
@@ -1796,6 +1906,8 @@ class RelationLayer:
             result = self.notebook.handle(user_message, self.ctx.clock.now_ms(), private)
             if result is not None:
                 status, body = result
+                if status in ("updated", "deleted"):
+                    memory.history.clear()
                 out = self._finish(
                     body,
                     state=None,
@@ -2114,6 +2226,12 @@ class RelationLayer:
                 user_valence=valence,
                 query=user_message,
             )
+        if learn and self.notebook is not None and self.notebook.automatic and out["boundary_check"]:
+            status = self.notebook.observe(user_message, self.ctx.clock.now_ms())
+            if status:
+                out["note_status"] = status
+                if status == "withdrawn":
+                    memory.history.clear()
         out.update(
             inferred_appraisal=resolved.to_dict(),
             learned_terms=lookup["learned"],

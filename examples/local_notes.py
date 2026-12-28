@@ -21,6 +21,8 @@ def encoder(root):
     import onnxruntime as ort
     from tokenizers import Tokenizer
 
+    # Set the runtime-wide telemetry policy before creating any inference session.
+    ort.disable_telemetry_events()
     token = Tokenizer.from_file(str(root / "tokenizer.json"))
     session = ort.InferenceSession(str(root / "model_quantized.onnx"), providers=["CPUExecutionProvider"])
 

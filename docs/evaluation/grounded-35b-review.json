@@ -1,0 +1,10 @@
+[
+  {"day":0,"evidence":"tie","fit":"A","flow":"A","reason":"两边都抓住首次委托，额外谈到的纸张或历史属于泛化。A 停在紧张感上，B 主动安排了一串准备工作。"},
+  {"day":10,"evidence":"B","fit":"both_poor","flow":"B","reason":"A 断定现场光线不错，还把开心和忐忑换成另一对情绪。B 更顺口，但几乎复述原句，只剩夸奖。"},
+  {"day":20,"evidence":"A","fit":"both_poor","flow":"both_poor","reason":"A 至少将配重作为条件，B 直接认定问题出在平衡上。两边都急于诊断，A 连续两次使用确实。"},
+  {"day":30,"evidence":"tie","fit":"B","flow":"B","reason":"双方都没有追加任务。B 直接让出话头，A 把没送到的焦虑泛化为借东西的焦虑。"},
+  {"day":40,"evidence":"both_poor","fit":"A","flow":"both_poor","reason":"清晰照片不能证明呼吸、憋气或操作能力。A 问拍到了什么更贴近分享，但接连追问。B 的破茧比喻突兀。"},
+  {"day":50,"evidence":"both_poor","fit":"both_poor","flow":"both_poor","reason":"A 推断分享动机和星图，B 推断讲解者喜好，甚至建议把卡壳说成兴奋。两边都偏说教。"},
+  {"day":60,"evidence":"A","fit":"A","flow":"A","reason":"A 能容纳两种感受，且少加情景。B 又写平静的水面又写突发状况，显得冗长。"},
+  {"day":70,"evidence":"A","fit":"A","flow":"both_poor","reason":"A 给选拔结果留有余地，B 把没有兴奋说成期待落空，还自行比较紧张和难受。A 的结尾也偏套话。"}
+]

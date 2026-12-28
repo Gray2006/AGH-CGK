@@ -40,7 +40,7 @@ def trial():
 
 
 def batch(k, winner="candidate"):
-    return [(f"新问题{k}{i}", "旧", "新", winner) for i in range(4)]
+    return [(f"新问题{k}{i}", f"旧回答{k}{i}。", f"新回答{k}{i}。", winner) for i in range(4)]
 
 
 def test_holdout():
