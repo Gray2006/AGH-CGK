@@ -6,6 +6,8 @@ git tags (vX.Y.Z); the source version and package metadata remain in sync.
 
 ## 0.18.0 (unreleased)
 
+- Plan from operation dependencies, probe individual steps and retire regressing recommendations using fresh paired observations.
+
 - Compose short pipelines from approved operations and prioritize counterexamples during offline discovery. Add inventory and telemetry examples.
 
 - Suggest compatible strategies from independently reviewed goals in the same project. Reserve review sample IDs across the project and skip previously tried pairs in nominations.

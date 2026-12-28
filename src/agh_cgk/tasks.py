@@ -5,7 +5,7 @@ from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from .composition import search
+from .composition import Contract, ablate, plans, search
 
 
 def _check(*fields):
@@ -57,6 +57,10 @@ class TaskLedger:
             db.execute("""CREATE TABLE IF NOT EXISTS trials(
             project TEXT,goal TEXT,sample TEXT,old TEXT,new TEXT,baseline INTEGER,candidate INTEGER,
             PRIMARY KEY(project,goal,sample))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS monitoring(
+                project TEXT,goal TEXT,sample TEXT,old TEXT,new TEXT,baseline INTEGER,candidate INTEGER,retired INTEGER,
+                PRIMARY KEY(project,sample))""")
+            db.execute("""CREATE INDEX IF NOT EXISTS by_strategy ON monitoring(project,goal,old,new)""")
             yield db
 
     def remember(self, project: str, fact: Fact):
@@ -86,7 +90,7 @@ class TaskLedger:
                     "DELETE FROM facts WHERE project=? AND subject=? AND relation=?", (project, subject, relation)
                 )
             else:
-                for table in ("facts", "attempts", "trials"):
+                for table in ("facts", "attempts", "trials", "monitoring"):
                     db.execute(f"DELETE FROM {table} WHERE project=?", (project,))
 
     def plan(self, task: Task, graph):
@@ -101,6 +105,7 @@ class TaskLedger:
             _check(problem)
         key = (task.project, task.goal, task.sample)
         with self._db() as db:
+            self._unused_monitor(db, task.project, task.sample)
             if db.execute("SELECT 1 FROM trials WHERE project=? AND sample=?", (task.project, task.sample)).fetchone():
                 raise ValueError("held-out sample")
             db.execute("INSERT INTO attempts VALUES(?,?,?,?,?)", (*key, strategy, problem))
@@ -141,6 +146,8 @@ class TaskLedger:
                 SELECT r.new,r.goal FROM reviews r
                 JOIN alternatives a ON a.goal=r.goal AND a.strategy=r.new
                 WHERE r.old=:old AND r.goal<>:target AND r.goal IN failures AND :target IN failures
+                AND NOT EXISTS (SELECT 1 FROM monitoring m WHERE m.project=:project AND m.goal=r.goal
+                                AND m.old=r.old AND m.new=r.new AND m.retired=1)
                 AND NOT EXISTS (SELECT 1 FROM history WHERE goal=:target AND strategy=r.new)
                 AND NOT EXISTS (SELECT 1 FROM reviews WHERE goal=:target AND old=:old AND new=r.new)
                 AND NOT EXISTS (
@@ -167,7 +174,7 @@ class TaskLedger:
                     return old, new, problem, source
         return None
 
-    def compose(self, project, goal, old, problem, *, operations, evaluate, budget=32):
+    def compose(self, project, goal, old, problem, *, operations, evaluate, budget=32, available=None, required=None):
         """Replay recorded baseline samples through a pure, host-owned evaluator.
 
         The evaluator receives (sample ID, tuple of operation IDs). No stored
@@ -195,7 +202,24 @@ class TaskLedger:
         if sum(reason == problem for _, reason in rows) < 2 or not any(reason is None for _, reason in rows):
             raise ValueError("need two matching failures and at least one passing control")
         outcomes = {sample: reason is None for sample, reason in rows}
-        return search(sorted(steps), outcomes, evaluate, excluded | {old}, budget)
+        candidates = None
+        if available is not None or required is not None:
+            if not isinstance(operations, dict) or not all(isinstance(op, Contract) for op in operations.values()):
+                raise ValueError("planning requires operation contracts")
+            candidates = plans(operations, available, required)
+        return search(sorted(steps), outcomes, evaluate, excluded | {old}, budget, candidates=candidates)
+
+    def probe_steps(self, project, goal, old, plan, evaluate):
+        _check(project, goal, old)
+        with self._db() as db:
+            samples = db.execute(
+                """SELECT sample FROM attempts WHERE project=? AND goal=? AND strategy=?
+                ORDER BY rowid DESC LIMIT 64""",
+                (project, goal, old),
+            ).fetchall()
+        if not samples:
+            raise ValueError("missing discovery samples")
+        return ablate(plan, [row[0] for row in samples], evaluate)
 
     def review(self, project, goal, old, new, batch):
         """One host-verified paired batch. Two clean rounds grant eligibility for external review only."""
@@ -216,6 +240,7 @@ class TaskLedger:
                 _check(sample)
                 if type(a) is not bool or type(b) is not bool:
                     raise ValueError("expected boolean outcomes")
+                self._unused_monitor(db, project, sample)
                 key = (project, goal, sample)
                 if db.execute("SELECT 1 FROM attempts WHERE project=? AND sample=?", (project, sample)).fetchone():
                     raise ValueError("discovery sample")
@@ -227,6 +252,61 @@ class TaskLedger:
             if not self._pass([(a, b) for _, a, b in batch]):
                 return "rejected"
             return "eligible" if rows else "pending"
+
+    @staticmethod
+    def _unused_monitor(db, project, sample):
+        if db.execute("SELECT 1 FROM monitoring WHERE project=? AND sample=?", (project, sample)).fetchone():
+            raise ValueError("monitoring sample")
+
+    def _performance(self, db, scope):
+        reviewed = db.execute(
+            """SELECT baseline,candidate FROM trials WHERE project=? AND goal=? AND old=? AND new=? ORDER BY rowid""",
+            scope,
+        ).fetchall()
+        if len(reviewed) != 8 or not self._pass(reviewed[:4]) or not self._pass(reviewed[4:]):
+            raise ValueError("requires two successful review rounds")
+        recent = db.execute(
+            """SELECT baseline,candidate,retired FROM monitoring WHERE project=? AND goal=? AND old=? AND new=?
+            ORDER BY rowid DESC LIMIT 6""",
+            scope,
+        ).fetchall()
+        return recent
+
+    def performance(self, project, goal, old, new):
+        """Read the recommendation only. The host retains release authority."""
+        scope = (project, goal, old, new)
+        _check(*scope)
+        with self._db() as db:
+            recent = self._performance(db, scope)
+        return {
+            "recommended": old if recent and recent[0][2] else new,
+            "samples": len(recent),
+            "regressions": sum(a and not b for a, b, _ in recent),
+            "wins": sum(b and not a for a, b, _ in recent),
+            "joint_failures": sum(not a and not b for a, b, _ in recent),
+        }
+
+    def monitor(self, task: Task, old, new, *, baseline, candidate):
+        """Two paired regressions in six fresh observations retire the recommendation."""
+        _check(old, new)
+        if type(baseline) is not bool or type(candidate) is not bool:
+            raise ValueError("expected paired boolean outcomes")
+        scope = (task.project, task.goal, old, new)
+        with self._db() as db:
+            recent = self._performance(db, scope)
+            if recent and recent[0][2]:
+                raise ValueError("retired strategy pair")
+            key = (task.project, task.sample)
+            self._unused_monitor(db, *key)
+            for table in ("attempts", "trials"):
+                if db.execute(f"SELECT 1 FROM {table} WHERE project=? AND sample=?", key).fetchone():
+                    raise ValueError("monitoring requires a fresh sample")
+            retired = sum(a and not b for a, b, _ in recent[:5]) + int(baseline and not candidate) >= 2
+            db.execute(
+                "INSERT INTO monitoring VALUES(?,?,?,?,?,?,?,?)",
+                (task.project, task.goal, task.sample, old, new, baseline, candidate, retired),
+            )
+            return old if retired else new
 
     @staticmethod
     def _pass(rows):

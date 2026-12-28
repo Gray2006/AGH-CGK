@@ -73,3 +73,12 @@ def test_legacy_overlapping_review_ids_block_transfer(log):
     with log._db() as db:
         db.execute("UPDATE attempts SET sample='one-0' WHERE sample='target-0'")
     assert not suggest(log)
+
+
+def test_retired_transfer_source_is_excluded(log):
+    for prefix in ("one", "two"):
+        log.review("p", "source", "a", "b", batch(prefix))
+    assert suggest(log)
+    for sample in ("drift1", "drift2"):
+        log.monitor(Task("p", "source", sample), "a", "b", baseline=True, candidate=False)
+    assert not suggest(log)
