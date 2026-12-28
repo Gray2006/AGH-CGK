@@ -1,10 +1,14 @@
 <div align="center">
 
+<img src="assets/brand/cgk-motion.gif" alt="AGH-CGK 认知演化核 · 理解、积累、进化" width="160" height="160" />
+
 # AGH-CGK
 
 **让 AI 智能体学会持续学习、自然表达、主动探索与可验证的自我迭代。**
 
 A lightweight Python cognitive framework for adaptive dialogue, autonomous learning, proactive interaction, and verifiable skill evolution.
+
+<sub>认知演化核 · Understand. Learn. Evolve. · [透明动态 SVG](assets/brand/cgk-motion.svg)</sub>
 
 [![Latest release](https://img.shields.io/github/v/release/Gray2006/AGH-CGK)](https://github.com/Gray2006/AGH-CGK/releases/latest)
 [![CI](https://github.com/Gray2006/AGH-CGK/actions/workflows/ci.yml/badge.svg)](https://github.com/Gray2006/AGH-CGK/actions/workflows/ci.yml)

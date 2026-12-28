@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+<title id="title">AGH-CGK · Evolving Cognition Core</title>
+<desc id="desc">Open hexagonal paths light up in sequence. The golden sprout gently breathes and the memory diamond pulses.</desc>
+<style>
+.arc{fill:none;stroke:#B2C9B8;stroke-width:15;stroke-linecap:square;stroke-linejoin:round;animation:circulate 3.6s ease-in-out infinite}
+.arc.b{animation-delay:-2.4s}.arc.c{animation-delay:-1.2s}
+.sprout{fill:#D5AA63;transform-origin:128px 128px;animation:breathe 3.6s ease-in-out infinite}
+.anchor{fill:#B2C9B8;transform-origin:128px 200px;animation:remember 3.6s ease-in-out infinite}
+@keyframes circulate{0%,100%{stroke:#D7ECD7}17%{stroke:#8FAF9D}46%,54%{stroke:#759787}83%{stroke:#8FAF9D}}
+@keyframes breathe{0%,100%{fill:#D5AA63;transform:scale(1)}45%{fill:#F0CE89;transform:scale(1.032)}}
+@keyframes remember{0%,40%,100%{fill:#B2C9B8;transform:scale(1)}72%{fill:#F8E0A4;transform:scale(1.10)}}
+@media(prefers-reduced-motion:reduce){.arc,.sprout,.anchor{animation:none}}
+</style>
+<path class="arc a" d="M106 38 L128 25 L212 73 L212 104"/>
+<path class="arc b" d="M174 135 L212 135 L212 181 L128 229 L101 213"/>
+<path class="arc c" d="M74 197 L44 180 L44 76 L90 49"/>
+<path class="sprout" d="M122 129 Q92 126 84 88 Q115 92 128 113 Q139 85 174 76 Q170 113 134 128 L134 171 L128 180 L122 171 Z"/>
+<path class="anchor" d="M128 192 L136 200 L128 208 L120 200 Z"/>
+</svg>
