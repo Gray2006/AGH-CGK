@@ -4,7 +4,7 @@ All notable changes are documented here. Version policy: X = major breakthrough,
 Y = feature addition, Z = optimization and fixes. Published releases use immutable
 git tags (vX.Y.Z); the source version and package metadata remain in sync.
 
-## 0.17.0 (unreleased)
+## 0.17.0 (2026-12-28)
 
 - Retain explicitly reported calm as a bounded emotional-memory state; do not refresh a historical cue when the user corrects their current feeling. Allow exact local emotional and outcome recalls without a configured model adapter.
 - Route compound recall-and-action turns through normal generation with relevant prior memory, rather than swallowing the user's real task. Do not inject unrelated new-episode, hypothetical, quoted or explicitly unwanted memory.
@@ -12,6 +12,11 @@ git tags (vX.Y.Z); the source version and package metadata remain in sync.
 - Protect durable communication preferences from reported or hypothetical instructions and honor the latest explicit change in humor preference.
 - Serialize autonomous skill commit with persisted pause/reservation state, recheck the host's current privacy and evidence diversity policy, and prepare the audit outside the write locks.
 - See [context and commit reliability report](docs/context-commit-reliability.md); no required dependency or additional routine LLM invocation.
+- Improve event and preference semantics across conversations: local retraction, topic-level muting, correction of uncertain and quoted claims, and evidence-gated research retries. [Social learning](docs/social-learning.md) and [continuity trials](docs/continuity-trial.md).
+- Add optional goal memory and local open-topic notes, including host-authorized everyday self-report capture, semantic retrieval with clarification for ambiguity, correction and forgetting. Local SQLite storage is plaintext; isolate and protect it per user. [Goal memory](docs/goal-trial.md), [open notes](docs/paired-notes.md), [everyday memory](docs/grounded-dialogue.md).
+- Add opt-in grounded dialogue checks, bounded shared revision budget, repeated-phrase cleanup and multidimensional feedback-based strategy nomination. Independent two-round host review, no-regression checks and negative feedback/retraction can prevent or suspend adoption. Review remains experimental and is not automatically restored after restart.
+- Include pinned local 14B, 16B, 30B and 35B-A3B model comparisons with raw records and failures. The 35B-A3B revised replay recalled 4/4 stored facts locally and reduced model calls from 13 to 9; the independent embedding test returned 4/8 directly, 3/8 for confirmation, and missed 1/8. Naturalness is not established: repairs can introduce fresh unsupported inferences. All new automatic capture and grounded dialogue features remain opt-in. [Full validation and limits](docs/grounded-dialogue.md).
+- 1,184 offline regression tests and four cross-platform CI checks passed for the final functional candidate. This is a feature release, not the 1.0.0 milestone.
 
 ## 0.16.0 (2026-12-27)
 
