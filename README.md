@@ -10,6 +10,7 @@ A lightweight Python cognitive framework for adaptive dialogue, autonomous learn
 
 <sub>认知演化核 · Understand. Learn. Evolve. · [透明动态 SVG](assets/brand/cgk-motion.svg)</sub>
 
+[![CGK Cognition](assets/brand/cgk-badge.svg)](docs/cognitive-architecture.md)
 [![Latest release](https://img.shields.io/github/v/release/Gray2006/AGH-CGK)](https://github.com/Gray2006/AGH-CGK/releases/latest)
 [![CI](https://github.com/Gray2006/AGH-CGK/actions/workflows/ci.yml/badge.svg)](https://github.com/Gray2006/AGH-CGK/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB)](pyproject.toml)

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="107" height="20" viewBox="0 0 107 20" role="img" aria-labelledby="title">
+  <title id="title">CGK: Cognition</title>
+  <rect width="107" height="20" rx="3" fill="#18372B"/>
+  <g transform="translate(2 1) scale(.0703125)">
+    <g fill="none" stroke="#B2C9B8" stroke-width="16" stroke-linecap="square" stroke-linejoin="round">
+      <path d="M106 38 L128 25 L212 73 L212 104"/>
+      <path d="M174 135 L212 135 L212 181 L128 229 L101 213"/>
+      <path d="M74 197 L44 180 L44 76 L90 49"/>
+    </g>
+    <path fill="#D5AA63" d="M122 129 Q92 126 84 88 Q115 92 128 113 Q139 85 174 76 Q170 113 134 128 L134 171 L128 180 L122 171 Z"/>
+    <path fill="#B2C9B8" d="M128 192 L136 200 L128 208 L120 200 Z"/>
+  </g>
+  <text x="62.5" y="14" text-anchor="middle" font-family="Verdana,DejaVu Sans,sans-serif" font-size="10.5" font-weight="600" fill="#E6F0E7">COGNITION</text>
+</svg>
