@@ -7,6 +7,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from .composition import Contract, ablate, plans, search, subgoals
+from .experiments import Design, contrasts
 from .exploration import Experiment, adaptive_point, next_point, transitions
 
 
@@ -63,6 +64,9 @@ class TaskLedger:
                 project TEXT,goal TEXT,sample TEXT,old TEXT,new TEXT,baseline INTEGER,candidate INTEGER,retired INTEGER,
                 PRIMARY KEY(project,sample))""")
             db.execute("""CREATE INDEX IF NOT EXISTS by_strategy ON monitoring(project,goal,old,new)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS policy_costs(
+                project TEXT,family TEXT,batch TEXT,independent INTEGER,fixed INTEGER,adaptive INTEGER,
+                PRIMARY KEY(project,batch))""")
             yield db
 
     def remember(self, project: str, fact: Fact):
@@ -92,7 +96,7 @@ class TaskLedger:
                     "DELETE FROM facts WHERE project=? AND subject=? AND relation=?", (project, subject, relation)
                 )
             else:
-                for table in ("facts", "attempts", "trials", "monitoring"):
+                for table in ("facts", "attempts", "trials", "monitoring", "policy_costs"):
                     db.execute(f"DELETE FROM {table} WHERE project=?", (project,))
 
     def plan(self, task: Task, graph):
@@ -194,6 +198,70 @@ class TaskLedger:
         with self._db() as db:
             points = self._points(db, project, goal, strategy)
         return [(x, x + 1) for x in transitions(points)]
+
+    def experiment(self, project, goal, strategy, dataset, design: Design, evaluate, *, budget=32):
+        """Run at most budget new cells. Valid observations survive an interrupted sweep."""
+        _check(project, goal, strategy, dataset)
+        if not isinstance(design, Design) or type(budget) is not int or not 0 <= budget <= 512:
+            raise ValueError("expected a design and a budget of 0..512")
+        cases = {design.sample(dataset, c): c for c in design.cases()}
+        results = {}
+        with self._db() as db:
+            for sample in cases:
+                row = db.execute(
+                    "SELECT strategy,problem FROM attempts WHERE project=? AND goal=? AND sample=?",
+                    (project, goal, sample),
+                ).fetchone()
+                if row:
+                    if row[0] != strategy:
+                        raise ValueError("use a separate goal for another strategy")
+                    results[sample] = row[1] is None
+                else:
+                    self._unused_monitor(db, project, sample)
+                    if db.execute("SELECT 1 FROM trials WHERE project=? AND sample=?", (project, sample)).fetchone():
+                        raise ValueError("held-out sample")
+        for sample, case in cases.items():
+            if not budget:
+                break
+            if sample in results:
+                continue
+            ok = evaluate(dict(case))
+            if type(ok) is not bool:
+                raise ValueError("expected a boolean experiment outcome")
+            self.record(Task(project, goal, sample), strategy, passed=ok, problem=None if ok else "experiment_failure")
+            results[sample] = ok
+            budget -= 1
+        return contrasts(design, dataset, results)
+
+    def record_costs(self, project, family, batch, *, independent, fixed, adaptive):
+        """One fresh matched suite. Only record runs with equally verified answers."""
+        _check(project, family, batch)
+        costs = (independent, fixed, adaptive)
+        if any(type(v) is not int or not 1 <= v <= 10**9 for v in costs):
+            raise ValueError("expected three positive call counts")
+        with self._db() as db:
+            db.execute("INSERT INTO policy_costs VALUES(?,?,?,?,?,?)", (project, family, batch, *costs))
+
+    def policy(self, project, family):
+        """Choose using completed prior suites only. Never enable transfer by default."""
+        _check(project, family)
+        with self._db() as db:
+            rows = db.execute(
+                """SELECT independent,fixed,adaptive FROM policy_costs
+                WHERE project=? AND family=? ORDER BY rowid DESC LIMIT 16""",
+                (project, family),
+            ).fetchall()
+        totals = tuple(sum(row[i] for row in rows) for i in range(3))
+        # Use a conservative baseline on ties and require repeated savings.
+        eligible = [0]
+        if len(rows) >= 4:
+            for i in (2, 1):
+                wins = sum(row[i] < row[0] for row in rows)
+                losses = sum(row[i] > row[0] for row in rows)
+                if wins >= 3 and wins > losses and totals[i] < totals[0]:
+                    eligible.append(i)
+        best = min(eligible, key=totals.__getitem__)
+        return {"transfer": (False, True, "adaptive")[best], "batches": len(rows), "calls": totals}
 
     def propose(self, project, goal):
         """Nominate only observed alternatives. Never convert a nomination to authority."""
