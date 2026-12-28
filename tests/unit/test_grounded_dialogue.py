@@ -247,3 +247,59 @@ def test_each_signal_can_veto():
     b[2] = ("天黑了，我好害怕。", "外面有灯吗？", "你怕什么？谁在外面？", "candidate")
     assert t.review(b) == "paused"
     assert t.report()["reason"] == "dimension_regression"
+
+
+@pytest.mark.parametrize(
+    ("query", "draft"),
+    [
+        ("我第一次给花浇水，很紧张。", "你肯定是因为上次浇太多才担心吧。"),
+        ("我拍清楚了，真开心。", "拍得清楚说明你学会了憋气。"),
+        ("我喜欢下雨。", "你那边的天气肯定不错。"),
+        ("我比赛输了。", "这一定是因为你准备不充分。"),
+    ],
+)
+def test_detects_unsupported_explanations(query, draft):
+    assert "inference" in grounding.issues(query, draft)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "这不一定是因为经验不足。",
+        "也许还有别的原因。",
+        "你觉得和光线有关吗？",
+        "你需要的确切时间还没定。",
+        "我不能肯定是这个原因。",
+        "这说不定只是个巧合。",
+    ],
+)
+def test_no_penalty_for_uncertainty(text):
+    assert "inference" not in grounding.issues("我有点担心。", text)
+
+
+def test_modifier_edit_is_narrow_and_does_not_spend_retry():
+    r = chat("临场改稿确实让人紧张。", "排练确实需要点时间。", grounded_dialogue=True)
+    r.converse(user_message="我在改稿，很紧张。", learn_unknown=False, retry_repetition=False)
+    out = r.converse(user_message="排练太赶了，我很焦虑。", learn_unknown=False, retry_repetition=False)
+    assert out["text"] == "排练需要点时间。" and out["llm_calls"] == 1
+    assert out["dialogue_review"]["draft"] == ["repetition"]
+    seen = set(grounding.signatures("这的确很难。那确实很远。"))
+    for text in ("他说「这的确很难」。", "你需要的确切日期。", "必须精确实现。", "该核实的确实要核实。"):
+        assert grounding.trim_echo(text, "", seen) == text
+
+
+def test_first_prompt_unchanged_and_only_retry_gets_guidance():
+    systems = []
+    for checked in (False, True):
+        r = chat("这肯定是因为你没休息好。", "等消息的时候最难熬。", grounded_dialogue=checked)
+        complete = r.ctx.llm.complete
+
+        def capture(prompt, *, system=None, max_tokens=64, source=complete):
+            systems.append(system)
+            return source(prompt, system=system, max_tokens=max_tokens)
+
+        r.ctx.llm.complete = capture
+        out = r.converse(user_message="我在等一封很重要的邮件，有点焦虑。", learn_unknown=False)
+    assert systems[0] == systems[1] and grounding.GUIDE not in systems[0]
+    assert len(systems) == 3 and grounding.GUIDE in systems[-1]
+    assert out["revision"] == "grounding_repaired"

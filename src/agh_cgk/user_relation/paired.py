@@ -15,6 +15,7 @@ def fingerprint(prompt):
 
 _DIRECTIONS = {
     "time": "不要替用户指定日期、时刻或时长。",
+    "inference": "不要从一个结果推断对方的能力、动机或具体原因。",
     "attribution": "只引用本轮明确说过的事，去掉臆测的前情。",
     "advice": "对方想倾诉时先听，不主动列办法。",
     "question_load": "只追问一个真正缺失的信息，也可以不问。",

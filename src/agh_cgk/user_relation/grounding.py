@@ -15,6 +15,15 @@ _ATTRIBUTED = re.compile(
     r"你(?:刚才|之前|上次|曾经|先前|刚刚|前面|刚)?(?:说过|提到过?|提过|谈到|告诉过我|和我说过)"
     r"[的了，,：: ]*([^，。？！；,?!;\n]{2,36})"
 )
+# Detect only strong causal/ability claims, not every tentative reflection.
+_ASSERTION = re.compile(
+    r"(?<![不没能难])(?:肯定(?:是因为|是|会|很|有|不|让|在|已经|没)|一定是因为|一定是|显然是|"
+    r"说明你|足以证明你|证明了你|看得出(?:来)?你|这就意味着你)([^，,。！？?!；;\n]{1,48})"
+)
+# Only a few movable intensifiers are safe to remove within a clause.
+_MODIFIER = re.compile(
+    r"(?<=[一-鿿])(?<![不没非是准精])(确实|的确)(?=很|是|会|让|比|太|不|有|能|对|挺|更|好|需要|容易|难|值得|喜欢|令人|可以|特别|像)"
+)
 _LISTEN = re.compile(
     r"只想(?:说|聊|倾诉|吐槽)|(?:听我说|听我讲)(?:就好|就行)|(?:别|不要|不用|不需要).{0,5}(?:建议|办法|方案|分析)"
 )
@@ -24,8 +33,10 @@ _ADVICE = re.compile(
 _SPLIT = re.compile(r"[，,。！？；.!?;\n]+")
 _SOFT = re.compile("^(?:其实|那就|这次|所以|先|你可以|就)|[呀啊呢吧啦哦嘛哈]+$")
 _EXCLUDE = re.compile(r"引用|复述|原文|扮演|编写|小说|示范|模拟|翻译|对话脚本|逐字|故事创作|假设|写一")
-SIGNALS = frozenset(("time", "attribution", "repetition", "advice", "question_load", "echo", "unfinished", "generic"))
-CRITICAL = frozenset(("time", "attribution", "advice"))
+SIGNALS = frozenset(
+    ("time", "attribution", "inference", "repetition", "advice", "question_load", "echo", "unfinished", "generic")
+)
+CRITICAL = frozenset(("time", "attribution", "inference", "advice"))
 GUIDE = (
     "先抓住这次话里有依据的一点。没说的时间、地点、经历不要补全，也别假装曾听过。接住这次的感受，省去惯用的安慰结尾。"
 )
@@ -46,6 +57,8 @@ def _units(text):
 def signatures(text):
     """Short clause and stock-family fingerprints, never raw text."""
     for part in _SPLIT.split(text[:1024]):
+        for match in _MODIFIER.finditer(part):
+            yield key("modifier:" + match[0])
         clean = _SOFT.sub("", _clean(part))
         if 3 <= len(clean) <= 22:
             yield key(clean)
@@ -66,6 +79,10 @@ def issues(query, reply, seen=(), previous=""):
         content = re.sub(r"^(?:那|这)(?:个|片|场|份|件|位|条|本|次|段)?", "", match[1])
         if content and not (_units(content) & _units(evidence)):
             flags.add("attribution")
+    for match in _ASSERTION.finditer(reply):
+        claim = match[1].rstrip("吧啊呢呀嘛了")
+        if claim and claim not in evidence and match[0] not in evidence:
+            flags.add("inference")
     if _LISTEN.search(query) and _ADVICE.search(reply):
         flags.add("advice")
     if len(re.findall("[？?]+", reply)) > 1:
@@ -86,7 +103,18 @@ def issues(query, reply, seen=(), previous=""):
 
 
 def trim_echo(text, query, seen):
-    """Only detach a repeated stock closing when a substantial answer remains."""
+    """Remove repeated detachable modifiers and complete stock endings only."""
+    prior = set(seen)
+
+    def omit(match):
+        digest = key("modifier:" + match[0])
+        if digest in prior and match[0] not in query:
+            return ""
+        prior.add(digest)
+        return match[0]
+
+    if not re.search(r"""[“”「」"'`]""", text):
+        text = _MODIFIER.sub(omit, text)
     match = re.fullmatch(r"(.{6,}?)([，,。！？!？])\s*([^，,。！？!?\n]{2,16})[。！!？?]?", text, re.S)
     if not match:
         return text

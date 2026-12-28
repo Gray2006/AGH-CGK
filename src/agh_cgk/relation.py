@@ -1277,8 +1277,6 @@ class RelationLayer:
                 and (expression.key or (reading and reading.current) or move.startswith("listen."))
             )
             seen = grounding.recent(self.dialogue.review_traces) if checking else set()
-            if checking:
-                system += grounding.GUIDE
             trial_applied = False
             if (
                 self.paired_trial
@@ -1473,7 +1471,7 @@ class RelationLayer:
                     revised_system = (
                         concise_system
                         + grounding.GUIDE
-                        + "只参考本轮原话，去掉无依据的时间和回忆。对方只想倾诉时不要给建议。"
+                        + "只回应本轮原话，不猜原因或能力，不替对方作结论。只想倾诉时不要给建议。"
                     )
                 elif "repetition" in checked_flags:
                     revised_system += "省略惯用安慰，换一个具体细节来回应。"

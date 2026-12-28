@@ -63,6 +63,6 @@ def summarize(rows):
 
 
 if __name__ == "__main__":
-    for group in ("base", "candidate"):
+    for group in ("base", "candidate", "revised"):
         path = Path(__file__).resolve().parents[1] / "docs/evaluation" / f"grounded-35b-{group}.jsonl"
         print(group, summarize([json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]))

@@ -85,3 +85,42 @@ def test_archived_runs_are_aligned_and_not_self_rated(monkeypatch):
     order = (EVIDENCE / "grounded-35b-order.txt").read_text(encoding="utf-8").strip()
     ratings = json.loads((EVIDENCE / "grounded-35b-review.json").read_text(encoding="utf-8"))
     assert tally(ratings, order)["evidence"] == {"tie": 2, "base": 3, "both_poor": 2, "candidate": 1}
+
+
+def test_external_records_separate_retries_from_improvements():
+    rows = [json.loads(line) for line in (EVIDENCE / "repair-35b.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [r["kind"] for r in rows] == ["fresh"] * 4 + ["known"] * 3
+    assert all(0 <= row["extra_calls"] <= 1 for row in rows)
+    assert sum(row["review"]["fallback"] for row in rows[4:]) == 1
+    assert all("inference" in row["review"]["draft"] for row in rows[4:])
+    assert sum(row["extra_calls"] for row in rows[:4]) == 1
+
+
+def test_observed_regressions_veto_unanimous_preference():
+    from agh_cgk.user_relation.paired import PairedTrial
+
+    rows = [
+        json.loads(line)
+        for line in (EVIDENCE / "grounded-35b-candidate.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    trial = PairedTrial([(str(i), "长" * 50 if i % 2 else "短" * 20, i % 2 == 0) for i in range(8)])
+    # Adversarial synthetic votes test the veto only; never import these as genuine feedback.
+    batch = [(r["query"], "比较稿。", r["reply"], "candidate") for r in rows if not r["recall"]][:4]
+    assert trial.review(batch) == "paused"
+    assert trial.report()["reason"] == "unsupported_or_unwanted"
+
+
+def test_revised_replay_keeps_the_same_questions(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "examples"))
+    from inspect_grounded import summarize
+
+    rows = [
+        json.loads(line) for line in (EVIDENCE / "grounded-35b-revised.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    stats = summarize(rows)
+    assert all(r["candidate"] and r["calls"] <= 2 for r in rows)
+    assert stats["positive_fact_mentions"] == 4 and stats["recall_calls"] == 0
+    assert rows[-1]["note"] == "missing"
+    assert any(r["review"] and "repetition" in r["review"]["draft"] for r in rows)
+    with pytest.raises(ValueError):
+        summarize(rows[:-1])
