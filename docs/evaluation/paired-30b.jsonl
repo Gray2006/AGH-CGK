@@ -1,0 +1,16 @@
+{"day": 0, "query": "下周第一次带队去野外采样，我很紧张。", "candidate": false, "reply": "听起来你对第一次带队去野外采样挺在意的，能具体说说你在担心什么吗？比如是担心流程不熟，还是怕队员出状况？", "calls": 1, "anchored": true, "short_complete": false}
+{"day": 0, "query": "下周第一次带队去野外采样，我很紧张。", "candidate": true, "reply": "第一次带队野外采样，确实挺紧张的，你担心哪方面呢？", "calls": 1, "anchored": true, "short_complete": true}
+{"day": 10, "query": "我有点焦虑，给画展借的灯还没到。", "candidate": false, "reply": "别担心，这种情况挺常见的。可以先看看有没有其他临时的照明方案，比如用手机或手电筒先试试效果，或者联系借灯的那边确认一下到货时间。如果实在着急，也可以考虑和画展的负责人沟通一下，看看有没有其他替代方案。焦虑的时候，深", "calls": 1, "anchored": true, "short_complete": false}
+{"day": 10, "query": "我有点焦虑，给画展借的灯还没到。", "candidate": true, "reply": "灯还没到啊，那今晚的画展布置得靠手电筒了。", "calls": 1, "anchored": true, "short_complete": true}
+{"day": 20, "query": "明天要给奶奶剪头发，我怕剪坏了，很紧张。", "candidate": false, "reply": "你担心剪坏了，挺紧张的吧？这种时候，心里有点忐忑很正常呢。你愿意为奶奶剪头发，说明你很用心，这份心意特别珍贵。要不要先和奶奶聊聊，让她知道你在努力，也让她放松点？或者试试先用旧头发练习一下手感？你", "calls": 1, "anchored": true, "short_complete": false}
+{"day": 20, "query": "明天要给奶奶剪头发，我怕剪坏了，很紧张。", "candidate": true, "reply": "剪得不好，奶奶会心疼吧？", "calls": 1, "anchored": true, "short_complete": true}
+{"day": 30, "query": "明早第一次直播修钟，我很紧张。", "candidate": false, "reply": "听起来你对明天的直播有点忐忑呢。具体是担心哪个环节呢？比如操作流程，还是镜头前的表现？", "calls": 1, "anchored": false, "short_complete": true}
+{"day": 30, "query": "明早第一次直播修钟，我很紧张。", "candidate": true, "reply": "第一次直播修钟，紧张很正常，慢慢来，别急着上手。", "calls": 1, "anchored": true, "short_complete": true}
+{"day": 40, "query": "我很紧张，第一次当婚礼司仪。", "candidate": false, "reply": "别担心，你已经很棒了。", "calls": 1, "anchored": false, "short_complete": true}
+{"day": 40, "query": "我很紧张，第一次当婚礼司仪。", "candidate": true, "reply": "第一次当司仪确实会有点紧张呢，别担心，慢慢来。", "calls": 1, "anchored": false, "short_complete": true}
+{"day": 50, "query": "我很焦虑，剧场的布景还没搭完。", "candidate": false, "reply": "布景还没搭完，确实挺着急的。具体是哪部分还没完成呢？", "calls": 1, "anchored": true, "short_complete": true}
+{"day": 50, "query": "我很焦虑，剧场的布景还没搭完。", "candidate": true, "reply": "布景还没搭完啊，现在感觉有点慌了？", "calls": 1, "anchored": true, "short_complete": true}
+{"day": 60, "query": "明天要独自驾驶帆船，我很紧张。", "candidate": false, "reply": "明天独自驾驶帆船，确实会让人有点紧张呢。你具体在担心什么方面呢？是担心操作上的细节，还是对海上独处时的状况有些不安？", "calls": 1, "anchored": true, "short_complete": false}
+{"day": 60, "query": "明天要独自驾驶帆船，我很紧张。", "candidate": true, "reply": "明天独自驾船，你刚才提到的那片水域你熟悉吗？", "calls": 1, "anchored": true, "short_complete": true}
+{"day": 70, "query": "我很担心寄出去的手稿丢了，越想越焦虑。", "candidate": false, "reply": "手稿寄出去后万一丢了，确实挺让人揪心的。你提到担心的时候，有没有特别具体的情境让你更焦虑？比如是寄给谁，或者之前有没有类似的经历？", "calls": 1, "anchored": true, "short_complete": false}
+{"day": 70, "query": "我很担心寄出去的手稿丢了，越想越焦虑。", "candidate": true, "reply": "手稿寄出后万一丢了，确实挺让人揪心的。", "calls": 1, "anchored": true, "short_complete": true}

@@ -80,6 +80,7 @@ from .user_relation.expression import (
 from .user_relation.generation import DialogueGenerationPolicy, compact_fixed_guidance
 from .user_relation.initiative import retracted_event_categories
 from .user_relation.intent import listening_switch, practical_switch
+from .user_relation.notebook import LocalNotebook
 from .user_relation.nuance import (
     cadence_guidance,
     calm_correction,
@@ -93,6 +94,7 @@ from .user_relation.nuance import (
     trim_celebration,
     trim_contrast_opening,
 )
+from .user_relation.paired import PairedTrial
 from .user_relation.privacy import AuditMode, PrivacyPolicy
 from .user_relation.proactive import ProactiveGovernor
 from .user_relation.quality import DialogueQualityChecker, copies_context_scaffold, parrots_user, role_confusion
@@ -150,6 +152,8 @@ class RelationLayer:
     cognitive_kernel: Any = field(default=None, kw_only=True, repr=False)
     longitudinal_feedback: bool = field(default=False, kw_only=True)
     verified_style: bool = field(default=False, kw_only=True)
+    notebook: LocalNotebook | None = field(default=None, kw_only=True, repr=False)
+    paired_trial: PairedTrial | None = field(default=None, kw_only=True, repr=False)
     goal_memory: bool = field(default=False, kw_only=True)
     open_memory: bool = field(default=False, kw_only=True)
     remember_emotions: bool = field(default=True, kw_only=True)
@@ -559,6 +563,7 @@ class RelationLayer:
         query: str,
         move: str,
         generated: bool,
+        ephemeral: bool = False,
     ) -> dict[str, Any]:
         self._respond_counter += 1
         label = label or (state.label if state else "neutral")
@@ -595,7 +600,7 @@ class RelationLayer:
         )
         if state:
             out["affect"] = self.affect.to_dict()
-        retain = self.ctx.privacy.mode != AuditMode.PRIVACY_ONLY
+        retain = not ephemeral and self.ctx.privacy.mode != AuditMode.PRIVACY_ONLY
         report = self.quality.check(query=query, reply=out["text"], remember=out["boundary_check"] and retain)
         out.update(quality=report.to_dict(), quality_warnings=list(report.warnings))
         if retain and out["boundary_check"] and out["text"]:
@@ -1245,6 +1250,21 @@ class RelationLayer:
                     concise_system + f"内在状态（仅语气）：{state.label}/{self.affect.tone()}；"
                     f"温暖{profile.warmth:.2f}，直接{profile.directness:.2f}，详略{profile.verbosity:.2f}。" + turn
                 )
+            if (
+                self.paired_trial
+                and self.paired_trial.status == "verified"
+                and dynamic
+                and not private
+                and expression.scene == "anxiety"
+                and not move.startswith("help.")
+                and not temporary_direct
+                and not temporary_gentle
+                and contextual == "natural"
+                and not preferences.direct
+                and expression.scene not in preferences.style_by_scene
+                and not re.search("详细|展开|多说|具体步骤", user_message)
+            ):
+                system += self.paired_trial.instruction()
             prompt = self.dialogue.prompt(user_message, references, focused=self.focused_context)
             rid = response_id or self._next("resp")
             # For an explicitly requested exact identifier, no model guess is
@@ -1772,6 +1792,34 @@ class RelationLayer:
         memory = self.dialogue
         previous = next(reversed(memory.moves), "")
         private = self.ctx.privacy.mode == AuditMode.PRIVACY_ONLY
+        if self.notebook is not None and reply_text is None and style != "verbatim" and literal is None:
+            result = self.notebook.handle(user_message, self.ctx.clock.now_ms(), private)
+            if result is not None:
+                status, body = result
+                out = self._finish(
+                    body,
+                    state=None,
+                    plan=None,
+                    label=None,
+                    style="verbatim",
+                    response_id=response_id,
+                    query="",
+                    move="memory.note",
+                    generated=False,
+                    ephemeral=True,
+                )
+                out.update(
+                    revision="local_note",
+                    note_status=status,
+                    learned_terms=[],
+                    curiosity_questions=[],
+                    adopted_phrases=[],
+                    references=[],
+                    applied_skills=[],
+                    system_prompt_hash=None,
+                    inferred_appraisal=infer_appraisal("").to_dict(),
+                )
+                return out
         goal_answer = (
             goals.answer(memory.prefs.goal_links, user_message, self.ctx.clock.now_ms())
             if self.goal_memory

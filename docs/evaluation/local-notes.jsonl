@@ -1,0 +1,14 @@
+{"blocked": 2, "bge": false}
+{"bge": false, "query": "祖父那台收音机的用途", "status": "missing", "reply": "没找到这条笔记。", "correct": false}
+{"bge": false, "query": "我学的植物印染方法", "status": "missing", "reply": "没找到这条笔记。", "correct": false}
+{"bge": false, "query": "社区里教长辈预约看病", "status": "missing", "reply": "没找到这条笔记。", "correct": false}
+{"bge": false, "query": "暑假跟谁骑行去青海", "status": "missing", "reply": "没找到这条笔记。", "correct": false}
+{"bge": false, "query": "冬天滑雪住哪里", "status": "missing", "reply": "没找到这条笔记。", "correct": true}
+{"bge": false, "query": "我的手机维修费用", "status": "blocked", "reply": "这条没有处理。", "correct": false}
+{"blocked": 2, "bge": true}
+{"bge": true, "query": "祖父那台收音机的用途", "status": "recalled", "reply": "你当时写的是「我想把爷爷的旧收音机修好，听听他小时候的广播」。", "correct": true}
+{"bge": true, "query": "我学的植物印染方法", "status": "recalled", "reply": "你当时写的是「我在学用蓝晒工艺印出植物标本的轮廓」。", "correct": true}
+{"bge": true, "query": "社区里教长辈预约看病", "status": "missing", "reply": "没找到这条笔记。", "correct": false}
+{"bge": true, "query": "暑假跟谁骑行去青海", "status": "recalled", "reply": "你当时写的是「我和师兄约好夏天骑车去青海湖」。", "correct": true}
+{"bge": true, "query": "冬天滑雪住哪里", "status": "missing", "reply": "没找到这条笔记。", "correct": true}
+{"bge": true, "query": "我的手机维修费用", "status": "blocked", "reply": "这条没有处理。", "correct": false}
