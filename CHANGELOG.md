@@ -4,7 +4,7 @@ All notable changes are documented here. Version policy: X = major breakthrough,
 Y = feature addition, Z = optimization and fixes. Published releases use immutable
 git tags (vX.Y.Z); the source version and package metadata remain in sync.
 
-## 1.0.0 (unreleased)
+## 1.0.0 (2026-12-28)
 
 - Establish the public general task API with resumable factorial experiments, matched contrasts, repeated effects and rolling selection from paired policy costs.
 - Exercise the BoardPhase parser on a separate local corpus, with discovery, held-out review and monitoring. No external data or parser is bundled.

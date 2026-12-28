@@ -20,7 +20,7 @@ A lightweight Python cognitive framework for adaptive dialogue, autonomous learn
 
 AGH-CGK 是一个面向智能体开发者的 Python 库。它把**对话偏好、知识检索、技能版本和审计记录**接到同一个会话里。你可以沿用现有模型和工具，逐步接入需要的能力。
 
-## 1.0.0 开发版
+## 1.0.0 通用任务学习
 
 通用任务接口支持多参数实验、单因素配对比较、跨数据集验证和策略成本跟踪。查询之前的实验结果可以继续未完成的任务。运行 `python examples/policy_learning.py` 可比较使用历史记录选策略和固定策略的调用成本。详见[接入、兼容性与 BoardPhase 验证](docs/general-learning-v1.md)。正式版本请以 GitHub Releases 为准。
 
