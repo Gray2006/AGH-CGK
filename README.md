@@ -20,6 +20,22 @@ A lightweight Python cognitive framework for adaptive dialogue, autonomous learn
 
 AGH-CGK 是一个面向智能体开发者的 Python 库。它把**对话偏好、知识检索、技能版本和审计记录**接到同一个会话里。你可以沿用现有模型和工具，逐步接入需要的能力。
 
+## 1.0.0 开发版
+
+通用任务接口支持多参数实验、单因素配对比较、跨数据集验证和策略成本跟踪。查询之前的实验结果可以继续未完成的任务。运行 `python examples/policy_learning.py` 可比较使用历史记录选策略和固定策略的调用成本。详见[接入、兼容性与 BoardPhase 验证](docs/general-learning-v1.md)。正式版本请以 GitHub Releases 为准。
+
+## 在对话之外使用 CGK
+
+同一块板的供电要求从 12 V 改为 5 V，回放旧检查时该用哪个值？宿主可以按项目、对象和时间保存带来源的事实，按当时的规格复核结果。任务反复失败时，CGK 可以从实际成功过的替代方案中提名候选，再用两批新样本比较。通过复核后仍由宿主决定是否启用。
+
+运行 `python examples/transfer_benchmark.py` 可比较独立探索、固定迁移和自适应迁移在三种阈值分布上的调用成本。
+运行 `python examples/engineering_probes.py`，从分层目标中选择待测输入，对比独立探索和跨任务迁移在本仓库三个实际接口上的边界探测次数。
+运行 `python examples/task_lifecycle.py` 可离线复现四步任务规划、逐步移除实验和设备输入变化后的推荐回退。
+
+运行 `python examples/compose_tasks.py` 可以观察 CGK 从重复失败中组合操作，在库存补货和传感器读数清洗两个合成任务上寻找反例，再用新样本复核。宿主负责提供操作、判分和执行权限。无需聊天模型或网络。
+
+安装后运行 `python examples/general_tasks.py` 即可离线体验规格变更、研究来源核对和排序策略比较。三个示例都使用合成数据。另可运行 `python examples/version_transfer.py`，用本仓库发布记录检验从整数排序向版本比较的策略迁移。[任务接入与边界](docs/general-tasks.md)
+
 ## 核心能力
 
 - **人性化对话与情感表达**：理解当前语境、混合情绪与明确的沟通偏好，减少直白、机械及重复表达。分层长期记忆、重要事件摘要和场景化反馈学习可跨会话恢复、调整及撤销；相近情绪场景可在明确反馈支持下迁移表达偏好。[长期记忆与风格](docs/durable-memory-style.md)

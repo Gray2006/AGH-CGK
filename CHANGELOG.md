@@ -4,6 +4,22 @@ All notable changes are documented here. Version policy: X = major breakthrough,
 Y = feature addition, Z = optimization and fixes. Published releases use immutable
 git tags (vX.Y.Z); the source version and package metadata remain in sync.
 
+## 1.0.0 (unreleased)
+
+- Establish the public general task API with resumable factorial experiments, matched contrasts, repeated effects and rolling selection from paired policy costs.
+- Exercise the BoardPhase parser on a separate local corpus, with discovery, held-out review and monitoring. No external data or parser is bundled.
+- Add optional adaptive threshold transfer with a search-depth budget and paired synthetic benchmarks.
+
+- Expand hierarchical goals and select integer probes from observed gaps, with optional cross-task boundary hints.
+
+- Plan from operation dependencies, probe individual steps and retire regressing recommendations using fresh paired observations.
+
+- Compose short pipelines from approved operations and prioritize counterexamples during offline discovery. Add inventory and telemetry examples.
+
+- Suggest compatible strategies from independently reviewed goals in the same project. Reserve review sample IDs across the project and skip previously tried pairs in nominations.
+
+- Add scoped task facts, failure review and skill aliases. Tighten source checks and dialogue safeguards.
+
 ## 0.17.0 (2026-12-28)
 
 - Retain explicitly reported calm as a bounded emotional-memory state; do not refresh a historical cue when the user corrects their current feeling. Allow exact local emotional and outcome recalls without a configured model adapter.

@@ -12,7 +12,7 @@ _SELF = re.compile(
     r"我(?:最近|这阵子|一直|平时|现在|从小|通常|一般|一向|最|很|特别|比较|常常)*"
     r"(?:喜欢|偏爱|习惯|热爱|擅长|爱好是|在学|正在学|在练|正在练|在做|正在做|在研究|在准备|在收集|"
     r"每(?:天|晚|周|月|个周末|年)|固定|经常|总会)"
-    r"[一-鿿A-Za-z ]{2,60}"
+    r"[一-鿿A-Za-z0-9 ]{2,60}"
 )
 _UNSAFE = re.compile(
     r"不(?:再|想|喜欢|打|学|练|做|爱|去|是|对|确定|真实|保存|记录|用记)|没在|没学|没有|取消|停止|放弃|改口|说错|更正|并非|"
@@ -28,6 +28,10 @@ _GENERIC = re.compile(
 )
 
 
+_MODEL = re.compile(r"(?<=研究)[A-Z]{2,8}[0-9]{1,3}(?![a-zA-Z0-9])")
+_QUALIFIER = re.compile(r"才怪|骗你的|反话|去年|前年|那时|那时候|当时|过去|以前|曾经|如今不|早就不|开个玩笑")
+
+
 def observation(message):
     message = unicodedata.normalize("NFKC", message.strip())
     if (
@@ -35,7 +39,8 @@ def observation(message):
         or unreliable_memory(message)
         or _SENSITIVE.search(message)
         or DENY.search(message)
-        or _UNSAFE.search(message)
+        or _QUALIFIER.search(message)
+        or _UNSAFE.search(_MODEL.sub("型号", message))
     ):
         return None
     parts = re.split(r"[，,。!！;；]", message)
@@ -45,6 +50,10 @@ def observation(message):
         first = parts[1].strip()
     if message.count("我") > 1 and re.search("但我|但是我|其实我|不过我|可我|只是我", message):
         return None
+    if re.fullmatch(r"(做[一-鿿]{2,12})我偏爱([一-鿿]{2,12})", first):
+        if re.search("不|没|但|还是|或者|比如|应该|你", first):
+            return None
+        return first
     completion = re.fullmatch(
         r"我(?:终于|刚刚|已经)(?:把)?[一-鿿A-Za-z ]{2,42}(?:完成|做完|做好|修好|学会|拍完|交付|写完|出版|通过)了", first
     )
@@ -73,6 +82,11 @@ def canonical(text):
 
 def fill(query, body):
     """Align both sides of a single question gap; copy only a contiguous span."""
+    if (m := re.fullmatch(r"(做[一-鿿]{2,12})我偏爱([一-鿿]{2,12})", body)) and canonical(query) in (
+        "我喜欢用什么" + m[1],
+        "我偏爱用什么" + m[1],
+    ):
+        return m[2]
     chunks = re.split("什么|哪里|哪种|哪个|谁", canonical(query))
     if len(chunks) != 2 or len(chunks[0]) < 3:
         return None
