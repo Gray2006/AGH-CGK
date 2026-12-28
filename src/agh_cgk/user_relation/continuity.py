@@ -8,7 +8,7 @@ from typing import Any
 
 from .expression import expression_scene
 from .initiative import unreliable_memory
-from .nuance import OPENER_IDS, preference_nuance
+from .nuance import OPENER_IDS, preference_nuance, read_affect
 from .semantic import MOTIFS
 
 DAY_MS = 24 * 60 * 60 * 1000
@@ -23,6 +23,9 @@ SCENES = {
     "relief": "释然",
     "mixed": "多种感受并存",
 }
+# Memory can retain a clearly reported calm state without treating it as joy
+# or introducing another emotion strategy/feedback key.
+MEMORY_SCENES = {**SCENES, "calm": "平静"}
 # Topic categories are deliberately coarse and fixed, never names, identifiers,
 # health conditions, addresses, or free-form user-supplied strings.
 _TOPICS = {
@@ -31,9 +34,11 @@ _TOPICS = {
     "study": (r"考试|学习|课程|作业|\b(?:exam|study)\b", "学习"),
     "work": (r"工作|同事|加班|报告|项目|\b(?:work|colleague)\b", "工作"),
     "creative": (r"画画|写作|创作|绘画|\b(?:drawing|writing)\b", "创作"),
-    "relationship": (r"朋友|伴侣|家人|\b(?:friend|partner|family)\b", "关系"),
+    "partner": (r"伴侣|\bpartner\b", "伴侣"),
+    "friendship": (r"朋友|\bfriend\b", "朋友"),
+    "family": (r"家人|\bfamily\b", "家人"),
 }
-TOPICS = frozenset(_TOPICS)
+TOPICS = frozenset(_TOPICS) | {"relationship"}  # legacy profiles
 STYLES = frozenset(("gentle", "natural", "listening", "concise", "playful", "plain"))
 STYLE_KEYS = frozenset(f"{scene}.{style}" for scene in SCENES for style in STYLES)
 _STYLE_PATTERNS = {
@@ -52,9 +57,22 @@ _STYLE_HINTS = {
     "plain": "先讲重点，仍保持礼貌尊重。",
     "natural": "",
 }
+# Local zero-token answers must be standalone affirmative recall queries.
+# A compound turn can still use the stored fact as model context, without
+# discarding the rest of the user's request.
 _RECALL = re.compile(
-    r"(?:还)?记得.{0,30}(?:感受|心情|情绪|状态)|(?:上次|之前).{0,20}(?:什么感受|什么心情|怎么样的心情)"
+    r"(?:(?:请问)?(?:你)?(?:还)?记得[^，。！？；,!?;\n]{1,40}(?:感受|心情|情绪|状态)"
+    r"(?:吗|是什么|怎么样|如何|呢)?|"
+    r"(?:我)?(?:上次|之前|以前|那次)[^，。！？；,!?;\n]{1,30}"
+    r"(?:什么感受|什么心情|怎么样的心情|什么情绪|什么状态)(?:吗|呢)?)"
+    r"[？?。]?"
 )
+_REFERENCE_DENIAL = re.compile(
+    r"(?:别|不要|不用|不想|请勿)(?:再|继续|帮我)*(?:提|谈|聊|问|记|回忆|保存)|忘掉|忘记|清除|删除"
+    r"|假设|假如|如果|举例|例如|翻译|引用|转述|[“”「」‘’『』\x60\"]"
+)
+_NEW_EPISODE = re.compile(r"另一次|另一个|新的(?:一场|一次|面试|项目|考试)|下一场|第二次|新一轮")
+_RECALL_BOUNDARY = re.compile(r"(?<=[。！？?；;])|[\n]|[，,](?=然后|顺便|另外|再|并且|帮我|给我)")
 _PRIVATE = re.compile(r"姓名|账号|密码|住址|邮箱|电话|手机号码|身份证|https?://|@|\d{5}", re.I)
 
 
@@ -71,16 +89,53 @@ def personal_topic(text: str) -> str | None:
     return hits[0] if len(hits) == 1 else None
 
 
+_VARIANTS = {
+    "worry": ("anxiety", "担心", "有些担心"),
+    "wronged": ("hurt", "委屈", "觉得委屈"),
+    "anticipation": ("joy", "期待", "很期待"),
+}
+
+
+def _valid_variant(value, key, scene):
+    if key not in value:
+        return True
+    code = value[key]
+    return isinstance(code, str) and code in _VARIANTS and _VARIANTS[code][0] == value[scene]
+
+
+# Only closed categories from the bounded social grammar, never participant names.
+_EPISODES = {
+    "argument": ("friendship", "和朋友吵架", "和朋友吵过架"),
+    "reconciled": ("friendship", "和朋友和好", "和朋友和好了"),
+    "reunion": ("family", "和家人团聚", "和家人团聚了"),
+    "credit": ("work", "同事抢了我的功劳", "同事抢了你的功劳"),
+    "support": ("work", "同事支持了我", "同事支持了你"),
+}
+
+
+def _episode_allowed(topic, value, key):
+    code = value.get(key)
+    return key not in value or (isinstance(code, str) and code in _EPISODES and _EPISODES[code][0] == topic)
+
+
 def valid_topics(data: dict[str, Any]) -> bool:
     if not isinstance(data, dict) or len(data) > len(TOPICS):
         return False
     return all(
         topic in TOPICS
         and isinstance(value, dict)
-        and set(value) == {"scene", "previous", "count", "last_ms"}
+        and _episode_allowed(topic, value, "episode")
+        and (
+            "previous_episode" not in value
+            or (value.get("previous") is not None and _episode_allowed(topic, value, "previous_episode"))
+        )
+        and set(value) - {"variant", "previous_variant", "episode", "previous_episode"}
+        == {"scene", "previous", "count", "last_ms"}
+        and _valid_variant(value, "variant", "scene")
+        and _valid_variant(value, "previous_variant", "previous")
         and isinstance(value["scene"], str)
-        and value["scene"] in SCENES
-        and (value["previous"] is None or (isinstance(value["previous"], str) and value["previous"] in SCENES))
+        and value["scene"] in MEMORY_SCENES
+        and (value["previous"] is None or (isinstance(value["previous"], str) and value["previous"] in MEMORY_SCENES))
         and type(value["count"]) is int
         and 1 <= value["count"] <= 32
         and type(value["last_ms"]) is int
@@ -122,16 +177,27 @@ def consolidate_topic(
     return retained
 
 
+def _personal_report(text):
+    """Allow a bounded shared experience with a separate first-person feeling."""
+    social = re.fullmatch(
+        r"(?:我(?:和|跟|与)(?:朋友|同事|同学|家人)(?:吵架|争吵|闹矛盾|和好|团聚|见面|聚会|合作|一起工作)(?:了)?|"
+        r"(?:同事|同学|朋友|家人)(?:抢了我的功劳|表扬了我|批评了我|误会了我|帮助了我|支持了我))[，,]\s*"
+        r"(我(?:现在|当时|真的|觉得|感到|有点|特别|很|非常|挺|太)*"
+        r"(?:难过|伤心|失落|开心|高兴|生气|愤怒|紧张|焦虑|委屈|松了口气))[。！!]?",
+        text.strip(),
+    )
+    return social[1] if social else text
+
+
 def observe_topic(data: dict[str, dict[str, Any]], text: str, now: int) -> dict[str, dict[str, Any]]:
     """Only explicit first-person self-report tied to one allowed category."""
     active = current_topics(data, now)
     topic = personal_topic(text)
-    scene = expression_scene(text)
+    report = _personal_report(text)
     if (
         topic is None
-        or scene not in SCENES
-        or unreliable_memory(text)
-        or _RECALL.search(text)
+        or unreliable_memory(report)
+        or mentions_topic_recall(text)
         or not re.search(r"我|自己|\bI\b|\bmy\b", text, re.I)
         or re.search(
             r"以后|下次|希望你|假设|假如|如果|例如|比如|你应该|我把|我说的|替[他她]问|帮[他她]问|"
@@ -140,6 +206,17 @@ def observe_topic(data: dict[str, dict[str, Any]], text: str, now: int) -> dict[
         )
     ):
         return active
+    # Prefer the current explicit report rather than a historical/retracted
+    # cue. Legacy cues are only a fallback when no finer reading is present.
+    reading = read_affect(report)
+    if reading.current:
+        scene = "calm" if reading.current == ("calm",) else reading.scene
+    elif reading.earlier or reading.intent != "normal":
+        return active
+    else:
+        scene = expression_scene(report)
+    if scene not in MEMORY_SCENES:
+        return active
     old = active.get(topic)
     active[topic] = {
         "scene": scene,
@@ -147,6 +224,20 @@ def observe_topic(data: dict[str, dict[str, Any]], text: str, now: int) -> dict[
         "count": min(32, old["count"] + 1) if old else 1,
         "last_ms": now,
     }
+    if old:
+        previous = old.get("episode" if old["scene"] != scene else "previous_episode")
+        if previous:
+            active[topic]["previous_episode"] = previous
+        prior = old.get("variant" if old["scene"] != scene else "previous_variant")
+        if prior:
+            active[topic]["previous_variant"] = prior
+    if report != text:
+        for code, (domain, phrase, _) in _EPISODES.items():
+            if domain == topic and phrase in text:
+                active[topic]["episode"] = code
+    for code, (kind, word, _) in _VARIANTS.items():
+        if scene == kind and word in report and not re.search(r"不|没|之前|以前|上次|当时|过去|后来|曾经", report):
+            active[topic]["variant"] = code
     return active
 
 
@@ -157,10 +248,19 @@ def topic_reference(
     *,
     milestones: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any] | None:
+    if not data and not milestones:
+        return None
+    recalling = mentions_topic_recall(query)
+    if _REFERENCE_DENIAL.search(query) or (
+        not recalling and (unreliable_memory(_personal_report(query)) or _NEW_EPISODE.search(query))
+    ):
+        return None
     key = personal_topic(query)
+    if not recalling and re.search(r"(?:朋友|家人|同事|同学)(?:说|觉得|感到|告诉我|很|特别)", query):
+        return None
     value = current_topics(data, now).get(key or "")
     older = False
-    if not value and milestones and asks_topic_recall(query):
+    if not value and milestones and recalling:
         value = current_topics(milestones, now, ttl_ms=MILESTONE_TTL_MS).get(key or "")
         older = value is not None
     if not value:
@@ -168,7 +268,7 @@ def topic_reference(
     return {
         "topic": key,
         "category": _TOPICS[key][1],
-        "prior_scene": SCENES[value["scene"]],
+        "prior_scene": MEMORY_SCENES[value["scene"]],
         "recency": (
             "较早"
             if older
@@ -178,20 +278,79 @@ def topic_reference(
             if now - value["last_ms"] < 7 * DAY_MS
             else "一周或更早"
         ),
-        "prior_transition": SCENES.get(value["previous"]),
+        "prior_transition": MEMORY_SCENES.get(value["previous"]),
         **({"memory_tier": "milestone"} if older else {}),
+        **({k: value[k] for k in ("episode", "previous_episode") if k in value} if recalling else {}),
+        **({k: value[k] for k in ("variant", "previous_variant") if k in value} if recalling else {}),
     }
+
+
+def recall_feeling(record, concise=False, followup=False, variant=0):
+    """Use past tense instead of an appended disclaimer."""
+    if not record:
+        return "那次你是什么心情，我没有记清楚。"
+    words = {
+        "担心或紧张": "有些紧张",
+        "失落或委屈": "有些失落",
+        "开心或期待": "心里挺开心的",
+        "生气": "有些生气",
+        "疲惫": "有点累",
+        "释然": "有种释然的感觉",
+        "平静": "心里很平静",
+        "多种感受并存": "心情有点复杂",
+    }
+    topic = record["category"]
+    old = record.get("memory_tier") == "milestone"
+    when = "更早那次" if old else "那次"
+    earlier = record["prior_transition"]
+    latest = record["prior_scene"]
+    feeling = _VARIANTS[record["variant"]][2] if "variant" in record else words.get(latest, latest)
+    if "episode" in record and not followup:
+        event = _EPISODES[record["episode"]][2]
+        if earlier:
+            first = (
+                _VARIANTS[record["previous_variant"]][2]
+                if "previous_variant" in record
+                else words.get(earlier, earlier)
+            )
+            if record.get("previous_episode") == "argument" and record["episode"] == "reconciled":
+                if variant == 1:
+                    return f"你说和朋友吵架时{first}。后来你们和好了，你说那时{feeling}。"
+                if variant == 2:
+                    return f"和朋友吵架时，你{first}。后来和好了，你说自己{feeling}。"
+                return f"你和朋友吵架那会儿{first}，后来你说你们和好了，{feeling}。"
+            return f"你先前说自己{first}，后来提到{event}时，说自己{feeling}。"
+        return f"{when}你说{event}，当时{feeling}。"
+    if earlier:
+        first = (
+            _VARIANTS[record["previous_variant"]][2] if "previous_variant" in record else words.get(earlier, earlier)
+        )
+        if latest == "平静":
+            feeling = "已经平静下来了"
+        if followup:
+            return f"那时说起{topic}，一开始你{first}。后来你说，自己{feeling}。"
+        if concise:
+            return f"{when}说起{topic}，你起初{first}，后来{feeling}。"
+        lead = f"{when}聊到{topic}时，你说自己" if old else f"记得。刚聊到{topic}时，你说自己"
+        return f"{lead}{first}，后来又说{feeling}。"
+    if followup:
+        return f"嗯，你当时说自己{feeling}。"
+    if concise or old:
+        return f"{when}聊到{topic}时，你说自己{feeling}。"
+    return f"你说起{topic}的那会儿，提过自己{feeling}。"
 
 
 def transition_hint(reference, text, scene):
     """Use only coarse, recent self-reports; shared categories need not denote the same event."""
-    if not reference or not scene or not re.search(r"我|自己", text) or unreliable_memory(text):
+    if not reference or not scene or not re.search(r"我|自己", text) or unreliable_memory(_personal_report(text)):
         return ""
     if re.search("别记|不用记|不要保存|忘掉|不想记|不要记|下次|以后|另一次|另一个|新的", text):
         return ""
     prior = reference["prior_scene"]
     if scene == "relief" and prior in (SCENES["anxiety"], SCENES["fatigue"]):
         return "这次能松口气，顺着当下的轻松回应，不推断结果或认定是同一件事。"
+    if scene == "joy" and prior in (SCENES["hurt"], SCENES["anger"]):
+        return "顺着这次说的开心回应，不重提之前的不快，不推断矛盾已经化解。"
     if scene == "hurt" and prior == SCENES["joy"]:
         return "当前的失落优先，别沿用先前庆祝的口吻，不把两次经历强行串联。"
     if scene == "anxiety" and prior == SCENES["relief"]:
@@ -200,7 +359,23 @@ def transition_hint(reference, text, scene):
 
 
 def asks_topic_recall(text: str) -> bool:
-    return bool(_RECALL.search(text)) and personal_topic(text) is not None
+    """Only a standalone, unambiguous recall request may bypass generation."""
+    return (
+        not _REFERENCE_DENIAL.search(text)
+        and not re.search(r"然后|顺便|另外|并且|以及|帮我|给我|告诉我|写下|写出", text)
+        and bool(_RECALL.fullmatch(text.strip()))
+        and personal_topic(text) is not None
+    )
+
+
+def mentions_topic_recall(text: str) -> bool:
+    """Recall within a compound turn is evidence context, not a local answer."""
+    if not re.search(r"记得|上次|之前|以前|那次", text) or _REFERENCE_DENIAL.search(text):
+        return False
+    return (
+        any(asks_topic_recall(part.strip().rstrip("；;")) for part in _RECALL_BOUNDARY.split(text))
+        and personal_topic(text) is not None
+    )
 
 
 def _conditional_style_choice(text: str) -> str | None:
@@ -335,15 +510,35 @@ class OutcomeWindow:
             }
         return trends
 
+    def substitution_vetoes(self, rated):
+        attempts = {}
+        for rid, row in self.rows.items():
+            if row["replaced"] and row["strategy"]:
+                pair = f"{row['replaced']}->{row['strategy']}"
+                attempts.setdefault(pair, []).append((row, rated.get(rid)))
+        vetoes = {}
+        for pair, history in attempts.items():
+            recent = history[-4:]
+            if any(row["flags"] for row, _ in recent):
+                vetoes[pair] = "quality_warning"
+            elif len(recent) >= 2 and all(signal in ("disliked", "corrected") for _, signal in recent[-2:]):
+                vetoes[pair] = "negative_streak"
+        for pair, report in self._replacement_results(rated).items():
+            if report.get("replication", {}).get("verdict") == "gain_lost":
+                vetoes.setdefault(pair, "gain_lost")
+        return vetoes
+
     def strategy_rollbacks(self, rated: dict[str, str]) -> dict[str, str]:
         histories = self._votes(rated)
         # A single reversal cannot trigger a rollback. New votes or eviction can lift it.
         stable = {k: v[-4:].count(1) for k, v in histories.items() if len(v) >= 4}
         decisions = {}
+        blocked = self.substitution_vetoes(rated)
         for key, positives in stable.items():
             if positives > 1:
                 continue
             peers = [k for k, count in stable.items() if count >= 3 and k.partition(".")[0] == key.partition(".")[0]]
+            peers = [p for p in peers if f"{key}->{p}" not in blocked]
             if peers:
                 decisions[key] = max(peers, key=stable.get)
         return decisions
@@ -378,7 +573,7 @@ class OutcomeWindow:
                 trials[key] = max(choices, key=lambda candidate: len(histories.get(candidate, ())))
         return trials
 
-    def replacement_review(self, rated: dict[str, str]) -> dict[str, dict[str, Any]]:
+    def _replacement_results(self, rated):
         """Score only actual substitutions. Never reuse the winner's pre-switch votes as evidence."""
         histories = {}
         reviews = {}
@@ -396,7 +591,15 @@ class OutcomeWindow:
             reviews[pair]["votes"].append(vote)
         for review in reviews.values():
             review.pop("anchor")
-            votes = review.pop("votes")[-4:]
+            history = review.pop("votes")
+            votes = history[-4:]
+            if len(history) >= 8:
+                a, b = history[-8:-4].count(1), votes.count(1)
+                review["replication"] = {
+                    "earlier_positive": a,
+                    "later_positive": b,
+                    "verdict": "repeated_gain" if min(a, b) >= 3 else "gain_lost" if a >= 3 else "unconfirmed",
+                }
             positives = votes.count(1)
             review.update(
                 samples=len(votes),
@@ -411,6 +614,15 @@ class OutcomeWindow:
                     else "no_gain"
                 ),
             )
+        return reviews
+
+    def replacement_review(self, rated):
+        reviews = self._replacement_results(rated)
+        for pair, reason in self.substitution_vetoes(rated).items():
+            if pair in reviews and reviews[pair]["verdict"] == "improved":
+                reviews[pair].update(verdict="needs_review", reason=reason)
+                if "replication" in reviews[pair]:
+                    reviews[pair]["replication"]["verdict"] = "needs_review"
         return reviews
 
     def rolling_scores(self, rated: dict[str, str], base: dict[str, int]) -> dict[str, int]:

@@ -51,7 +51,7 @@ def test_topic_memory_crosses_restart_and_distractors(tmp_path):
     fresh.load_state(path)
     out = fresh.converse(user_message="还记得我上次聊面试时的感受吗？")
     assert out["revision"] == "emotion_memory_recall"
-    assert "失落" in out["text"] and "不代表" in out["text"]
+    assert "失落" in out["text"] and "那会儿" in out["text"] and "你现在" not in out["text"]
     assert not fresh.ctx.llm.calls
 
 

@@ -59,7 +59,11 @@ _CUES = {
     ),
     "ambivalence": ("neutral", r"很矛盾|左右为难|五味杂陈|纠结|\btorn\b", "留出矛盾，不替人选择。"),
     "confusion": ("neutral", r"迷茫|困惑|不知所措|\b(?:confused|lost)\b", "保留困惑，不代做决定。"),
-    "calm": ("neutral", r"很平静|心里平静|很安心|心安了|\b(?:calm|at ease)\b", "保持平和，不制造焦虑。"),
+    "calm": (
+        "neutral",
+        r"(?:很|挺|比较|感觉|觉得|感到|心里)(?:很|挺|比较)?平静|平静下来|很安心|心安了|\b(?:calm|at ease)\b",
+        "保持平和，不制造焦虑。",
+    ),
 }
 PATTERNS = {key: re.compile(value[1], re.I) for key, value in _CUES.items()}
 NUANCE_IDS = frozenset(_CUES)
@@ -299,7 +303,10 @@ def calm_correction(text: str, reading: AffectiveReading | None) -> bool:
     """An explicit current-state correction without a practical request, not generic calm."""
     own = _QUOTE.sub("", text)
     return bool(
-        reading and reading.current == ("calm",) and _CALM_CORRECTION.search(own) and not _CALM_TASK.search(own)
+        reading
+        and reading.current == ("calm",)
+        and (_CALM_CORRECTION.search(own) or (reading.relation == "shift" and bool(reading.earlier)))
+        and not _CALM_TASK.search(own)
     )
 
 
@@ -467,3 +474,25 @@ def trim_contrast_opening(reply: str, query: str, reading: AffectiveReading | No
     if trimmed != reply and len(trimmed.strip()) >= 8 and _CONTRAST_ACK.search(trimmed):
         return trimmed, True
     return reply, False
+
+
+def celebration_direction(rows):
+    recent = [row for row in list(rows)[-24:] if row["scene"] == "joy" and row["model_calls"]]
+    if not any(row["opener"] == "celebration" for row in recent[-3:]):
+        return ""
+    return (
+        "直接回应这件好事的具体细节，省掉庆祝感叹词。",
+        "从对方这次的感受说起，不用惯用的祝贺开头。",
+        "用一句具体的话分享喜悦，别先感叹或总结。",
+    )[len(recent) % 3]
+
+
+def trim_celebration(text):
+    match = re.fullmatch(r"(?:太好了|太棒了|真不错)[！!，,。]\s*([^，。！？!?,\s].{5,})", text)
+    if (
+        not match
+        or not re.search(r"[一-鿿]{4}", match[1])
+        or re.match(r"但|不过|可是|然而|否则|却|因为|所以", match[1])
+    ):
+        return text
+    return match[1]

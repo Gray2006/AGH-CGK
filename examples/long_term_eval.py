@@ -58,7 +58,7 @@ FEEDBACK = {
 
 
 class LargerLocalModel:
-    def __init__(self, path, threads):
+    def __init__(self, path, threads, *, resident=False):
         from llama_cpp import Llama
 
         self.calls = 0
@@ -66,10 +66,11 @@ class LargerLocalModel:
         self.total_out = 0
         self.model = Llama(
             model_path=path,
-            n_ctx=4096,
+            n_ctx=768 if resident else 4096,
+            use_mmap=not resident,
             n_threads=threads,
             n_threads_batch=threads,
-            n_batch=512,
+            n_batch=64 if resident else 512,
             verbose=False,
             seed=42,
             chat_format="chatml",

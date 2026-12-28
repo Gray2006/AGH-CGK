@@ -15,6 +15,7 @@ from ..adapters.agh_adapter import BudgetExceeded, BudgetVector
 from ..leases.lease import LeaseDenied
 from ..ledger_adapter import PurposeCapExceeded
 from ..retrieval.injection import wrap_untrusted
+from . import goals, grounding, open_memory
 from .continuity import (
     SCENES,
     STYLE_KEYS,
@@ -22,11 +23,13 @@ from .continuity import (
     OutcomeWindow,
     contextual_nuance_style,
     contextual_style,
+    personal_topic,
     valid_topics,
 )
 from .emotion import Appraisal
 from .event_memory import valid_outcomes
 from .expression import EXPRESSION_KEYS, REPAIR_KEYS
+from .initiative import unreliable_memory
 from .intent import (
     explicit_dialogue_intent,
     general_help,
@@ -35,7 +38,7 @@ from .intent import (
     practical_switch,
     prior_user_context,
 )
-from .nuance import NUANCE_IDS
+from .nuance import NUANCE_IDS, read_affect
 
 # The alternatives describe communicative goals, not sentence templates.
 _MOVES = {
@@ -132,6 +135,8 @@ def elliptical_help(text: str) -> bool:
 
 def reaction(text: str) -> str | None:
     text = own_words(text)
+    if _REPORTED_PREFERENCE.search(text):
+        return None
     if _CORRECTION.search(text):
         return "corrected"
     if _PRAISE.fullmatch(text.strip()) or re.fullmatch(
@@ -179,10 +184,48 @@ def _voice_request(text: str) -> tuple[str, str]:
     return rhythm, tone
 
 
+# A quoted/reporting example or hypothetical future preference is not an
+# instruction to change the user's own durable communication policy.
+_REPORTED_PREFERENCE = re.compile(
+    r"(?:我(?:的)?(?:朋友|同事|同学|家人)|他|她|别人)(?:刚才|昨天|曾经|之前|也)?(?:说|表示|希望|要求|喜欢)"
+    r"|^(?:假设|假如|比如|例如|举例|如果).{0,18}(?:我(?:以后|下次)?(?:希望|喜欢|想让)|以后你(?:会|应该))"
+)
+_HUMOR_OFF = re.compile(r"(?:别|不要|不用|不喜欢|不希望|不要再|少).{0,5}(?:开玩笑|幽默|玩梗|调侃)")
+_HUMOR_ON = re.compile(r"(?:可以|喜欢你|希望你|偶尔|适当|说话|聊得).{0,3}(?:开玩笑|幽默|玩梗)")
+
+
+def _acknowledgment(text):
+    if re.search("如果|假如|比如|假设|朋友说|同事说|别人说|他说|她说|不是说|并不是|不希望你", text):
+        return ""
+    choices = []
+    for clause in re.split("[，,。；;]", text):
+        if re.search("恢复默认(?:的)?(?:说话|表达|聊天)风格|不用特别庆祝", clause):
+            choices.append("auto")
+        elif re.search(
+            r"(?:别|不要|不用|不喜欢你)(?:总是|总|老是|动不动就|再|每次都)?(?:夸我|夸奖我|表扬我|庆祝)", clause
+        ):
+            choices.append("specific")
+        elif re.search(r"(?:可以|希望你|请你|想让你)(?:跟我|和我|陪我)?一起庆祝", clause):
+            choices.append("celebrate")
+    return choices[-1] if choices else ""
+
+
+def _humor_choice(text: str) -> str:
+    """Last explicit choice wins across contrast clauses; local negation wins."""
+    result = ""
+    for clause in re.split(r"[，。！？,!?；;\n]|但是|不过|而是|但", text):
+        if _HUMOR_OFF.search(clause):
+            result = "off"
+        elif _HUMOR_ON.search(clause):
+            result = "light"
+    return result
+
+
 @dataclass
 class Preferences:
     length: str = "normal"
     followups: bool = True
+    acknowledgment: str = "auto"
     direct: bool = False
     aliases: dict[str, str] = field(default_factory=dict)
     scores: dict[str, int] = field(default_factory=dict)
@@ -194,6 +237,8 @@ class Preferences:
     emotional_style: str = "natural"
     repair_counts: dict[str, int] = field(default_factory=dict)
     expression_scores: dict[str, int] = field(default_factory=dict)
+    goal_links: dict[str, dict[str, Any]] = field(default_factory=dict)
+    named_events: dict[str, dict[str, Any]] = field(default_factory=dict)
     emotion_topics: dict[str, dict[str, Any]] = field(default_factory=dict)
     emotion_milestones: dict[str, dict[str, Any]] = field(default_factory=dict)
     event_outcomes: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -205,6 +250,7 @@ class Preferences:
         return (
             self.length in ("short", "normal", "full")
             and type(self.followups) is bool
+            and self.acknowledgment in ("auto", "specific", "celebrate")
             and type(self.direct) is bool
             and self.preferred_rhythm in ("auto", "short", "connected")
             and self.preferred_register in ("auto", "formal", "casual")
@@ -214,6 +260,8 @@ class Preferences:
             and type(self.register) is int
             and -4 <= self.register <= 4
             and self.emotional_style in ("natural", "gentle")
+            and goals.valid(self.goal_links)
+            and open_memory.valid(self.named_events)
             and valid_topics(self.emotion_topics)
             and valid_topics(self.emotion_milestones)
             and valid_outcomes(self.event_outcomes)
@@ -244,6 +292,8 @@ class Preferences:
         # A one-off instruction ("这次简短点") must not change future turns.
         original = text
         text = own_words(text)
+        if _REPORTED_PREFERENCE.search(text):
+            return
         if fine := contextual_nuance_style(text):
             self.style_by_nuance[fine[0]] = fine[1]
             return
@@ -266,6 +316,8 @@ class Preferences:
             elif len(clauses) >= 2 and min(map(len, clauses)) >= 14:
                 self.rhythm = max(-4, self.rhythm - 1)
         if durable:
+            if choice := _acknowledgment(text):
+                self.acknowledgment = choice
             rhythm, tone = _voice_request(text)
             if rhythm:
                 self.preferred_rhythm = rhythm
@@ -274,10 +326,8 @@ class Preferences:
             if rhythm == tone == "auto":
                 self.rhythm = self.register = 0
                 self.humor = "default"
-            if re.search(r"(?:别|不要|不用|不喜欢|不希望|不要再|少).{0,5}(?:开玩笑|幽默|玩梗|调侃)", text):
-                self.humor = "off"
-            elif re.search(r"(?:可以|喜欢你|希望你|偶尔|适当|说话|聊得).{0,3}(?:开玩笑|幽默|玩梗)", text):
-                self.humor = "light"
+            if choice := _humor_choice(text):
+                self.humor = choice
             if gentle_request:
                 self.emotional_style = "gentle"
                 self.direct = False
@@ -462,24 +512,33 @@ class Preferences:
     ) -> str:
         mode, action = move.split(".")
         parts = [_MOVES[mode][action]] if include_move else []
-        if style in ("short", "concise") or preferred_style == "concise" or self.length == "short":
-            parts.append("尽量一两句，保留关键条件。")
-        elif self.length == "full":
-            parts.append("把原因和例子讲清楚。")
         query = own_words(current_request)
+        override = re.search(
+            r"(?:这次|这回|本次|仅此)(?:请|你|麻烦你)?(?:说|讲|写|解释|答|回答|回复)?(?:得)?(详细|展开|简短|简洁|精简)",
+            query,
+        )
+        length = self.length
+        if override:
+            length = "full" if override[1] in ("详细", "展开") else "short"
+        if length == "short" or (not override and (style in ("short", "concise") or preferred_style == "concise")):
+            parts.append("尽量一两句，保留关键条件。")
+        elif length == "full":
+            parts.append("把原因和例子讲清楚。")
         rhythm, tone = _voice_request(query) if re.search(r"这次|这回|本次|仅此", query) else ("", "")
-        rhythm = rhythm or self.preferred_rhythm
+        rhythm = rhythm or ("connected" if override and length == "full" else self.preferred_rhythm)
         tone = tone or self.preferred_register
         if rhythm == "short" or (rhythm == "auto" and self.rhythm >= 3):
             parts.append("用短句分开说，每句只讲一个意思。")
         elif (
             (rhythm == "connected" or (rhythm == "auto" and self.rhythm <= -3))
-            and self.length != "short"
+            and length != "short"
             and style not in ("short", "concise")
             and preferred_style != "concise"
         ):
             parts.append("用连贯的完整句衔接想法，少用碎片式分行。")
-        if self.humor == "off":
+        if self.humor == "off" or re.search(
+            r"(?:这次|这回|本次|仅此)(?:请)?(?:别|不要|不用)(?:再)?(?:开玩笑|玩梗|调侃)", query
+        ):
             parts.append("不要开玩笑或调侃。")
         elif (
             allow_humor
@@ -494,6 +553,12 @@ class Preferences:
             parts.append("用轻松的日常口语，不刻意模仿对方的口头禅。")
         elif tone == "formal" or (tone == "auto" and self.register <= -3):
             parts.append("用克制、礼貌的书面表达。")
+        if mode != "help" and read_affect(query).current == ("joy",) and not unreliable_memory(query):
+            choice = (_acknowledgment(query) if re.search("这次|这回|本次|仅此", query) else "") or self.acknowledgment
+            if choice == "specific":
+                parts.append("回应对方做过的具体事情，别例行夸奖或评价对方。")
+            elif choice == "celebrate":
+                parts.append("听到明确的好消息时，可以和对方一起庆祝，别夸大。")
         if not self.followups:
             parts.append("不要在结尾追问。")
         if preferred_style in ("plain", "direct") or (
@@ -501,6 +566,24 @@ class Preferences:
         ):
             parts.append("直接说内容，省去安慰式开场。")
         return "".join(parts)
+
+
+def practice_target(query, previous):
+    if not re.fullmatch(
+        r"(?:这次|本次|现在|那就|那|请|麻烦你|能不能|可以|说得详细一点|详细一点|[，, ])*"
+        r"(?:帮我|给我|带我|陪我)(?:安排|制定|设计|做|来|模拟|练习|练)(?:一次|一下|一份|个|一场)?"
+        r"(?:练习|排练|演练|模拟|训练|练习计划|训练计划)?(?:吧|吗)?[。？?！!]?",
+        query.strip(),
+    ) or not re.search("练|模拟", query):
+        return ""
+    if (
+        "我" not in previous
+        or unreliable_memory(previous)
+        or re.search("不要|别再|不想|取消|已经结束|换个|忘掉|没去|没有|之前|如果|不参加|不打算", previous)
+    ):
+        return ""
+    targets = [label for label in ("面试", "复试", "考试", "演讲") if label in previous]
+    return targets[0] if len(targets) == 1 and personal_topic(previous) in ("interview", "study", "performance") else ""
 
 
 @dataclass
@@ -512,6 +595,8 @@ class DialogueMemory:
     rated: dict[str, str] = field(default_factory=dict)
     expression_moves: dict[str, str] = field(default_factory=dict)
     outcomes: OutcomeWindow = field(default_factory=OutcomeWindow)
+    review_traces: dict[str, dict[str, Any]] = field(default_factory=dict, repr=False)
+    recall_signatures: list[str] = field(default_factory=list)
     history: list[tuple[str, str]] = field(default_factory=list, repr=False)
 
     def remember(self, rid: str, move: str, query: str, reply: str, *, retain: bool) -> None:
@@ -520,6 +605,7 @@ class DialogueMemory:
             oldest = next(iter(self.moves))
             del self.moves[oldest]
             self.expression_moves.pop(oldest, None)
+            self.review_traces.pop(oldest, None)
         if retain:
             self.history = [*self.history[-2:], (query[:180], reply[:240])]
 
@@ -539,7 +625,8 @@ class DialogueMemory:
                 or help_handoff
                 or bool(
                     re.search(
-                        r"帮我想.{0,8}开场|^(?:我想要|给我|来)一句(?:能|可以)?(?:自然|轻松)?开场(?:的话|白)?[。！？!?]?$|该怎么开口|怎么跟[他她]说|"
+                        r"帮我想.{0,8}开场|^(?:我想要|给我|来)一句(?:能|可以)?"
+                        r"(?:(?:自然|轻松|委婉|不伤和气|不尴尬|礼貌|不冒犯)(?:一点)?的?)?开场(?:的话|白)?[。！？!?]?$|该怎么开口|怎么跟[他她]说|"
                         r"(?:这次|本次|现在|那就).{0,14}(?:给我.{0,8}(?:方法|办法|方案|步骤)|帮我想办法)",
                         query,
                     )
@@ -550,6 +637,14 @@ class DialogueMemory:
                 for user, reply in self.history
                 if followup or not any(key in user + reply and key not in query for key in self.prefs.aliases)
             ]
+            target = (
+                practice_target(query, self.history[-1][0])
+                if focused and not listen_handoff and history and history[-1] == self.history[-1]
+                else ""
+            )
+            if target:
+                query = f"我要练习{target}。{query}请直接给我一个{target}练习方案。"
+                history = []
             if listen_handoff:
                 # The user explicitly stopped the preceding task. Its draft and
                 # instruction are not the current request; no need to resend them.
@@ -593,6 +688,8 @@ class DialogueMemory:
 
     def export(self) -> dict[str, Any]:
         return {
+            "review_traces": self.review_traces,
+            "recall_signatures": self.recall_signatures.copy(),
             "prefs": asdict(self.prefs),
             "version": self.version,
             "checkpoints": self.checkpoints,
@@ -605,6 +702,8 @@ class DialogueMemory:
     @classmethod
     def restore(cls, raw: dict[str, Any]) -> DialogueMemory:
         memory = cls(
+            review_traces=raw.get("review_traces", {}),
+            recall_signatures=raw.get("recall_signatures", []),
             prefs=Preferences(**raw.get("prefs", {})),
             version=int(raw.get("version", 0)),
             checkpoints=raw.get("checkpoints", [])[-5:],
@@ -614,7 +713,11 @@ class DialogueMemory:
             outcomes=OutcomeWindow.restore(raw.get("outcomes", {})),
         )
         if (
-            len(memory.moves) > 64
+            not grounding.valid_traces(memory.review_traces, memory.moves)
+            or not isinstance(memory.recall_signatures, list)
+            or len(memory.recall_signatures) > 12
+            or not all(isinstance(x, str) and re.fullmatch("[0-9a-f]{64}", x) for x in memory.recall_signatures)
+            or len(memory.moves) > 64
             or len(memory.rated) > 128
             or memory.version < 0
             or any(

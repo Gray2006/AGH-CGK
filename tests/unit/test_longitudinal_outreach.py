@@ -117,7 +117,7 @@ def test_recall_change_across_restart_and_expiry(tmp_path):
     restored = chat(clock=rel.ctx.clock)
     restored.load_state(path)
     query = "还记得我之前面试时的心情吗？"
-    for days, term in ((0, "不代表"), (31, "较早")):
+    for days, term in ((0, "后来"), (31, "更早那次")):
         restored.ctx.clock.advance(days * DAY)
         answer = restored.converse(user_message=query)["text"]
         assert answer.index("紧张") < answer.index("释然") and term in answer

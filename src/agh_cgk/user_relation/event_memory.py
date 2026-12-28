@@ -10,7 +10,7 @@ import re
 from typing import Any
 
 from .continuity import MILESTONE_TTL_MS
-from .initiative import unreliable_memory
+from .initiative import retracted_event_categories, unreliable_memory
 
 TOPIC_LABELS = {"interview": "面试", "exam": "考试", "project": "项目", "creative": "作品"}
 _OUTCOME_LABELS = {
@@ -68,6 +68,11 @@ def valid_outcomes(data: Any) -> bool:
 
 def observe_outcome(data: dict[str, dict[str, Any]], text: str, now: int) -> dict[str, dict[str, Any]]:
     active = current_outcomes(data, now)
+    retracted = retracted_event_categories(text)
+    if retracted:
+        for category in retracted:
+            active.pop(category, None)
+        return active
     if (
         unreliable_memory(text)
         or _PRIVATE.search(text)

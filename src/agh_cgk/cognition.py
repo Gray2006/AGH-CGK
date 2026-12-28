@@ -58,12 +58,21 @@ class ResearchTopic:
     query: str
     priority: float = 0.5
     requires: tuple[str, ...] = ()
+    corroboration_query: str | None = None
+    counterexample_query: str | None = None
 
     def __post_init__(self):
         if not re.fullmatch(r"[a-z][a-z0-9_-]{1,39}", self.key):
             raise ValueError("invalid public topic key")
         if not re.fullmatch(r"[\w \-·]{2,100}", self.query) or not 0 <= self.priority <= 1:
             raise ValueError("invalid public research query or priority")
+        for alternate in (self.corroboration_query, self.counterexample_query):
+            if alternate is not None and (
+                not isinstance(alternate, str)
+                or not alternate.strip()
+                or not re.fullmatch(r"[\w \-·]{2,100}", alternate)
+            ):
+                raise ValueError("invalid alternate public research query")
         if self.key in self.requires or len(set(self.requires)) != len(self.requires):
             raise ValueError("invalid prerequisites")
 
@@ -221,6 +230,20 @@ class CognitiveStore:
                     "INSERT OR REPLACE INTO cognition VALUES(1,?,?)", (body, hashlib.sha256(body.encode()).hexdigest())
                 )
 
+    @contextmanager
+    def commit_guard(self, shared_db=None):
+        """Serialize a short skill commit with durable pause/reservation changes.
+
+        If both stores share a SQLite file, reuse the already locked connection.
+        No model, retrieval or external callback may run while holding this guard.
+        """
+        if shared_db is not None:
+            yield self._decode(shared_db.execute("SELECT body,digest FROM cognition WHERE id=1").fetchone())
+        else:
+            with closing(sqlite3.connect(self.path, timeout=10)) as db, db:
+                db.execute("BEGIN IMMEDIATE")
+                yield self._decode(db.execute("SELECT body,digest FROM cognition WHERE id=1").fetchone())
+
     def snapshot(self):
         # A read must not acquire an immediate write lock or rewrite an unchanged database.
         with closing(sqlite3.connect(self.path, timeout=10)) as db:
@@ -274,6 +297,35 @@ def _appraise(s: dict, kind: str, action_id: str, now: int):
     s["last_affect_at"] = now
 
 
+def _mentions_query(query: str, claim: str) -> bool:
+    """Match catalog phrases without counting 'queue' inside 'dequeue'."""
+    phrase = unicodedata.normalize("NFKC", query).casefold().strip()
+    if not phrase:
+        return False
+    left = r"(?<![a-z0-9_])" if phrase[0].isascii() else ""
+    right = r"(?![a-z0-9_])" if phrase[-1].isascii() else ""
+    return bool(re.search(left + re.escape(phrase) + right, unicodedata.normalize("NFKC", claim).casefold()))
+
+
+def _distinct_documents(texts):
+    if len(texts) < 2:
+        return False
+    if any(len(text) < 96 for text in texts):
+        return True
+    samples = [{text[i : i + 5] for i in range(len(text) - 4)} for text in texts]
+    return any(len(a & b) < 0.9 * len(a | b) for i, a in enumerate(samples) for b in samples[i + 1 :])
+
+
+def _paused(memory):
+    history = memory.get("lookup_checks", [])
+    return [
+        mode
+        for mode in ("corroboration", "counterexample")
+        if [ok for key, ok in history if key == mode][-2:] == [False, False]
+        and any(key == mode for key, _ in history[-2:])
+    ]
+
+
 def research_quality(rows: list[RetrievalResult]) -> dict:
     """Observable diversity only. Different hosts do not establish factual independence."""
     pairs = set()
@@ -308,7 +360,7 @@ def research_quality(rows: list[RetrievalResult]) -> dict:
         verdict = "conflicting"
     elif origins < 2:
         verdict = "single_origin"
-    elif texts < 2:
+    elif not _distinct_documents({b for _, b in pairs}):
         verdict = "duplicate_text"
     else:
         verdict = "diverse"
@@ -384,6 +436,8 @@ def conversational_invitation(body: str) -> bool:
         len(body) <= 64
         and len(re.findall(r"[?？]", body)) <= 1
         and not re.search(
+            r"^(?:我|我这边|你)?(?:最近|这阵子|这段时间)(?:正在|在|刚|忙着)(?:做|准备|参加|组织|筹备|研究|学习)|"
+            r"(.{2,12})\1\1|"
             r"刚才|刚刚|期间|接下来的|聊完|换话题|[上下本这]个?(?:周|星期|月)|[昨今明后前]天|今晚|昨晚|明晚|"
             r"听说|怎么样|如何了|结束|过了多久|通过了|失败了|顺利吗|随时找我|进度|结果|"
             r"记得回复|快回|务必|一定要|为什么还|你还在|你还是|你现在是不是|客服|请问您|"
@@ -778,6 +832,17 @@ class CognitiveKernel:
 
         return sorted(candidates, key=priority, reverse=True)
 
+    @staticmethod
+    def _lookup_mode(topic, memory, focus):
+        issue = memory.get("open_issue") or memory.get("last_quality", {}).get("verdict")
+        mode = "primary"
+        if focus == "failure_review" or issue in ("conflicting", "validation_failed"):
+            if topic.counterexample_query:
+                mode = "counterexample"
+        elif issue in ("single_origin", "duplicate_text", "incomplete", "empty") and topic.corroboration_query:
+            mode = "corroboration"
+        return "primary" if mode == memory.get("last_lookup") or mode in _paused(memory) else mode
+
     def _proposal(self, candidate, state, active, suspended):
         score, key, unlocks, focus, parent, phase, prediction = candidate
         topic = self.topics[key]
@@ -818,6 +883,7 @@ class CognitiveKernel:
             "steps": steps,
             "phase": phase,
             "promotion_forecast": prediction,
+            "lookup_mode": self._lookup_mode(topic, memory, focus),
             "hypothesis": "source_agreement" if phase == "acquisition" else "prior_claim_stable",
             "strategy": self.policy.research_strategy,
         }
@@ -848,6 +914,7 @@ class CognitiveKernel:
             gaps[key] = {
                 "state": status,
                 "open_issue": memory.get("open_issue"),
+                "paused_lookups": _paused(memory),
                 "verified_recoveries": memory.get("verified_recoveries", 0),
                 "missing": sorted(deps - active),
                 "evidence": memory.get("last_quality", {}).get("verdict", "not_evaluated"),
@@ -1094,7 +1161,7 @@ class CognitiveKernel:
             budget=BudgetVector(compute_units=250, wall_ms=40_000, usd=0.5),
         )
         try:
-            return self._research_cycle(topic, ctx, act, quality, metrics)
+            return self._research_cycle(topic, ctx, act, quality, metrics, host=host)
         finally:
             for purpose, lease in reservations:
                 host.adapter.settle(
@@ -1105,7 +1172,14 @@ class CognitiveKernel:
                 )
 
     def _research_cycle(
-        self, topic: ResearchTopic, ctx: CGKContext, act: dict, quality: dict | None = None, metrics: dict | None = None
+        self,
+        topic: ResearchTopic,
+        ctx: CGKContext,
+        act: dict,
+        quality: dict | None = None,
+        metrics: dict | None = None,
+        *,
+        host: CGKContext | None = None,
     ) -> str:
         # Snapshot/read first; network retrieval outside SQLite write transactions.
         with closing(sqlite3.connect(self.skill_store.path, timeout=10)) as db:
@@ -1136,19 +1210,34 @@ class CognitiveKernel:
 
             def evaluate_evidence(rows, rejected):
                 report = research_quality(rows)
+                if (
+                    act["lookup_mode"] != "primary"
+                    and rows
+                    and not all(_mentions_query(topic.query, r.claim) for r in rows)
+                ):
+                    report["verdict"] = "off_topic"
                 if metrics is not None:
                     metrics["hypothesis_result"] = research_progress.check_hypothesis(
                         act["hypothesis"], report["verdict"], rows, prior
                     )
                 if quality is not None:
                     quality.update(report, rejected=rejected)
+                if act["lookup_mode"] != "primary":
+                    return report["verdict"] == "diverse"
                 return not self.policy.require_source_diversity or report["verdict"] == "diverse"
 
-            loop = LearningLoop(ctx, retriever=_BoundedRetriever(self.retriever, topic.query))
+            lookup = {
+                "primary": topic.query,
+                "corroboration": topic.corroboration_query,
+                "counterexample": topic.counterexample_query,
+            }[act["lookup_mode"]]
+            if not lookup:
+                return "rejected"
+            loop = LearningLoop(ctx, retriever=_BoundedRetriever(self.retriever, lookup))
             result = loop.run_learning_cycle(
                 evidence_gate=evaluate_evidence,
                 question=act["question"],
-                query=topic.query,
+                query=lookup,
                 skill_id=skill_id,
                 budget_units=200,
                 wall_ms=5000,
@@ -1163,34 +1252,45 @@ class CognitiveKernel:
                     in ("unchanged", "pending_evaluation", "retrieval_failed", "no evidence", "unresolved evidence")
                     else "rejected"
                 )
-        # Pause or lease expiry while the provider runs prevents a new skill commit.
-        state = self.store.snapshot()
-        if (
-            state["paused"]
-            or not self.policy.enabled
-            or state["pending"] != act
-            or ctx.clock.now_ms() >= act["expires"]
-        ):
-            stage = "revoked_before_commit"
-        # CAS ensures we do not overwrite a concurrent worker's valid skill changes.
+        if not ctx.store.verify() or ctx.store.check_recorded_digests():
+            return "audit_invalid"
+        # Prepare the signed public-topic bundle before acquiring either write lock.
+        bundle = attach_anchor(build_bundle(ctx.store.events, head=ctx.store.head()))
+        body = json.dumps(bundle, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+        digest = hashlib.sha256(body.encode()).hexdigest()
+        # CAS guards the skill graph. Hold the durable cognition guard through
+        # commit as well: a pause/revocation between retrieval and the write
+        # transaction must not promote a skill. No provider runs under either lock.
         with self.skill_store.transaction() as db:
-            if token != db.execute("SELECT digest FROM snapshot WHERE id=1").fetchone():
-                stage = "snapshot_conflict"
-            if not ctx.store.verify() or ctx.store.check_recorded_digests():
-                return "audit_invalid"
-            # The bundle includes signed public-topic evidence/search/hypothesis/update events only.
-            bundle = attach_anchor(build_bundle(ctx.store.events, head=ctx.store.head()))
-            body = json.dumps(bundle, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
-            if stage in ("promoted", "invalidated"):
-                self.skill_store._save(db, ctx)
-            db.execute(
-                "INSERT INTO cognitive_audits VALUES(?,?,?,?,?)",
-                (act["id"], topic.key, stage, body, hashlib.sha256(body.encode()).hexdigest()),
-            )
-            db.execute(
-                "DELETE FROM cognitive_audits WHERE rowid NOT IN "
-                "(SELECT rowid FROM cognitive_audits ORDER BY rowid DESC LIMIT 32)"
-            )
+            shared = db if self.skill_store.path.resolve() == self.store.path.resolve() else None
+            with self.store.commit_guard(shared) as state:
+                if token != db.execute("SELECT digest FROM snapshot WHERE id=1").fetchone():
+                    stage = "snapshot_conflict"
+                if (
+                    state["paused"]
+                    or not self.policy.enabled
+                    or (host or ctx).privacy.mode == AuditMode.PRIVACY_ONLY
+                    or state["pending"] != act
+                    or ctx.clock.now_ms() >= act["expires"]
+                    or (
+                        stage == "promoted"
+                        and self.policy.require_source_diversity
+                        and (quality or {}).get("verdict") != "diverse"
+                    )
+                ):
+                    stage = "revoked_before_commit"
+                if stage in ("promoted", "invalidated"):
+                    self.skill_store._save(db, ctx)
+                db.execute(
+                    "INSERT INTO cognitive_audits VALUES(?,?,?,?,?)",
+                    (act["id"], topic.key, stage, body, digest),
+                )
+                db.execute(
+                    "DELETE FROM cognitive_audits WHERE rowid NOT IN "
+                    "(SELECT rowid FROM cognitive_audits ORDER BY rowid DESC LIMIT 32)"
+                )
+                # Release the skill write transaction before the cognition guard.
+                db.commit()
         if metrics is not None and stage == "promoted":
             metrics["unlocked_topics"] = sorted(self._eligible_topics(ctx) - before)
             metrics["unlocked"] = len(metrics["unlocked_topics"])
@@ -1235,7 +1335,7 @@ class CognitiveKernel:
 
                     prompt = (
                         f"只发一句中文聊天邀请，必须带上「{label}」这个词。{direction}"
-                        "像朋友间发微信，二十字以内，只邀请聊天，不补充背景或追问情况。"
+                        "直接从话题或对方意愿起句，用“聊”字，二十字以内。不要写近况、经历、假设或结果。"
                     )
                 trigger = "unfinished_task"
             evidence = "consented-event:" + act["event_id"]
@@ -1275,8 +1375,8 @@ class CognitiveKernel:
         if "invitation" in act and (
             invitation_shape(body) in act["avoid_shapes"]
             or not conversational_invitation(body)
-            or not re.search(r"聊|说说|想说|愿意听|我听|想谈|分享|谈谈", body)
-            or not re.search(r"想|愿意|可以|要不要|有空|不妨|我听|一起|方便|不如|吗|[？?]|聊聊.{0,8}吧", body)
+            or not re.search(r"聊|说说|想说|愿意听|我听|想谈|分享|谈谈|交流|想听听|愿意说", body)
+            or not re.search(r"想|愿意|可以|要不要|有空|不妨|我听|一起|方便|不如|吗|[？?]|聊聊.{0,8}吧|有兴趣", body)
         ):
             return "draft_rejected"
         # New pathways must be invitations, not confident assertions about personal events or model feelings.
@@ -1405,6 +1505,17 @@ class CognitiveKernel:
                 m = s["topics"].setdefault(act["topic"], {})
                 metrics["reflection"] = research_progress.reflect(m, status, quality, metrics["hypothesis_result"])
                 research_progress.remember(s["topics"], act, now, status, quality)
+                if quality:
+                    if status in ("promoted", "unchanged", "rejected", "no evidence", "unresolved evidence"):
+                        history = m.setdefault("lookup_checks", [])
+                        history.append(
+                            [
+                                act["lookup_mode"],
+                                status in ("promoted", "unchanged") and quality.get("verdict") == "diverse",
+                            ]
+                        )
+                        del history[:-6]
+                    m["last_lookup"] = act["lookup_mode"]
                 m["last_quality"] = quality or {"verdict": "not_evaluated"}
                 ok = status in ("promoted", "unchanged")
                 previous = m.get("uncertainty", 1.0)
@@ -1457,7 +1568,7 @@ class CognitiveKernel:
             "score": act.get("score"),
             **metrics,
             **(
-                {k: act[k] for k in ("question", "goal", "steps", "phase", "promotion_forecast")}
+                {k: act[k] for k in ("question", "goal", "steps", "phase", "promotion_forecast", "lookup_mode")}
                 if act["kind"] == "research"
                 else {}
             ),
