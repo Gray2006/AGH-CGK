@@ -1,6 +1,6 @@
 <div align="center">
 
-# AGH-CGK
+# <img src="assets/brand/project-icon.png" width="32" height="32" alt="" /> AGH-CGK
 
 **让 AI 智能体学会持续学习、自然表达、主动探索与可验证的自我迭代。**
 
