@@ -7,7 +7,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from .composition import Contract, ablate, plans, search, subgoals
-from .exploration import Experiment, next_point, transitions
+from .exploration import Experiment, adaptive_point, next_point, transitions
 
 
 def _check(*fields):
@@ -156,8 +156,8 @@ class TaskLedger:
         """Find one transition per leaf. Transfer is opt-in for compatible axes only."""
         _check(project, strategy)
         leaves = sorted(subgoals(targets, groups, frozenset()))
-        if len(leaves) > 64 or type(transfer) is not bool:
-            raise ValueError("expected up to 64 goals and explicit boolean transfer")
+        if len(leaves) > 64 or (type(transfer) is not bool and not (type(transfer) is str and transfer == "adaptive")):
+            raise ValueError("expected up to 64 goals and transfer False, True or adaptive")
         if type(low) is not int or type(high) is not int or not 0 <= low <= high < 2**63:
             raise ValueError("invalid integer domain")
         _check(*leaves)
@@ -174,8 +174,11 @@ class TaskLedger:
         for name, points in observed.items():
             if name in completed:
                 continue
-            sources = [(source, observed[source]) for source in completed[:8]] if transfer else []
-            choice = next_point(points, low, high, sources)
+            if transfer == "adaptive":
+                choice = adaptive_point(points, low, high, [(source, observed[source]) for source in completed])
+            else:
+                sources = [(source, observed[source]) for source in completed[:8]] if transfer else []
+                choice = next_point(points, low, high, sources)
             if choice:
                 value, reason, source = choice
                 experiment = Experiment(name, value, reason, self._probe_prefix(name, strategy) + str(value), source)

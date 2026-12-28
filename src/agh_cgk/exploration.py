@@ -39,3 +39,48 @@ def next_point(points, low, high, sources):
         changed, width, negative_start = max(gaps)
         return -negative_start + width // 2, "boundary" if changed else "coverage", None
     return None
+
+
+def adaptive_point(points, low, high, sources):
+    """Rank measured thresholds, bounding the remaining binary-search depth."""
+    fallback = next_point(points, low, high, ())
+    if not fallback or fallback[1] != "boundary":
+        return fallback
+
+    def bracket(history):
+        ordered = sorted(history)
+        changes = [(a, b) for a, b in pairwise(ordered) if history[a] != history[b]]
+        return changes[0] if len(changes) == 1 else None
+
+    interval = bracket(points)
+    if interval is None:
+        return fallback
+    left, right = interval
+    votes = {}
+    edges = []
+    for name, history in sources:
+        pair = bracket(history)
+        if pair is None:
+            continue
+        x, y = pair
+        if y == x + 1 and history[x] == points[left]:
+            edges.append(x)
+            if left <= x < right:
+                votes.setdefault(x, []).append(name)
+    # Repeated thresholds in the completed goals justify spending probes
+    # on a minority threshold as well. Count each completed goal only once.
+    shared = len(edges) - len(set(edges))
+    reuse = shared > 0 and 3 * shared >= len(edges)
+    # ceil(log2(width)) midpoint probes suffice for a bracket of this width.
+    # Charge every prior interior observation, including unsuccessful hints.
+    remaining = (high - low - 1).bit_length() - (len(points) - 2)
+    for edge, names in sorted(votes.items(), key=lambda item: (-len(item[1]), abs(item[0] - fallback[0]), item[0])):
+        if len(names) == 1 and len(sources) > 1 and not reuse:
+            continue
+        for value in sorted((edge, edge + 1), key=lambda x: abs(x - fallback[0])):
+            if value in points:
+                continue
+            width = max(value - left, right - value)
+            if 1 + (width - 1).bit_length() <= remaining + (2 if reuse else int(len(names) >= 2)):
+                return value, "transfer", names[0]
+    return fallback

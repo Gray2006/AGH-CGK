@@ -5,6 +5,7 @@ Y = feature addition, Z = optimization and fixes. Published releases use immutab
 git tags (vX.Y.Z); the source version and package metadata remain in sync.
 
 ## 0.18.0 (unreleased)
+- Add optional adaptive threshold transfer with a search-depth budget and paired synthetic benchmarks.
 
 - Expand hierarchical goals and select integer probes from observed gaps, with optional cross-task boundary hints.
 
