@@ -6,6 +6,8 @@ git tags (vX.Y.Z); the source version and package metadata remain in sync.
 
 ## 0.18.0 (unreleased)
 
+- Suggest compatible strategies from independently reviewed goals in the same project. Reserve review sample IDs across the project and skip previously tried pairs in nominations.
+
 - Add scoped task facts, failure review and skill aliases. Tighten source checks and dialogue safeguards.
 
 ## 0.17.0 (2026-12-28)

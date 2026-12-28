@@ -24,7 +24,7 @@ AGH-CGK 是一个面向智能体开发者的 Python 库。它把**对话偏好�
 
 同一块板的供电要求从 12 V 改为 5 V，回放旧检查时该用哪个值？宿主可以按项目、对象和时间保存带来源的事实，按当时的规格复核结果。任务反复失败时，CGK 可以从实际成功过的替代方案中提名候选，再用两批新样本比较。通过复核后仍由宿主决定是否启用。
 
-安装后运行 `python examples/general_tasks.py` 即可离线体验规格变更、研究来源核对和排序策略比较。三个示例都使用合成数据。[任务接入与边界](docs/general-tasks.md)
+安装后运行 `python examples/general_tasks.py` 即可离线体验规格变更、研究来源核对和排序策略比较。三个示例都使用合成数据。另可运行 `python examples/version_transfer.py`，用本仓库发布记录检验从整数排序向版本比较的策略迁移。[任务接入与边界](docs/general-tasks.md)
 
 ## 核心能力
 

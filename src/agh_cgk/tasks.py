@@ -99,7 +99,7 @@ class TaskLedger:
             _check(problem)
         key = (task.project, task.goal, task.sample)
         with self._db() as db:
-            if db.execute("SELECT 1 FROM trials WHERE project=? AND goal=? AND sample=?", key).fetchone():
+            if db.execute("SELECT 1 FROM trials WHERE project=? AND sample=?", (task.project, task.sample)).fetchone():
                 raise ValueError("held-out sample")
             db.execute("INSERT INTO attempts VALUES(?,?,?,?,?)", (*key, strategy, problem))
 
@@ -114,9 +114,56 @@ class TaskLedger:
             alternatives AS (SELECT strategy,count(*) n FROM history
             GROUP BY strategy HAVING count(*)>=2 AND count(problem)=0)
             SELECT f.strategy,a.strategy,f.problem FROM failures f CROSS JOIN alternatives a
+            WHERE NOT EXISTS (SELECT 1 FROM trials WHERE project=? AND goal=? AND old=f.strategy AND new=a.strategy)
             ORDER BY f.n DESC,a.n DESC,f.strategy,a.strategy,f.problem LIMIT 1""",
-                (project, goal),
+                (project, goal, project, goal),
             ).fetchone()
+
+    def propose_transfer(self, project, goal, old, problem, *, allowed):
+        """Suggest a previously verified alternative for a new goal, with its source goal."""
+        _check(project, goal, old, problem)
+        if isinstance(allowed, str):
+            raise ValueError("supply a collection of compatible strategy IDs")
+        compatible = set(allowed)
+        _check(*compatible)
+        with self._db() as db:
+            # Local failures must match the source failure mode. A prior local
+            # attempt or review of the alternative takes precedence over transfer.
+            candidates = db.execute(
+                """WITH history AS (SELECT * FROM attempts WHERE project=:project),
+                failures AS (SELECT goal FROM history WHERE strategy=:old AND problem=:problem
+                             GROUP BY goal HAVING count(*)>=2),
+                alternatives AS (SELECT goal,strategy FROM history
+                                 GROUP BY goal,strategy HAVING count(*)>=2 AND count(problem)=0),
+                reviews AS (SELECT * FROM trials WHERE project=:project)
+                SELECT r.new,r.goal FROM reviews r
+                JOIN alternatives a ON a.goal=r.goal AND a.strategy=r.new
+                WHERE r.old=:old AND r.goal<>:target AND r.goal IN failures AND :target IN failures
+                AND NOT EXISTS (SELECT 1 FROM history WHERE goal=:target AND strategy=r.new)
+                AND NOT EXISTS (SELECT 1 FROM reviews WHERE goal=:target AND old=:old AND new=r.new)
+                AND NOT EXISTS (
+                    SELECT 1 FROM (
+                        SELECT goal,sample FROM history UNION ALL SELECT goal,sample FROM reviews
+                    ) AS evidence WHERE evidence.goal IN (r.goal,:target)
+                    GROUP BY evidence.sample HAVING count(*)>1
+                )
+                GROUP BY r.new,r.goal HAVING count(*)=8 AND sum(r.candidate)=8
+                ORDER BY sum(r.baseline),r.new,r.goal""",
+                {"project": project, "target": goal, "old": old, "problem": problem},
+            )
+            # A failed first round closes a trial at four rows, so eight
+            # successful candidates still require checking second-round wins.
+            for new, source in candidates:
+                if new not in compatible:
+                    continue
+                rows = db.execute(
+                    """SELECT baseline,candidate FROM trials
+                    WHERE project=? AND goal=? AND old=? AND new=? ORDER BY rowid""",
+                    (project, source, old, new),
+                ).fetchall()
+                if self._pass(rows[:4]) and self._pass(rows[4:]):
+                    return old, new, problem, source
+        return None
 
     def review(self, project, goal, old, new, batch):
         """One host-verified paired batch. Two clean rounds grant eligibility for external review only."""
@@ -138,8 +185,12 @@ class TaskLedger:
                 if type(a) is not bool or type(b) is not bool:
                     raise ValueError("expected boolean outcomes")
                 key = (project, goal, sample)
-                if db.execute("SELECT 1 FROM attempts WHERE project=? AND goal=? AND sample=?", key).fetchone():
+                if db.execute("SELECT 1 FROM attempts WHERE project=? AND sample=?", (project, sample)).fetchone():
                     raise ValueError("discovery sample")
+                if db.execute(
+                    "SELECT 1 FROM trials WHERE project=? AND sample=? AND goal<>?", (project, sample, goal)
+                ).fetchone():
+                    raise ValueError("held-out sample from another goal")
                 db.execute("INSERT INTO trials VALUES(?,?,?,?,?,?,?)", (*key, old, new, a, b))
             if not self._pass([(a, b) for _, a, b in batch]):
                 return "rejected"
