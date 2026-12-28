@@ -15,7 +15,7 @@ def learn():
     ctx = CGKContext(llm=RuleLLM({"How": "First in, first out."}))
     loop = LearningLoop(ctx)
     for i in [1, 2]:
-        loop.retriever.add(RetrievalResult(f"mock://source/{i}", "mock-local", f"{i} {CLAIM}", CLAIM))
+        loop.retriever.add(RetrievalResult(f"mock://source{i}/doc", "mock-local", f"{i} {CLAIM}", CLAIM))
     result = loop.run_learning_cycle(**TASK)
     assert ctx.memory.retrieve_verified(result["memory_id"]).content == CLAIM
     assert result["skill_v1"]["promoted"]

@@ -54,9 +54,16 @@ def _units(text):
     return {text[i : i + 2] for i in range(len(text) - 1)}
 
 
+_ACTOR = re.compile(r"爸妈|父母|家人|同事|教练|队友|老师|室友|老板|领导")
+_REACTION = re.compile(r"一定|肯定|抱住|拥抱|鼓掌|欢呼|哭了|落泪|激动|骄傲|高兴|开心")
+_BURDEN = re.compile(r"(?:听起来|感觉|看来|能感觉到).{0,18}(?:不容易|承受了不少|辛苦|压力)")
+
+
 def signatures(text):
     """Short clause and stock-family fingerprints, never raw text."""
     for part in _SPLIT.split(text[:1024]):
+        if _BURDEN.search(part):
+            yield key("act:burden")
         for match in _MODIFIER.finditer(part):
             yield key("modifier:" + match[0])
         clean = _SOFT.sub("", _clean(part))
@@ -75,6 +82,13 @@ def issues(query, reply, seen=(), previous=""):
     evidence = previous + " " + query
     if any(m[0] not in evidence and m[0] != "一点" for m in _TIME.finditer(reply)):
         flags.add("time")
+    for clause in re.split("[。！？!?]", reply):
+        if (
+            _REACTION.search(clause)
+            and not re.search("如果|假如|要是", clause)
+            and any(actor not in evidence for actor in _ACTOR.findall(clause))
+        ):
+            flags.add("inference")
     for match in _ATTRIBUTED.finditer(reply):
         content = re.sub(r"^(?:那|这)(?:个|片|场|份|件|位|条|本|次|段)?", "", match[1])
         if content and not (_units(content) & _units(evidence)):

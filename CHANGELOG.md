@@ -4,6 +4,10 @@ All notable changes are documented here. Version policy: X = major breakthrough,
 Y = feature addition, Z = optimization and fixes. Published releases use immutable
 git tags (vX.Y.Z); the source version and package metadata remain in sync.
 
+## 0.18.0 (unreleased)
+
+- Add scoped task facts, failure review and skill aliases. Tighten source checks and dialogue safeguards.
+
 ## 0.17.0 (2026-12-28)
 
 - Retain explicitly reported calm as a bounded emotional-memory state; do not refresh a historical cue when the user corrects their current feeling. Allow exact local emotional and outcome recalls without a configured model adapter.

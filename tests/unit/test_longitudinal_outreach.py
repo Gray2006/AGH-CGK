@@ -50,8 +50,8 @@ def test_one_invitation_per_event_and_rotation(tmp_path):
 
 
 @pytest.mark.parametrize("name", ["conversational_outreach", "require_source_diversity"])
-def test_opt_in_only(name):
-    assert not getattr(AutonomyPolicy(), name)
+def test_policy_defaults(name):
+    assert getattr(AutonomyPolicy(), name) is (name == "require_source_diversity")
     with pytest.raises(ValueError):
         AutonomyPolicy(**{name: "yes"})
 

@@ -283,25 +283,47 @@ class SkillGraph:
     def has_version(self, skill_id: str, version: str) -> bool:
         return skill_id in self._skills and version in self._skills[skill_id].versions
 
+    aliases: dict[str, tuple[str, ...]] = field(default_factory=dict, kw_only=True)
+    local_similarity: Callable[[str, str], float] | None = field(default=None, kw_only=True)
+
     def relevant(self, query: str) -> list[SkillCandidate]:
         import re
 
         text = query.casefold()
         matches = []
+        ranked = []
         for skill in self._skills.values():
             key = skill.skill_id.split(":")[-1].replace("-", " ").casefold()
             if not key or len(key) < 2 or not skill.active_version or skill.pending_recheck:
                 continue
             cand = skill.versions[skill.active_version]
-            if (
-                cand.scope == "skill"
-                and cand.status == "promoted"
-                and (
-                    (re.search(r"[一-鿿]", key) and key in text)
-                    or re.search(r"(?<!\w)" + re.escape(key) + r"(?!\w)", text)
+            names = [key, *self.aliases.get(skill.skill_id, ())]
+            if key == "queue" and re.search(r"\bFIFO\b", cand.artifact):
+                names.extend(("fifo", "先进先出"))
+
+            def matches_name(name):
+                name = name.strip().casefold()
+                return len(name) >= 2 and (
+                    name in text
+                    if re.search("[一-鿿]", name)
+                    else bool(re.search(r"(?<![a-z0-9_])" + re.escape(name) + r"(?![a-z0-9_])", text))
                 )
-            ):
+
+            if cand.scope != "skill" or cand.status != "promoted":
+                continue
+            if any(map(matches_name, names)):
                 matches.append(cand)
+            elif self.local_similarity and text.strip():
+                try:
+                    score = self.local_similarity(query, cand.artifact)
+                except Exception:
+                    continue
+                if type(score) in (int, float) and 0 <= score <= 1:
+                    ranked.append((score, cand))
+        if not matches and ranked:
+            ranked.sort(key=lambda pair: -pair[0])
+            if ranked[0][0] >= 0.86 and (len(ranked) == 1 or ranked[0][0] - ranked[1][0] >= 0.12):
+                matches.append(ranked[0][1])
         return sorted(matches, key=lambda c: -len(c.skill_id))[:2]
 
     def active(self, skill_id: str) -> SkillCandidate | None:

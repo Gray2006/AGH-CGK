@@ -1046,6 +1046,7 @@ class LearningLoop:
         usd: float = 0.5,
         retrieval_wall_limit_ms: int | None = None,
         evidence_gate: Callable[[list[RetrievalResult], int], bool] | None = None,
+        require_source_diversity: bool = True,
     ) -> dict[str, Any]:
         """Investigate a task. Require independent corroboration or an explicit model check."""
         question = question.strip() or query.strip()
@@ -1108,6 +1109,11 @@ class LearningLoop:
                 supported.append((claim, ids))
         if len(supported) != 1 or len(claims) != 1 or len(refs) != sum(map(len, claims.values())):
             return defer("unresolved evidence")
+        if require_source_diversity is not False:
+            from .cognition import research_quality
+
+            if research_quality([self._sources[r] for r in refs])["verdict"] != "diverse":
+                return defer("unresolved evidence")
         claim, ids = supported[0]
         mid = self.commit_memory(question_id=qid, memory_id="memory:" + qid, content=claim, evidence_refs=ids)
         out.update(ok=True, memory_id=mid, learned=True)

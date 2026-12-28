@@ -93,7 +93,7 @@ class AutonomyPolicy:
     allow_idle_checkin: bool | None = None  # preserve legacy fallback unless contextual mode enabled
 
     conversational_outreach: bool = False
-    require_source_diversity: bool = False
+    require_source_diversity: bool = True
     research_strategy: str = "balanced"
 
     def __post_init__(self):
@@ -1236,6 +1236,7 @@ class CognitiveKernel:
             loop = LearningLoop(ctx, retriever=_BoundedRetriever(self.retriever, lookup))
             result = loop.run_learning_cycle(
                 evidence_gate=evaluate_evidence,
+                require_source_diversity=self.policy.require_source_diversity,
                 question=act["question"],
                 query=lookup,
                 skill_id=skill_id,

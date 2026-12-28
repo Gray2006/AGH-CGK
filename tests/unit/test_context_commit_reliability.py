@@ -222,6 +222,7 @@ def test_tightened_diversity_gate_is_rechecked_before_commit(tmp_path, monkeypat
     rows = sources("queue")
     rows[1] = replace(rows[1], source_uri="local://first/other")
     k = make(tmp_path, provider=MockRetriever(rows))
+    k.policy = replace(k.policy, require_source_diversity=False)
     original = k.skill_store.transaction
 
     @contextmanager
