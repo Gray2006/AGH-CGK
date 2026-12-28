@@ -5,6 +5,8 @@ from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from .composition import search
+
 
 def _check(*fields):
     if any(type(v) is not str or not v.strip() or v != v.strip() or len(v) > 256 for v in fields):
@@ -164,6 +166,36 @@ class TaskLedger:
                 if self._pass(rows[:4]) and self._pass(rows[4:]):
                     return old, new, problem, source
         return None
+
+    def compose(self, project, goal, old, problem, *, operations, evaluate, budget=32):
+        """Replay recorded baseline samples through a pure, host-owned evaluator.
+
+        The evaluator receives (sample ID, tuple of operation IDs). No stored
+        transcripts, generated code, or access to the held-out trials is needed.
+        """
+        _check(project, goal, old, problem)
+        if isinstance(operations, str) or type(budget) is not int or not 1 <= budget <= 256:
+            raise ValueError("expected operations and a budget of 1..256 candidates")
+        steps = tuple(operations)
+        _check(*steps)
+        if not 1 <= len(steps) <= 16 or len(set(steps)) != len(steps):
+            raise ValueError("expected 1..16 distinct operations")
+        with self._db() as db:
+            rows = db.execute(
+                """SELECT sample,problem FROM attempts WHERE project=? AND goal=? AND strategy=?
+                   ORDER BY rowid DESC LIMIT 64""",
+                (project, goal, old),
+            ).fetchall()
+            excluded = {
+                row[0]
+                for row in db.execute(
+                    "SELECT new FROM trials WHERE project=? AND goal=? AND old=?", (project, goal, old)
+                )
+            }
+        if sum(reason == problem for _, reason in rows) < 2 or not any(reason is None for _, reason in rows):
+            raise ValueError("need two matching failures and at least one passing control")
+        outcomes = {sample: reason is None for sample, reason in rows}
+        return search(sorted(steps), outcomes, evaluate, excluded | {old}, budget)
 
     def review(self, project, goal, old, new, batch):
         """One host-verified paired batch. Two clean rounds grant eligibility for external review only."""
