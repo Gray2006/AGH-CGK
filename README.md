@@ -1,7 +1,5 @@
 <div align="center">
 
-<img src="assets/brand/cgk-motion.gif" alt="AGH-CGK 认知演化核 · 理解、积累、进化" width="160" height="160" />
-
 # AGH-CGK
 
 **让 AI 智能体学会持续学习、自然表达、主动探索与可验证的自我迭代。**
