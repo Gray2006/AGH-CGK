@@ -6,6 +6,8 @@ git tags (vX.Y.Z); the source version and package metadata remain in sync.
 
 ## 0.18.0 (unreleased)
 
+- Expand hierarchical goals and select integer probes from observed gaps, with optional cross-task boundary hints.
+
 - Plan from operation dependencies, probe individual steps and retire regressing recommendations using fresh paired observations.
 
 - Compose short pipelines from approved operations and prioritize counterexamples during offline discovery. Add inventory and telemetry examples.

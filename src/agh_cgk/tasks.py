@@ -3,9 +3,11 @@
 import sqlite3
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
 
-from .composition import Contract, ablate, plans, search
+from .composition import Contract, ablate, plans, search, subgoals
+from .exploration import Experiment, next_point, transitions
 
 
 def _check(*fields):
@@ -109,6 +111,86 @@ class TaskLedger:
             if db.execute("SELECT 1 FROM trials WHERE project=? AND sample=?", (task.project, task.sample)).fetchone():
                 raise ValueError("held-out sample")
             db.execute("INSERT INTO attempts VALUES(?,?,?,?,?)", (*key, strategy, problem))
+
+    @staticmethod
+    def _probe_prefix(goal, strategy):
+        return "probe-v1:" + sha256(repr((goal, strategy)).encode()).hexdigest() + ":"
+
+    def _points(self, db, project, goal, strategy):
+        prefix = self._probe_prefix(goal, strategy)
+        rows = db.execute(
+            """SELECT sample, problem FROM attempts
+            WHERE project=? AND goal=? AND strategy=? AND sample GLOB ?""",
+            (project, goal, strategy, prefix + "*"),
+        )
+        points = {}
+        for sample, problem in rows:
+            suffix = sample[len(prefix) :]
+            if suffix.isascii() and suffix.isdecimal() and str(int(suffix)) == suffix:
+                points[int(suffix)] = problem is None
+        return points
+
+    def explore(self, project, goal, strategy, *, low, high, sources=()):
+        """Choose one new input. Sources are explicit compatible (goal, strategy) pairs."""
+        _check(project, goal, strategy)
+        if type(low) is not int or type(high) is not int or not 0 <= low <= high < 2**63:
+            raise ValueError("invalid integer domain")
+        sources = tuple(sources)
+        if len(sources) > 8 or any(type(pair) is not tuple or len(pair) != 2 for pair in sources):
+            raise ValueError("expected up to eight source pairs")
+        with self._db() as db:
+            known = self._points(db, project, goal, strategy)
+            histories = []
+            for name, version in sources:
+                _check(name, version)
+                if name == goal:
+                    raise ValueError("expected a different source goal")
+                histories.append((name, self._points(db, project, name, version)))
+        choice = next_point({x: y for x, y in known.items() if low <= x <= high}, low, high, histories)
+        if choice is None:
+            return None
+        value, reason, source = choice
+        return Experiment(goal, value, reason, self._probe_prefix(goal, strategy) + str(value), source)
+
+    def next_experiment(self, project, strategy, *, targets, groups, low, high, transfer=False):
+        """Find one transition per leaf. Transfer is opt-in for compatible axes only."""
+        _check(project, strategy)
+        leaves = sorted(subgoals(targets, groups, frozenset()))
+        if len(leaves) > 64 or type(transfer) is not bool:
+            raise ValueError("expected up to 64 goals and explicit boolean transfer")
+        if type(low) is not int or type(high) is not int or not 0 <= low <= high < 2**63:
+            raise ValueError("invalid integer domain")
+        _check(*leaves)
+        with self._db() as db:
+            observed = {
+                name: {x: y for x, y in self._points(db, project, name, strategy).items() if low <= x <= high}
+                for name in leaves
+            }
+        completed = [name for name, history in observed.items() if transitions(history)]
+        # Finish a bracketed change before starting another goal. Prefer
+        # coverage elsewhere over repeatedly sampling a uniform region.
+        priority = {"boundary": 0, "transfer": 1, "endpoint": 2, "coverage": 3}
+        choices = []
+        for name, points in observed.items():
+            if name in completed:
+                continue
+            sources = [(source, observed[source]) for source in completed[:8]] if transfer else []
+            choice = next_point(points, low, high, sources)
+            if choice:
+                value, reason, source = choice
+                experiment = Experiment(name, value, reason, self._probe_prefix(name, strategy) + str(value), source)
+                choices.append(
+                    ((priority[reason], len(points) if reason == "coverage" else -len(points), name), experiment)
+                )
+        if choices:
+            return min(choices, key=lambda item: item[0])[1]
+        return None
+
+    def boundaries(self, project, goal, strategy):
+        _check(project, goal, strategy)
+        with self._db() as db:
+            points = self._points(db, project, goal, strategy)
+        return [(x, x + 1) for x in transitions(points)]
 
     def propose(self, project, goal):
         """Nominate only observed alternatives. Never convert a nomination to authority."""

@@ -117,3 +117,29 @@ def ablate(plan, samples, evaluate):
                 results[step] = sample
                 break
     return results
+
+
+def subgoals(targets, groups, available):
+    """Resolve nested all-of goals to distinct leaf requirements for compose."""
+    Contract(available, targets)
+    if len(groups) > 64:
+        raise ValueError("too many subgoal groups")
+    resolved = {}
+    visiting = set()
+
+    def expand(name):
+        if name in available:
+            return frozenset()
+        if name not in groups:
+            return frozenset([name])
+        if name in visiting:
+            raise ValueError("cyclic subgoal")
+        if name not in resolved:
+            children = groups[name]
+            Contract(frozenset(), children)
+            visiting.add(name)
+            resolved[name] = frozenset().union(*(expand(c) for c in sorted(children)))
+            visiting.remove(name)
+        return resolved[name]
+
+    return frozenset().union(*(expand(t) for t in sorted(targets)))
