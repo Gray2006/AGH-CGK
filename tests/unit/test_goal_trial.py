@@ -14,7 +14,7 @@ def test_goal_restore(tmp_path):
     r.converse(user_message=PLAN, reply_text="好。")
     path = tmp_path / "state.json"
     r.persist_state(path)
-    assert "学陶艺" not in path.read_text()
+    assert "学陶艺" not in path.read_text(encoding="utf-8")
     r = chat(goal_memory=True)
     r.load_state(path)
     r.ctx.llm = None
