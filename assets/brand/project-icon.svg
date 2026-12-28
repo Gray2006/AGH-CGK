@@ -1,6 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><g fill="none" stroke="#315B51" stroke-width="21" stroke-linecap="square" stroke-linejoin="round">
-        <path d="M100 43 128 27 207 73 207 111"/><path d="M88 50 49 73 49 180 83 199"/><path d="M99 208 128 225 207 180 207 137 169 137"/>
-        </g><g fill="none" stroke="#A9D8C1" stroke-width="15" stroke-linecap="square" stroke-linejoin="round">
-        <path d="M100 43 128 27 207 73 207 111"/><path d="M88 50 49 73 49 180 83 199"/><path d="M99 208 128 225 207 180 207 137 169 137"/>
-        </g><path d="M122 176V134C94 132 78 111 73 90c28 3 46 18 55 36 10-22 32-39 59-48-2 28-22 52-53 58v40l-6 9z" fill="#EBC178" stroke="#8D642D" stroke-width="2.5" stroke-linejoin="round"/>
-        <path d="M128 195l7 7-7 7-7-7z" fill="#A9D8C1" stroke="#315B51" stroke-width="2"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="17 17 222 222" role="img" aria-labelledby="title"><title id="title">AGH-CGK — Evolving Cognition Core, refined</title>
+<defs><radialGradient id="bg"><stop offset="0" stop-color="#214936"/><stop offset=".55" stop-color="#112F27"/><stop offset="1" stop-color="#061A17"/></radialGradient><linearGradient id="sage" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#DDF0DB"/><stop offset=".28" stop-color="#C4DECB"/><stop offset=".58" stop-color="#9BBCAC"/><stop offset="1" stop-color="#759E8D"/></linearGradient><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF0C5"/><stop offset=".35" stop-color="#EDC780"/><stop offset=".64" stop-color="#D5AA63"/><stop offset="1" stop-color="#A67B43"/></linearGradient><radialGradient id="halo"><stop offset="0" stop-color="#E7B56E" stop-opacity=".18"/><stop offset="1" stop-color="#E7B56E" stop-opacity="0"/></radialGradient></defs>
+
+
+<g transform="translate(9 9) scale(.93)">
+<path d="M106 38 L128 25 L212 73 L212 104" fill="none" stroke="#081B16" stroke-width="18.7" stroke-linecap="square" stroke-linejoin="round"/>
+<path d="M106 38 L128 25 L212 73 L212 104" fill="none" stroke="#618D7A" stroke-width="16.9" stroke-linecap="square" stroke-linejoin="round"/>
+<path d="M106 38 L128 25 L212 73 L212 104" fill="none" stroke="url(#sage)" stroke-width="14.2" stroke-linecap="square" stroke-linejoin="round"/>
+<path d="M106 38 L128 25 L212 73 L212 104" fill="none" stroke="#E3F5DD" stroke-opacity=".5" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="round"/>
+<path d="M174 135 L212 135 L212 181 L128 229 L101 213" fill="none" stroke="#081B16" stroke-width="18.7" stroke-linecap="square" stroke-linejoin="round"/>
+<path d="M174 135 L212 135 L212 181 L128 229 L101 213" fill="none" stroke="#618D7A" stroke-width="16.9" stroke-linecap="square" stroke-linejoin="round"/>
+<path d="M174 135 L212 135 L212 181 L128 229 L101 213" fill="none" stroke="url(#sage)" stroke-width="14.2" stroke-linecap="square" stroke-linejoin="round"/>
+<path d="M174 135 L212 135 L212 181 L128 229 L101 213" fill="none" stroke="#E3F5DD" stroke-opacity=".5" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="round"/>
+<path d="M74 197 L44 180 L44 76 L90 49" fill="none" stroke="#081B16" stroke-width="18.7" stroke-linecap="square" stroke-linejoin="round"/>
+<path d="M74 197 L44 180 L44 76 L90 49" fill="none" stroke="#618D7A" stroke-width="16.9" stroke-linecap="square" stroke-linejoin="round"/>
+<path d="M74 197 L44 180 L44 76 L90 49" fill="none" stroke="url(#sage)" stroke-width="14.2" stroke-linecap="square" stroke-linejoin="round"/>
+<path d="M74 197 L44 180 L44 76 L90 49" fill="none" stroke="#E3F5DD" stroke-opacity=".5" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="round"/>
+
+<g transform="translate(128 128) scale(1.0096) translate(-128 -128)">
+<path d="M122 129 Q92 126 84 88 Q115 92 128 113 Q139 85 174 76 Q170 113 134 128 L134 171 L128 180 L122 171 Z" fill="#604421" stroke="#AB8042" stroke-width="1.7" transform="translate(0 1.4)"/>
+<path d="M122 129 Q92 126 84 88 Q115 92 128 113 Q139 85 174 76 Q170 113 134 128 L134 171 L128 180 L122 171 Z" fill="url(#gold)" stroke="#F3D595" stroke-width=".65" stroke-linejoin="round"/>
+<path d="M128 168V130 Q116 110 92 95 M128 130Q149 104 166 85" fill="none" stroke="#956A38" stroke-opacity=".64" stroke-width=".9" stroke-linecap="round"/>
+</g>
+<path d="M128 192 L136 200 L128 208 L120 200 Z" fill="#C3DECB" stroke="#E4F2DB" stroke-width=".4"/>
+</g></svg>
