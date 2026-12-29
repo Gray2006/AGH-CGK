@@ -4,6 +4,16 @@ All notable changes are documented here. Version policy: X = major breakthrough,
 Y = feature addition, Z = optimization and fixes. Published releases use immutable
 git tags (vX.Y.Z); the source version and package metadata remain in sync.
 
+## 1.1.0 (2026-12-29)
+
+- Compact dialogue context and UTF-8 requests, filter history by time in SQLite and trim distribution metadata and unused artwork.
+- 1,275 offline regression tests.
+
+- Track time, evidence, conditions and knowledge gaps across project sources.
+- Correct stale preferences and flag unsupported events and durations in drafts.
+- Suspend recommendations on repeated failures and isolate fresh recovery cases.
+- Add governed task verification and a three-domain transfer experiment.
+
 ## 1.0.0 (2026-12-28)
 
 - Establish the public general task API with resumable factorial experiments, matched contrasts, repeated effects and rolling selection from paired policy costs.

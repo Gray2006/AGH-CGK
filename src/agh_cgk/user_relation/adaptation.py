@@ -680,7 +680,11 @@ class DialogueMemory:
             context["词义参考"] = references
         if not context:
             return query
-        data = json.dumps(context, ensure_ascii=False).replace("<", r"\u003c").replace(">", r"\u003e")
+        data = (
+            json.dumps(context, ensure_ascii=False, separators=(",", ":"))
+            .replace("<", r"\u003c")
+            .replace(">", r"\u003e")
+        )
         wrapped = wrap_untrusted(data, source="dialogue")
         if focused:
             return wrapped + "\n请回应下面这条当前消息：\n" + query

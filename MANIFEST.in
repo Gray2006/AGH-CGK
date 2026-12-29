@@ -2,4 +2,5 @@ include CHANGELOG.md GOVERNANCE_CONTRACT_CONSUMER.md
 recursive-include docs *.md *.json *.jsonl *.txt *.patch
 recursive-include examples *.py *.json *.jsonl
 recursive-include tests *.py
-recursive-include assets/brand *.svg *.png *.gif
+prune assets/brand
+recursive-include assets/brand *.svg cgk-refined-icon.png

@@ -59,8 +59,8 @@ def test_monitor_lifecycle(tmp_path):
         observe("1", True, False)
     assert observe("loss", True, False) == "new"
     for i in range(5):
-        assert observe(f"tie{i}", False, False) == "new"
-    assert observe("late", True, False) == "new"
+        assert observe(f"tie{i}", False, False) == ("new" if i < 1 else None)
+    assert observe("late", True, False) is None
     assert db.performance(*PAIR)["joint_failures"] == 5
     assert observe("late2", True, False) == "old"
     assert TaskLedger(db.path).performance(*PAIR)["recommended"] == "old"
