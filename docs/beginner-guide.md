@@ -29,7 +29,8 @@
     - [实际项目怎样接入](#cgk-guide-task-integration)
   - [10. 已有 AI 应用接入 CGK](#cgk-guide-integration)
 - **四、维护与帮助**
-  - [11. 常见问题与排查](#cgk-guide-faq)
+  - [11. 检测更新、备份与升级](#cgk-guide-update)
+  - [12. 常见问题与排查](#cgk-guide-faq)
 
 <a name="cgk-guide-what"></a>
 
@@ -448,9 +449,17 @@ CGK 不会仅凭安装就自动具备所有业务工具，也不是专业工程�
 
 [↑ 返回目录](#cgk-guide-top)
 
+<a name="cgk-guide-update"></a>
+
+## 11. 如何给 CGK 检测新版、保护记忆并升级？
+
+包含可控更新功能的后续正式版可在聊天启动命令后加 `--check-updates`，或单独运行检查命令；发现新版只提示，不自动覆盖原软件。经你选择后，更新工具可在新文件夹准备新版，备份指定的个人状态并检查兼容性，失败时仍可使用原版。开发中的功能说明与操作步骤见 [CGK 软件更新](controlled-updates.md)。当前正式 v1.2.0 还没有该命令。
+
+[↑ 返回目录](#cgk-guide-top)
+
 <a name="cgk-guide-faq"></a>
 
-## 11. 遇到问题怎么办？
+## 12. 遇到问题怎么办？
 
 | 看到的提示 / 情况 | 可以这样处理 |
 | --- | --- |
