@@ -21,6 +21,7 @@ semantic = ["fastembed>=0.10,<0.11"]
 
 [project.scripts]
 cgk-insights = "agh_cgk.insights.cli:main"
+cgk-update = "agh_cgk.update:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

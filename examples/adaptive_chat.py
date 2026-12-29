@@ -42,6 +42,7 @@ def walkthrough() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check-updates", action="store_true", help="启动时检测正式版本，但不安装")
     parser.add_argument("--chat", action="store_true", help="使用已配置的模型")
     parser.add_argument("--state", help="个人偏好文件，省略则不落盘")
     parser.add_argument("--wiki", action="append", default=[], metavar="TERM", help="允许查询的公开词条，可重复")
@@ -55,6 +56,17 @@ def main() -> None:
     )
     parser.add_argument("--units", type=int, default=50000, help="本进程计算预算")
     args = parser.parse_args()
+    if args.check_updates:
+        from agh_cgk.update import UpdateError, check_for_updates
+
+        try:
+            update = check_for_updates()
+            if update.status == "available":
+                print(f"发现 CGK 新版 {update.latest}：{update.url}（不会自动安装）")
+            else:
+                print(f"CGK 版本状态：{update.status}，正式版 {update.latest}")
+        except UpdateError:
+            print("无法检查 CGK 更新，仍可继续使用本地版本。")
     if not args.chat:
         walkthrough()
         return
