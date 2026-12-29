@@ -20,20 +20,6 @@ A lightweight Python cognitive framework for adaptive dialogue, autonomous learn
 
 AGH-CGK 是一个面向智能体开发者的 Python 库。它把**对话偏好、知识检索、技能版本和审计记录**接到同一个会话里。你可以沿用现有模型和工具，逐步接入需要的能力。
 
-## 1.2.0 动态预算与跨任务学习
-
-本版增加可选的动态输出预算、核实证据模式和跨任务策略扩展，减少重复编码与后台作业登记。[接入与对照测试](docs/efficiency-v12.md)
-
-## 1.1.0 事实演化与任务验证
-
-本版加入带来源与时间的事实记录、知识缺口提问、工具执行与独立验证，并修复旧偏好误记和部分虚构经历漏检。升级前请处理监测返回空推荐的情况。连续六次双方都失败时，系统停止推荐并要求重新研究。
-
-[接入与实验报告](docs/cognition-v11.md) · [三类任务迁移示例](examples/domain_transfer.py)
-
-## 1.0.0 通用任务学习
-
-通用任务接口支持多参数实验、单因素配对比较、跨数据集验证和策略成本跟踪。查询之前的实验结果可以继续未完成的任务。运行 `python examples/policy_learning.py` 可比较使用历史记录选策略和固定策略的调用成本。详见[接入、兼容性与 BoardPhase 验证](docs/general-learning-v1.md)。正式版本请以 GitHub Releases 为准。
-
 ## 在对话之外使用 CGK
 
 同一块板的供电要求从 12 V 改为 5 V，回放旧检查时该用哪个值？宿主可以按项目、对象和时间保存带来源的事实，按当时的规格复核结果。任务反复失败时，CGK 可以从实际成功过的替代方案中提名候选，再用两批新样本比较。通过复核后仍由宿主决定是否启用。
@@ -45,6 +31,8 @@ AGH-CGK 是一个面向智能体开发者的 Python 库。它把**对话偏好�
 运行 `python examples/compose_tasks.py` 可以观察 CGK 从重复失败中组合操作，在库存补货和传感器读数清洗两个合成任务上寻找反例，再用新样本复核。宿主负责提供操作、判分和执行权限。无需聊天模型或网络。
 
 安装后运行 `python examples/general_tasks.py` 即可离线体验规格变更、研究来源核对和排序策略比较。三个示例都使用合成数据。另可运行 `python examples/version_transfer.py`，用本仓库发布记录检验从整数排序向版本比较的策略迁移。[任务接入与边界](docs/general-tasks.md)
+
+[通用任务学习](docs/general-learning-v1.md) · [事实演化与任务验证](docs/cognition-v11.md) · [动态预算与轻量化](docs/efficiency-v12.md)
 
 ## 核心能力
 
