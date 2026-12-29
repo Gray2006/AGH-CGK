@@ -13,10 +13,25 @@ from copy import deepcopy
 from dataclasses import asdict, replace
 from pathlib import Path
 
-from .adapters.agh_adapter import sha256_hex
-from .loop import CGKContext, LearningLoop
-from .retrieval.real_sources.sources import LocalCorpusRetriever
-from .skills.graph import Skill, SkillCandidate
+# Preserve explicit imports of the historical module aliases without loading
+# the learning stack for queue inspection or idle polls.
+_LAZY = {
+    "sha256_hex": ".adapters.agh_adapter",
+    "CGKContext": ".loop",
+    "LearningLoop": ".loop",
+    "LocalCorpusRetriever": ".retrieval.real_sources.sources",
+    "Skill": ".skills.graph",
+    "SkillCandidate": ".skills.graph",
+}
+__all__ = ["SkillStore", "Worker", "db_savepoint", "main", *_LAZY]
+
+
+def __getattr__(name):
+    from importlib import import_module
+
+    if name not in _LAZY:
+        raise AttributeError(name)
+    return getattr(import_module(_LAZY[name], __package__), name)
 
 
 class SkillStore:
@@ -47,6 +62,9 @@ class SkillStore:
             raise ValueError("damaged skill snapshot")
         if cache is not None and cache[0] == digest:
             return cache
+        from .adapters.agh_adapter import sha256_hex
+        from .skills.graph import Skill, SkillCandidate
+
         data = json.loads(body)
         if data["schema"] != 1:
             raise ValueError("unknown snapshot format")
@@ -158,6 +176,8 @@ class SkillStore:
 
     @contextmanager
     def edit(self):
+        from .loop import CGKContext, LearningLoop
+
         with self.transaction() as db:
             ctx = CGKContext()
             self._restore(db, ctx)
@@ -165,6 +185,8 @@ class SkillStore:
             self._save(db, ctx)
 
     def record_outcome(self, skill_id, version, *, sample_id, passed):
+        from .loop import CGKContext, LearningLoop
+
         with self.transaction() as db:
             ctx = CGKContext()
             self._restore(db, ctx)
@@ -199,6 +221,16 @@ class Worker:
         self.replay = replay
         self.contract = contract
         self.checks = Path(checks) if checks else None
+        self._validated_feed = None
+
+    def _idle(self, topics):
+        # A concurrent worker may have changed the queue or removed a topic.
+        # Check both conditions in one snapshot, then reselect under the normal
+        # transaction on any miss. Never cache job state or evidence.
+        with self.store.transaction() as db:
+            if db.execute("SELECT 1 FROM jobs WHERE due<=? LIMIT 1", (time.time(),)).fetchone():
+                return False
+            return all(db.execute("SELECT 1 FROM jobs WHERE topic=?", (topic,)).fetchone() for topic in topics)
 
     def tick(self):
         """Discover topics from a trusted local feed. Process at most one due topic."""
@@ -206,13 +238,6 @@ class Worker:
             raw = stream.read(8_388_609)
         if len(raw) > 8_388_608:
             raise ValueError("local feed exceeds 8 MiB")
-        rows = [json.loads(line) for line in raw.splitlines() if line.strip()]
-        if len(rows) > 10000 or any(
-            not isinstance(row, dict)
-            or any(not isinstance(row.get(k, ""), str) for k in ("topic", "content", "uri", "claim", "type", "license"))
-            for row in rows
-        ):
-            raise ValueError("invalid local feed")
         # Read the independent rules once per tick, outside the write transaction.
         # Their content participates in the job fingerprint, not just the corpus.
         rules = None
@@ -222,14 +247,29 @@ class Worker:
             if len(raw_rules) > 1_048_576:
                 raise ValueError("acceptance rules exceed 1 MiB")
             rules = json.loads(raw_rules)
+            del raw_rules
             if not isinstance(rules, dict):
                 raise ValueError("acceptance rules must be an object")
+        digest = hashlib.sha256(raw).digest()
+        cached = self._validated_feed
+        if cached and cached[0] == digest and self._idle(cached[1]):
+            return "idle"
+        self._validated_feed = None
+        rows = [json.loads(line) for line in raw.splitlines() if line.strip()]
+        del raw
+        if len(rows) > 10000 or any(
+            not isinstance(row, dict)
+            or any(not isinstance(row.get(k, ""), str) for k in ("topic", "content", "uri", "claim", "type", "license"))
+            for row in rows
+        ):
+            raise ValueError("invalid local feed")
         topics = dict.fromkeys(row.get("topic", "").strip() for row in rows)
+        valid = tuple(t for t in topics if 2 <= len(t) <= 80 and ":" not in t)
+        del topics
+        if len(valid) <= 256:
+            self._validated_feed = (digest, valid)
         with self.store.transaction() as db:
-            db.executemany(
-                "INSERT OR IGNORE INTO jobs(topic,due) VALUES(?,0)",
-                ((topic,) for topic in topics if 2 <= len(topic) <= 80 and ":" not in topic),
-            )
+            db.executemany("INSERT OR IGNORE INTO jobs(topic,due) VALUES(?,0)", ((t,) for t in valid))
             job = db.execute(
                 "SELECT topic,failures,fingerprint FROM jobs WHERE due<=? ORDER BY due,topic LIMIT 1", (time.time(),)
             ).fetchone()
@@ -237,7 +277,10 @@ class Worker:
                 return "idle"
             topic, failures, previous = job
             selected = [r for r in rows if not r.get("topic") or r["topic"].strip() == topic]
+            del rows
             expected = rules.get(topic) if rules is not None else None
+            from .adapters.agh_adapter import sha256_hex
+
             fingerprint = sha256_hex({"rows": selected, "rules_enabled": rules is not None, "expected": expected})
             try:
                 with db_savepoint(db):
@@ -254,6 +297,9 @@ class Worker:
             return stage
 
     def _learn(self, db, topic, rows, expected=None):
+        from .loop import CGKContext, LearningLoop
+        from .retrieval.real_sources.sources import LocalCorpusRetriever
+
         ctx = CGKContext()
         self.store._restore(db, ctx)
         ctx.skills.replay_checker = self.replay

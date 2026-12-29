@@ -20,9 +20,9 @@ A lightweight Python cognitive framework for adaptive dialogue, autonomous learn
 
 AGH-CGK 是一个面向智能体开发者的 Python 库。它把**对话偏好、知识检索、技能版本和审计记录**接到同一个会话里。你可以沿用现有模型和工具，逐步接入需要的能力。
 
-## 1.2.0 开发中
+## 1.2.0 动态预算与跨任务学习
 
-当前正式版为 1.1.0。开发分支增加可选的动态输出预算、核实证据模式和跨任务策略扩展，减少重复编码与后台作业登记。[接入与对照测试](docs/efficiency-v12.md)
+本版增加可选的动态输出预算、核实证据模式和跨任务策略扩展，减少重复编码与后台作业登记。[接入与对照测试](docs/efficiency-v12.md)
 
 ## 1.1.0 事实演化与任务验证
 

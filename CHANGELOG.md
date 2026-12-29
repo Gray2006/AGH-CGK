@@ -4,7 +4,10 @@ All notable changes are documented here. Version policy: X = major breakthrough,
 Y = feature addition, Z = optimization and fixes. Published releases use immutable
 git tags (vX.Y.Z); the source version and package metadata remain in sync.
 
-## 1.2.0 (unreleased)
+## 1.2.0 (2026-12-29)
+
+- Defer background learning imports and skip redundant feed parsing on idle polls. Preserve queue checks and acceptance rule validation.
+- 1,286 offline regression tests.
 
 - Add opt-in adaptive output ceilings, preserve historical trial identities and skip routine greeting retries.
 - Reuse local encoder results by actual input and clear them on forgetting. Deduplicate background job submissions.
