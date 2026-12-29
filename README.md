@@ -18,9 +18,25 @@ A lightweight Python cognitive framework for adaptive dialogue, autonomous learn
 
 </div>
 
-AGH-CGK 是一个面向智能体开发者的 Python 库。它把**对话偏好、知识检索、技能版本和审计记录**接到同一个会话里。你可以沿用现有模型和工具，逐步接入需要的能力。
+**CGK（认知演化核）让已有 AI 从一次性的回答，转向可积累、可验证、可更新的经验。**  
+它是可嵌入的轻量 Python 认知内核，不替换模型，也不限于聊天。
 
-> **第一次使用 CGK？** 不需要自己编程，从 [零基础 AI 接入使用指南](docs/beginner-guide.md) 开始：安装、免费体验、连接 GPT / DeepSeek 或本地模型、记忆与反馈、通用任务学习（不限于聊天）、已有 AI 应用的接入方式及常见问题。
+> **理解语境 → 发现缺口 → 学习与实验 → 独立验证 → 应用经验 → 监测与回退**
+
+[零基础 AI 接入指南（无需自己编程）](docs/beginner-guide.md) · [通用任务演示](docs/beginner-guide.md#cgk-guide-tasks) · [技术接入](docs/usage.md)
+
+## 核心能力
+
+**与仅保存聊天记录或追加提示词的方案不同，CGK 将记忆、主动探索、任务学习和安全迭代组成同一个受治理的闭环。**
+
+- **长期记忆与动态情绪表达**：保存经许可的个人偏好、事实及情绪变化，按具体语境调整沟通方式，并允许纠正、撤销。[记忆与风格](docs/durable-memory-style.md)
+- **自主好奇与知识演化**：在授权主题和预算内发现知识缺口、查阅并核对来源；带出处和时间的事实可区分旧记录与新版本。[后台学习](docs/background.md) · [事实演化](docs/cognition-v11.md)
+- **通用任务学习与跨任务迁移**：记录真实操作结果和失败经验，组合候选策略，用新样本复核后再选择是否采用；不限于情感对话。[通用任务](docs/general-tasks.md)
+- **可验证的自我迭代**：候选经过证据、独立验收及治理门，保留技能版本、签名事件和回滚点；表现退化则暂停或回退。[认知架构](docs/cognitive-architecture.md) · [策略验收](docs/policy-trial.md)
+- **受控主动交流**：根据近期事件、未完话题及功能性内部动机决定是否提议开启话题，遵守许可、静默时段与频率限制；消息由宿主发送。[主动交流](docs/contextual-initiative.md) · [跨会话实测](docs/longitudinal-outreach.md)
+- **轻量化、不绑定模型**：本地执行精确回忆、筛选、预算与验证等可确定任务，按需调用 GPT、DeepSeek 等兼容模型；不强制每轮多次推理。[模型评估](docs/model-evaluation.md) · [Token 与性能](docs/autonomy-evaluation.md)
+
+> **可离线验证：** [正式 v1.2.0](https://github.com/Gray2006/AGH-CGK/releases/tag/v1.2.0) 发布回归 1,286 项通过。CGK 是实验性认知架构，不代表 AGI、真实情绪或模型权重自动训练；外部工具、权限及独立验收标准由宿主提供。
 
 ## 在对话之外使用 CGK
 
@@ -36,13 +52,7 @@ AGH-CGK 是一个面向智能体开发者的 Python 库。它把**对话偏好�
 
 [通用任务学习](docs/general-learning-v1.md) · [事实演化与任务验证](docs/cognition-v11.md) · [动态预算与轻量化](docs/efficiency-v12.md)
 
-## 核心能力
-
-- **人性化对话与情感表达**：理解当前语境、混合情绪与明确的沟通偏好，减少直白、机械及重复表达。分层长期记忆、重要事件摘要和场景化反馈学习可跨会话恢复、调整及撤销；相近情绪场景可在明确反馈支持下迁移表达偏好。[长期记忆与风格](docs/durable-memory-style.md)
-- **自主好奇与知识学习**：在宿主授权的主题、检索来源和预算内发现知识缺口，主动查阅资料，核验证据，并在独立验收通过后迭代技能；支持后台运行与跨进程恢复。[自主学习与后台指南](docs/background.md)
-- **情境与内部动机驱动的主动交流**：获得用户许可后，结合近期事件、未完话题、已确认公开动态及内部功能性好奇与任务评价，自主决定是否开启话题。支持静默时段、冷却、每日上限、话题静音和撤回，实际发送由宿主适配器实现。[接入与真实对话样例](docs/contextual-initiative.md) · [事件边界与本地模型对照](docs/initiative-boundaries.md) · [跨会话跟进与 7B 对照](docs/longitudinal-outreach.md)
-- **持续自我评估与安全迭代**：记录表达问题、重复、降级和明确反馈，调整相关策略；通过证据、独立验收、签名事件和版本图谱限制技能变更，允许回滚或停止引用。生成策略候选还可进行离线成本、固定场景和原样复述验收，通过后由宿主明确批准并可撤回，不增加日常对话调用。[认知架构](docs/cognitive-architecture.md) · [策略迭代验收](docs/policy-trial.md)
-- **轻量化与模型兼容**：本地执行候选筛选、精确复述、局部记忆和评估，按预算控制改写；主动交流未触发时不调用模型，触发后最多生成一次，无额外强制依赖。兼容 OpenAI、Anthropic 和 DeepSeek API；可配置 `deepseek-flash` 使用非思考模式进行日常对话。[模型评估](docs/model-evaluation.md) · [DeepSeek 实验](docs/deepseek-evaluation.md) · [Token 与性能](docs/autonomy-evaluation.md)
+## 对话体验与记忆示例
 
 ### 从日常聊天里记住一件小事
 
