@@ -296,3 +296,57 @@ def test_guarded_facts_and_zero_call_recall_keep_behavior():
 
 def test_dedupe_only_equal_fixed_clauses():
     assert compact_fixed_guidance("先听。保留事实。", "先听。", "回应细节。") == "先听。保留事实。回应细节。"
+
+
+def test_adaptive_ceiling():
+    policy = DialogueGenerationPolicy(adaptive_limits=True)
+    rel = RelationLayer(context(SamplingMock("你好呀！")), generation_policy=policy)
+    out = rel.converse(user_message="你好", learn_unknown=False)
+    assert rel.ctx.llm.calls[0]["max_tokens"] == out["generation_control"]["output_limit"] == 64
+    assert policy.output_limit("你好", 32) == 32
+    assert policy.output_limit("你好", 256, protected=True) == 256
+    assert policy.output_limit("简短回答：请详细解释步骤", 256) == 256
+    assert policy.output_limit("我有点累", 256, length="short") == 128
+    assert policy.output_limit("我有点累", 256, length="full") == 256
+    assert DialogueGenerationPolicy().output_limit("你好", 256) == 256
+    from agh_cgk.insights.policy_trial import policy_digest
+
+    assert policy_digest(policy) != policy_digest(DialogueGenerationPolicy())
+
+
+def test_encoder_reuse_and_forgetting():
+    calls = []
+
+    def encoder(text):
+        calls.append(text)
+        return [1, 2]
+
+    rel = make(semantic_encoder=encoder)
+    prefix = "甲" * 800
+    rel.semantic.similarity(prefix + "a", prefix + "b")
+    assert calls == [prefix]
+    rel.forget_observations()
+    assert not rel.semantic._cache
+    rel.semantic.similarity("abc", "def")
+    rel.semantic.encoder = lambda s: [1, 0] if s == "abc" else [0, 1]
+    assert rel.semantic.similarity("abc", "def") == 0
+
+
+@pytest.mark.parametrize("enabled,calls", [(True, 1), (False, 2)])
+def test_routine_greeting(enabled, calls):
+    rel = RelationLayer(
+        context(SamplingMock("早安！", "早上好。")), generation_policy=DialogueGenerationPolicy(adaptive_limits=enabled)
+    )
+    rel.quality._recent_replies = ["早安！", "早安！"]
+    out = rel.converse(user_message="你好", learn_unknown=False)
+    assert out["llm_calls"] == calls
+    if enabled:
+        assert out["generation_control"]["optional_gate"] == "routine_greeting"
+
+
+def test_transition_does_not_infer_causation():
+    from agh_cgk.user_relation.continuity import SCENES, transition_hint
+
+    prior = {"prior_scene": SCENES["anxiety"]}
+    assert "原因" in transition_hint(prior, "我今天好累", "fatigue")
+    assert not transition_hint(prior, "我今天好累，别记", "fatigue")

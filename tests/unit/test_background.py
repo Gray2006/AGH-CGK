@@ -279,3 +279,72 @@ def test_rule_blocks_parent_even_when_active_passes(parts, tmp_path):
     assert result["suspended"]
     store.refresh(ctx)
     assert not ctx.skills.relevant("星桥")
+
+
+def test_duplicate_topics_keep_evidence(parts, monkeypatch):
+    store, feed = parts
+    feed.write_text('{"topic":" 测试 ","content":"A"}\n{"topic":"测试","content":"B"}', encoding="utf8")
+    worker = Worker(store, feed)
+    seen = []
+
+    def learn(db, topic, rows, expected):
+        seen.extend(r["content"] for r in rows)
+        return "promoted"
+
+    monkeypatch.setattr(worker, "_learn", learn)
+    worker.tick()
+    assert len(store.status()) == 1 and seen == ["A", "B"]
+
+
+def test_idle_cache_rechecks_jobs_content_and_rules(parts, tmp_path, monkeypatch):
+    store, feed = parts
+    checks = tmp_path / "rules.json"
+    checks.write_text("{}", encoding="utf8")
+    feed.write_text('{"topic":"demo","content":"A"}', encoding="utf8")
+    worker = Worker(store, feed, checks=checks)
+    seen = []
+
+    def learn(db, topic, rows, expected):
+        seen.append((topic, rows, expected))
+        return "promoted"
+
+    monkeypatch.setattr(worker, "_learn", learn)
+    assert worker.tick() == "promoted"
+    assert worker.tick() == "idle"
+    checks.write_text("[]", encoding="utf8")
+    with pytest.raises(ValueError, match="acceptance rules"):
+        worker.tick()
+    checks.write_text('{"demo":"test"}', encoding="utf8")
+    due(store)
+    assert worker.tick() == "promoted" and seen[-1][-1] == "test"
+    with store.transaction() as db:
+        db.execute("DELETE FROM jobs")
+    assert worker.tick() == "promoted"
+    store.enqueue("other")
+    assert worker.tick() == "promoted" and seen[-1][0] == "other"
+    stamp = feed.stat()
+    feed.write_text('{"topic":"next","content":"B"}', encoding="utf8")
+    os.utime(feed, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+    assert worker.tick() == "promoted" and seen[-1][0] == "next"
+    feed.write_text('{"topic":1}', encoding="utf8")
+    with pytest.raises(ValueError, match="invalid local feed"):
+        worker.tick()
+
+
+def test_background_lazy_exports():
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            """
+import sys
+import agh_cgk.background as bg
+assert "agh_cgk.loop" not in sys.modules
+from agh_cgk.background import CGKContext, SkillCandidate, LocalCorpusRetriever
+assert CGKContext is bg.CGKContext
+assert SkillCandidate is bg.SkillCandidate
+assert LocalCorpusRetriever is bg.LocalCorpusRetriever
+""",
+        ],
+        check=True,
+    )

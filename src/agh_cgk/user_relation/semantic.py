@@ -80,14 +80,25 @@ class SemanticDetector:
         if not 0.8 <= self.threshold <= 1:
             raise ValueError("semantic threshold must be 0.8..1")
 
+    _provider: object = field(default=None, init=False, repr=False, compare=False)
+
+    def clear(self):
+        self._cache.clear()
+        self._provider = None
+
     def _vector(self, text: str) -> tuple[float, ...]:
+        if self.encoder is not self._provider:
+            self.clear()
+            self._provider = self.encoder
+        text = text[:800]
         key = hashlib.sha256(text.encode()).hexdigest()
         if key in self._cache:
+            self._cache[key] = self._cache.pop(key)
             return self._cache[key]
         if self.encoder is None:
             return ()
         try:
-            values = tuple(float(x) for x in self.encoder(text[:800]))
+            values = tuple(float(x) for x in self.encoder(text))
             if not 2 <= len(values) <= 4096 or not all(math.isfinite(x) for x in values):
                 return ()
             norm = math.sqrt(sum(x * x for x in values))

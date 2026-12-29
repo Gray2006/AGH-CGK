@@ -50,8 +50,11 @@ class DialogueGenerationPolicy:
     optional_window: int = 16
     max_optional_revisions: int = 1
     max_optional_share: float = 0.12
+    adaptive_limits: bool = False
 
     def __post_init__(self):
+        if type(self.adaptive_limits) is not bool:
+            raise ValueError("adaptive_limits must be boolean")
         if type(self.sampling_enabled) is not bool or type(self.economy_enabled) is not bool:
             raise ValueError("generation switches must be boolean")
         for value in (
@@ -73,6 +76,27 @@ class DialogueGenerationPolicy:
             raise ValueError("guarded/revision temperatures must be <=0.3/0.5")
         if self.gentle_temperature > 0.5:
             raise ValueError("gentle temperature must be <=0.5")
+
+    def simple_greeting(self, query):
+        return self.adaptive_limits and bool(
+            re.fullmatch(r"(?:你好呀?|嗨|早安|晚安|谢谢你?|hi|hello|thanks)[！!。 .~～]*", query.strip(), re.I)
+        )
+
+    def output_limit(self, query, ceiling, *, protected=False, length="normal"):
+        """Only shorten explicit or narrowly recognized small talk. Never expand a host cap."""
+        if not self.adaptive_limits or protected or length == "full" or type(ceiling) is not int:
+            return ceiling
+        text = query.strip()
+        if self.simple_greeting(text):
+            return min(ceiling, 64)
+        if len(text) <= 64 and not re.search(r"详细|展开|解释|步骤|代码|分析|列出|逐条|[？?\d]|\n", text):
+            if re.match(r"^(?:一句话回答|简短回答|简短回复)[：:，,].+", text):
+                return min(ceiling, 128)
+            if length == "short" and re.fullmatch(
+                r"我(?:今天|现在)?(?:有点|很|挺)?(?:开心|疲惫|累|高兴|紧张|失落)[啦了呀。！!]*", text
+            ):
+                return min(ceiling, 128)
+        return ceiling
 
     def decide(
         self,

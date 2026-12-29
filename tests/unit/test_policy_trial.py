@@ -259,3 +259,19 @@ def test_swapping_forbidden_literals_still_vetoes_cheaper_policy():
     report = review_trial(old, new, rules)
     assert report["case_regressions"] == ["listen"]
     assert not report["eligible_for_host_review"]
+
+
+def test_adaptive_limits_require_own_telemetry():
+    policy = replace(ADAPTIVE, adaptive_limits=True)
+    data = rows(policy, input_cost=20)
+
+    def matches():
+        return review_trial(run(), PolicyRun(IDENTITY, policy, as_log(data)), RULES)["gates"]["policy_telemetry"]
+
+    assert not matches()
+    for row in data:
+        if row["model_calls"]:
+            row["generation_control"].update(adaptive_limits=True, output_limit=128)
+    assert matches()
+    data[0]["generation_control"]["output_limit"] = True
+    assert not matches()

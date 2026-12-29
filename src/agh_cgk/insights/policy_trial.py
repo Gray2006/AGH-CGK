@@ -25,7 +25,11 @@ _SCHEMA = "generation-policy-trial-v1"
 def policy_digest(policy: Policy) -> str:
     if policy is not None and type(policy) is not DialogueGenerationPolicy:
         raise TypeError("expected a bounded DialogueGenerationPolicy or None")
-    return sha256_hex({"schema": _SCHEMA, "policy": asdict(policy) if policy is not None else None})
+    snapshot = asdict(policy) if policy is not None else None
+    # Disabled is the legacy policy. Keep historical trial identities reproducible.
+    if snapshot is not None and snapshot["adaptive_limits"] is False:
+        del snapshot["adaptive_limits"]
+    return sha256_hex({"schema": _SCHEMA, "policy": snapshot})
 
 
 @dataclass(frozen=True)
@@ -85,6 +89,10 @@ def _telemetry_matches(policy: Policy, run: DialogueRun) -> bool:
                 return False
             continue
         if not isinstance(control, dict) or not isinstance(control.get("initial"), dict):
+            return False
+        if control.get("adaptive_limits", False) is not policy.adaptive_limits:
+            return False
+        if policy.adaptive_limits and (type(control.get("output_limit")) is not int or control["output_limit"] < 1):
             return False
         for decision in (control["initial"], control.get("revision")):
             if decision is None:

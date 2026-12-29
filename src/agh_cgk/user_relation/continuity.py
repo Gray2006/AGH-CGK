@@ -347,6 +347,12 @@ def transition_hint(reference, text, scene):
     if re.search("别记|不用记|不要保存|忘掉|不想记|不要记|下次|以后|另一次|另一个|新的", text):
         return ""
     prior = reference["prior_scene"]
+    if scene == "mixed" and prior in (SCENES["joy"], SCENES["relief"]):
+        return "给当下并存的感受都留点空间，别催对方选一种心情，也别替对方解释原因。"
+    if scene == "fatigue" and prior in (SCENES["anxiety"], SCENES["anger"]):
+        return "先接住此刻的累，别把之前的情绪当成疲惫的原因，也不急着追问。"
+    if scene == "joy" and prior == SCENES["anxiety"]:
+        return "顺着眼下的开心，不擅自宣布结果或认定之前的担心已经消失。"
     if scene == "relief" and prior in (SCENES["anxiety"], SCENES["fatigue"]):
         return "这次能松口气，顺着当下的轻松回应，不推断结果或认定是同一件事。"
     if scene == "joy" and prior in (SCENES["hurt"], SCENES["anger"]):

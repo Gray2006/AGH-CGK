@@ -881,10 +881,12 @@ class RelationLayer:
         if self.notebook is not None:
             self.notebook.forget_observations()
         self.dialogue.history.clear()
+        self.semantic.clear()
 
     def forget_goal(self, label=None):
         memory = self.dialogue
         memory.history.clear()
+        self.semantic.clear()
         memory.recall_signatures.clear()
         for data in [memory.prefs.goal_links, *(c["prefs"].setdefault("goal_links", {}) for c in memory.checkpoints)]:
             if label is None:
@@ -896,6 +898,7 @@ class RelationLayer:
         """Erase named experiences and their aliases from every snapshot."""
         memory = self.dialogue
         memory.history.clear()
+        self.semantic.clear()
         memory.recall_signatures.clear()
         for data in [
             memory.prefs.named_events,
@@ -912,6 +915,7 @@ class RelationLayer:
             raise ValueError("unknown emotion topic")
 
         self.dialogue.history.clear()
+        self.semantic.clear()
         self.dialogue.recall_signatures.clear()
 
         if topic is None:
@@ -1192,6 +1196,7 @@ class RelationLayer:
             )
             if self.ctx.privacy.mode == AuditMode.PRIVACY_ONLY:
                 self.dialogue.history.clear()
+                self.semantic.clear()
                 self.quality = DialogueQualityChecker()
             refs = [] if private else self._references(user_message)
             local = [
@@ -1341,9 +1346,19 @@ class RelationLayer:
                 "preference": bool(reading and reading.intent == "preference"),
             }
             sampling_decision = generation.decide(user_message, **sampling_args) if generation else None
+            output_limit = (
+                generation.output_limit(
+                    user_message,
+                    max_tokens,
+                    protected=sampling_args["intensive"] or sampling_args["style"] == "verbatim" or bool(refs),
+                    length=preferences.length,
+                )
+                if generation
+                else max_tokens
+            )
             record = self.ctx.call_llm(
                 prompt,
-                max_tokens=max_tokens,
+                max_tokens=output_limit,
                 **(
                     {"temperature": sampling_decision.temperature}
                     if sampling_decision and sampling_decision.temperature is not None
@@ -1398,8 +1413,8 @@ class RelationLayer:
 
         def repeated(candidate: str) -> bool:
             return semantic_eligible and (
-                self.semantic.repeats(candidate, self.quality._recent_replies)
-                or durable_motif_repeat(candidate, motifs)
+                durable_motif_repeat(candidate, motifs)
+                or self.semantic.repeats(candidate, self.quality._recent_replies)
             )
 
         semantic_detected = repeated(text)
@@ -1445,6 +1460,13 @@ class RelationLayer:
                 if not critical and allowed and economical:
                     if private:
                         allowed, optional_gate = False, "private_no_window"
+                    elif (
+                        reasons == ["short_repeat"]
+                        and not fresh_retry
+                        and generation.simple_greeting(user_message)
+                        and generation.simple_greeting(draft)
+                    ):
+                        allowed, optional_gate = False, "routine_greeting"
                     else:
                         allowed, optional_gate = generation.optional_allowed(list(self.dialogue.outcomes.rows.values()))
             if (reasons or fresh_retry) and not allowed:
@@ -1507,7 +1529,7 @@ class RelationLayer:
                             if retry_decision and retry_decision.temperature is not None
                             else {}
                         ),
-                        max_tokens=max_tokens,
+                        max_tokens=max_tokens if critical else output_limit,
                         operation="revise_reply",
                         task_type="dialogue_revision",
                         idempotency_key=f"reply:{rid}:revision",
@@ -1694,6 +1716,8 @@ class RelationLayer:
             generation_control=(
                 {
                     "initial": sampling_initial,
+                    "output_limit": output_limit,
+                    "adaptive_limits": generation.adaptive_limits,
                     "revision": sampling_revision,
                     "optional_gate": optional_gate,
                     "revision_tokens": {"in": revision_input_tokens, "out": revision_output_tokens},
@@ -1906,6 +1930,7 @@ class RelationLayer:
                 status, body = result
                 if status in ("updated", "deleted"):
                     memory.history.clear()
+                    self.semantic.clear()
                 out = self._finish(
                     body,
                     state=None,
@@ -2230,6 +2255,7 @@ class RelationLayer:
                 out["note_status"] = status
                 if status == "withdrawn":
                     memory.history.clear()
+                    self.semantic.clear()
         out.update(
             inferred_appraisal=resolved.to_dict(),
             learned_terms=lookup["learned"],

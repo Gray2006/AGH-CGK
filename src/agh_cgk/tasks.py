@@ -8,7 +8,7 @@ from hashlib import sha256
 from operator import attrgetter
 from pathlib import Path
 
-from .composition import Contract, ablate, plans, search, subgoals
+from .composition import Contract, Pipeline, ablate, plans, search, subgoals, transfer_plans
 from .experiments import Design, contrasts
 from .exploration import Experiment, adaptive_point, next_point, transitions
 from .semantics import Statement, assessment
@@ -117,15 +117,19 @@ class TaskLedger:
             )
             return tuple(Statement(*r) for r in rows)
 
-    def resolve(self, project, subject, relation, *, as_of, condition=""):
-        return assessment(self.history(project, subject, relation, condition=condition, as_of=as_of), as_of)
+    def resolve(self, project, subject, relation, *, as_of, condition="", require_verified=False):
+        return assessment(
+            self.history(project, subject, relation, condition=condition, as_of=as_of),
+            as_of,
+            require_verified=require_verified,
+        )
 
-    def knowledge_gaps(self, project, *, as_of, required=(), limit=8):
+    def knowledge_gaps(self, project, *, as_of, required=(), limit=8, require_verified=False):
         """Return unresolved slots for host review, without searching or exporting values."""
         _check(project)
         if type(limit) is not int or not 1 <= limit <= 64:
             raise ValueError("limit must be 1..64")
-        assessment((), as_of)
+        assessment((), as_of, require_verified=require_verified)
         slots = set()
         for subject, relation in required:
             _check(subject, relation)
@@ -142,11 +146,11 @@ class TaskLedger:
                 grouped.setdefault(key, []).append(event)
                 if event.status in ("current", "tentative"):
                     slots.add(key)
-        priority = {"conflict": 0, "expired": 1, "unconfirmed": 2, "unknown": 3}
+        priority = {"conflict": 0, "expired": 1, "unconfirmed": 2, "unverified": 3, "unknown": 4}
         gaps = []
         for subject, relation, condition in sorted(slots):
             events = grouped.get((subject, relation, condition), [])
-            report = assessment(events, as_of)
+            report = assessment(events, as_of, require_verified=require_verified)
             if report["state"] == "unknown" and events and any(e.status in ("denied", "historical") for e in events):
                 continue
             if report["question"]:
@@ -498,7 +502,20 @@ class TaskLedger:
             raise ValueError("expected 1..16 distinct operations")
         return steps
 
-    def compose(self, project, goal, old, problem, *, operations, evaluate, budget=32, available=None, required=None):
+    def compose(
+        self,
+        project,
+        goal,
+        old,
+        problem,
+        *,
+        operations,
+        evaluate,
+        budget=32,
+        available=None,
+        required=None,
+        transfer=(),
+    ):
         """Replay recorded baseline samples through a pure, host-owned evaluator.
 
         The evaluator receives (sample ID, tuple of operation IDs). No stored
@@ -522,6 +539,24 @@ class TaskLedger:
             raise ValueError("need two matching failures and at least one passing control")
         outcomes = {sample: reason is None for sample, reason in rows}
         candidates = None
+        if transfer:
+            if available is not None or required is not None:
+                raise ValueError("transfer requires unconstrained operations")
+            seeds = {}
+            for seed in transfer:
+                if (
+                    type(seed) is not Pipeline
+                    or type(seed.steps) is not tuple
+                    or not 1 <= len(seed.steps) <= 3
+                    or len(seeds) >= 64
+                ):
+                    raise ValueError("expected up to 64 short pipelines")
+                if not set(seed.steps) <= set(steps) or len(set(seed.steps)) != len(seed.steps):
+                    raise ValueError("incompatible transfer operations")
+                seeds[seed.strategy] = seed.steps
+            match = self.propose_transfer(project, goal, old, problem, allowed=seeds)
+            if match:
+                candidates = transfer_plans(sorted(steps), seeds[match[1]])
         if available is not None or required is not None:
             if not isinstance(operations, dict) or not all(isinstance(op, Contract) for op in operations.values()):
                 raise ValueError("planning requires operation contracts")
