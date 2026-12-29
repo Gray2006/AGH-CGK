@@ -1,5 +1,29 @@
-# Brand assets
+# AGH-CGK · 品牌资产 / Brand assets
 
-The canonical jade-and-gold mark is `project-icon.png` (256×256, transparent corners). `cgk-refined-icon.png` is the same title icon; `cgk-hd-icon.png` is the 768×768 high-resolution raster mark. The current badge and English/Chinese 1280×640 social previews use the approved mark. Existing SVG and motion files remain the compatible earlier flat-design variants; they are not vector versions of the new rendered mark.
+## 宣传图与短视频封面 / Promotional artwork
 
-新版为已确认的青金风格；此前的矢量及动态标志保留为旧版平面衍生资产。
+下方 [promo/](promo/) 是面向传播的正式图片目录。统一命名：`项目名-用途-语言-宽x高.png`（zh 中文，en 英文）。
+
+| 文件 | 用途 | 尺寸 |
+| --- | --- | --- |
+| [AGH-CGK-horizontal-promo-zh-1280x640.png](promo/AGH-CGK-horizontal-promo-zh-1280x640.png) | 中文横版宣传图、仓库分享封面 / Chinese horizontal promotional image | 1280×640 (2:1) |
+| [AGH-CGK-horizontal-promo-en-1280x640.png](promo/AGH-CGK-horizontal-promo-en-1280x640.png) | 英文横版宣传图 / English horizontal promotional image | 1280×640 (2:1) |
+| [AGH-CGK-vertical-short-video-cover-zh-1080x1920.png](promo/AGH-CGK-vertical-short-video-cover-zh-1080x1920.png) | 中文竖版短视频封面 / Chinese short-video cover | 1080×1920 (9:16) |
+
+## 标志、徽章与软件图标 / Marks and application icons
+
+| 文件 | 用途 |
+| --- | --- |
+| [project-icon.png](project-icon.png), [cgk-refined-icon.png](cgk-refined-icon.png) | 同一正式透明标题标志 / canonical title icon, 256×256 |
+| [cgk-hd-icon.png](cgk-hd-icon.png) | 高清品牌标志 / high-resolution mark, 768×768 |
+| [cgk-badge.svg](cgk-badge.svg) | README 品牌徽章 / badge |
+| [project-icon.svg](project-icon.svg) | 旧版平面矢量图 / legacy flat artwork |
+| [cgk-motion.gif](cgk-motion.gif), [cgk-motion.svg](cgk-motion.svg) | 旧版动态标志 / legacy motion |
+
+## 兼容路径 / Stable compatibility paths
+
+- `social-preview-zh.png` 与 `social-preview.png` 是横版宣传图的兼容文件名，内容与 promo/ 中对应的命名版本相同；保留现有链接及检查路径。
+- 标题、徽章、软件及打包引用的图标路径保持不变。旧版矢量及动态标志（若有）是历史平面衍生资产，不代表新版渲染标志的可编辑矢量稿。
+- 宣传图展示项目的定位与已实现机制；正式能力范围以仓库主页、文档及发布说明为准。GitHub Social preview 设置是独立的上传项。
+
+每张宣传图只印本项目自己的 URL；分享时可同时附可点击的仓库链接。
