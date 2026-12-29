@@ -4,6 +4,36 @@
 
 适用版本：AGH-CGK v1.2.0。以下命令使用正式版本，避免下载到正在开发的代码。
 
+<a name="cgk-guide-top"></a>
+
+## 章节导航
+
+- **一、入门与准备**
+  - [1. CGK 到底是什么？](#cgk-guide-what)
+  - [2. 选择适合你的接入方式](#cgk-guide-choose)
+  - [3. 第一次安装](#cgk-guide-install)
+    - [Windows](#cgk-guide-install-windows)
+    - [macOS / Linux](#cgk-guide-install-mac-linux)
+  - [4. 免费离线体验](#cgk-guide-offline)
+- **二、连接 AI 与日常使用**
+  - [5. 接入 GPT / DeepSeek](#cgk-guide-online)
+    - [获取 API 密钥](#cgk-guide-online-key)
+    - [设置模型](#cgk-guide-online-config)
+    - [开始聊天](#cgk-guide-online-chat)
+  - [6. 接入本地 AI](#cgk-guide-local)
+  - [7. 日常对话与反馈](#cgk-guide-use)
+- **三、进阶功能与接入**
+  - [8. 长期记忆、主动学习、主动消息](#cgk-guide-memory)
+  - [9. CGK 的非聊天能力](#cgk-guide-tasks)
+    - [免费运行通用任务演示](#cgk-guide-task-demos)
+    - [实际项目怎样接入](#cgk-guide-task-integration)
+  - [10. 已有 AI 应用接入 CGK](#cgk-guide-integration)
+- **四、维护与帮助**
+  - [11. 检测更新、备份与升级](#cgk-guide-update)
+  - [12. 常见问题与排查](#cgk-guide-faq)
+
+<a name="cgk-guide-what"></a>
+
 ## 1. CGK 到底是什么？
 
 把普通 AI 想成会回答问题的“大脑”，CGK 是帮助它积累经验、调整表达、检查学习结果的“认知内核”。
@@ -23,6 +53,10 @@
 
 CGK 不是需要另开窗口才能使用的聊天软件，也不替代大模型。目前提供 Python 核心库及可交互的命令行示例；没有正式发布的独立图形化聊天客户端、通用远程 API 或 MCP 服务。
 
+[↑ 返回目录](#cgk-guide-top)
+
+<a name="cgk-guide-choose"></a>
+
 ## 2. 选一种接入方式
 
 | 你的情况 | 推荐方式 | 需要准备什么 |
@@ -35,7 +69,13 @@ CGK 不是需要另开窗口才能使用的聊天软件，也不替代大模型�
 
 **重要区别：**在官方聊天网页里发送仓库链接、复制文档或说“请接入 CGK”，不会改变后台运行的模型，也不等于接入成功。必须有实际运行 CGK 的应用或开发环境。手机本身不是这份安装教程的目标设备；建议先在 Windows、macOS 或 Linux 电脑上操作。
 
+[↑ 返回目录](#cgk-guide-top)
+
+<a name="cgk-guide-install"></a>
+
 ## 3. 第一次安装（不用编程）
+
+<a name="cgk-guide-install-windows"></a>
 
 ### Windows 电脑
 
@@ -76,6 +116,8 @@ py -3.13 -m venv .venv
 
 后续命令直接使用这个项目专用的 Python，不需要变更 PowerShell 执行策略。
 
+<a name="cgk-guide-install-mac-linux"></a>
+
 ### macOS / Linux 电脑
 
 先安装或确认 Python 3.12/3.13 和 Git。macOS 可从 [Python 官网](https://www.python.org/downloads/) 与 [Git 官网](https://git-scm.com/downloads) 获取，Linux 可通过系统的软件包管理器安装 Python、其 venv 组件和 Git。
@@ -93,6 +135,10 @@ python3 -m venv .venv
 ```
 
 如果 `python3 --version` 不是 3.12 或 3.13，请安装其中之一，并在创建环境时使用对应的命令，例如 `python3.13 -m venv .venv`。无需使用管理员权限运行 CGK。
+
+[↑ 返回目录](#cgk-guide-top)
+
+<a name="cgk-guide-offline"></a>
 
 ## 4. 先免费体验：不需要任何模型账号
 
@@ -116,7 +162,13 @@ python3 -m venv .venv
 
 如果只想了解认知内核的功能，到这里就可以了。想自己输入消息与真实 AI 聊天，再选择下面的一种方式。
 
+[↑ 返回目录](#cgk-guide-top)
+
+<a name="cgk-guide-online"></a>
+
 ## 5. 接入真实在线 AI（GPT / DeepSeek）
+
+<a name="cgk-guide-online-key"></a>
 
 ### 第 1 步：取得自己的 API 密钥
 
@@ -128,6 +180,8 @@ API 密钥就像允许软件调用模型的密码。请在官方平台创建，�
 网页聊天会员与 API 额度是两回事。正式运行前请在模型平台查看计费说明和用量限制；本指南不要求购买额度。CGK 开源免费，真实模型服务可能收费。
 
 **不要把密钥发送给聊天机器人、写入公开代码、截图或上传到 GitHub。** 下文会让你在自己的终端中输入密钥，输入时隐藏内容，只对当前终端及其启动的进程生效。
+
+<a name="cgk-guide-online-config"></a>
 
 ### 第 2 步：设置模型（任选一种，不要全部执行）
 
@@ -193,6 +247,8 @@ export DEEPSEEK_API_KEY
 ```
 </details>
 
+<a name="cgk-guide-online-chat"></a>
+
 ### 第 3 步：开始聊天
 
 完成上一步之后，在**同一个命令窗口**执行：
@@ -212,6 +268,10 @@ macOS / Linux：
 看到 `你 >` 就可以用中文自己输入消息了。每次回车后等待 `AI >` 的真实回答。这条命令启用了真实模型。首次试用先不要保存个人状态，不要输入敏感信息；`--single-pass` 关闭额外一次改写，适合控制开销，但仍会产生常规模型输入、输出用量。
 
 本示例不会自动打开网页聊天界面。退出后重新打开终端，需要再次设置模型和密钥，再运行同一条聊天命令。
+
+[↑ 返回目录](#cgk-guide-top)
+
+<a name="cgk-guide-local"></a>
 
 ## 6. 另一种方式：把 AI 模型放在自己电脑上
 
@@ -248,6 +308,10 @@ export CGK_LLM_MODEL=qwen2.5:3b
 
 以上使用默认的本机地址，不主动向外部模型服务发送聊天内容。不额外启用联网查阅时，模型和 CGK 都可以在安装完成后本地使用；仍需考虑磁盘、电力、内存及本机数据保护。
 
+[↑ 返回目录](#cgk-guide-top)
+
+<a name="cgk-guide-use"></a>
+
 ## 7. 接入之后，怎样像平常一样使用？
 
 可以把命令窗口当成最简单的聊天框。先试试这几句话，观察模型是否根据你的反馈调整。
@@ -272,6 +336,10 @@ export CGK_LLM_MODEL=qwen2.5:3b
 | `/quit` | 退出聊天 |
 
 `/undo` 不是删除所有记忆，也不会退还已经发生的模型费用。退出后再次使用相同的 `--state` 文件，可恢复已保存的个人状态；改用新文件即可单独体验新的个人状态。
+
+[↑ 返回目录](#cgk-guide-top)
+
+<a name="cgk-guide-memory"></a>
 
 ## 8. 记忆、主动学习和主动消息怎么用？
 
@@ -302,6 +370,10 @@ macOS / Linux：
 
 **隐私和预算：**状态文件可能包含个人信息且未加密，请放在只有自己能访问的目录，切勿上传或共享。清除状态前先退出并按需备份；删除自己的状态文件只会清除该文件中的记录，不会清除模型服务的日志或应用另建的数据库。在线模型会收到必要输入和上下文。CGK 有本地预算机制，但不能代替服务商账单或硬限额；使用在线模型前应在官网查看用量，必要时停止运行。
 
+[↑ 返回目录](#cgk-guide-top)
+
+<a name="cgk-guide-tasks"></a>
+
 ## 9. CGK 不只会聊天：还可以帮助 AI 做真实任务
 
 CGK 的核心思想是让 AI 从有依据的结果中积累经验，而不是仅仅在对话中表现得更自然。
@@ -316,6 +388,8 @@ CGK 的核心思想是让 AI 从有依据的结果中积累经验，而不是仅
 | 经验迁移 | 把已经验证的经验用于类似的新任务；不适用时退回独立探索 | 跨项目问题求解 |
 | 自我评估与回滚 | 新方法表现不好就停止采用、回到旧方法；保留可追溯记录 | 稳定的持续优化 |
 | 预算治理与审计 | 控制可用资源，查看学习从哪里来、为何通过或拒绝 | 有长期任务的自主 AI |
+
+<a name="cgk-guide-task-demos"></a>
 
 ### 不花模型额度，也能实际体验上述能力
 
@@ -341,6 +415,8 @@ CGK 的核心思想是让 AI 从有依据的结果中积累经验，而不是仅
 
 这些示例使用本地合成/预设数据，不会替你修改实际工程、执行真实金融交易或访问外部模型。
 
+<a name="cgk-guide-task-integration"></a>
+
 ### 在实际项目里怎么接
 
 例如，你有一个 PCB 审查、数据整理或量化研究应用。原有应用继续负责读取工程、执行工具和显示结果，CGK 则负责记录带出处的事实、对照方案与学习历史。应用提供经过授权的任务、可信资料、操作与独立验收标准，CGK 才能在这个边界内发挥作用。
@@ -348,6 +424,10 @@ CGK 的核心思想是让 AI 从有依据的结果中积累经验，而不是仅
 CGK 不会仅凭安装就自动具备所有业务工具，也不是专业工程检查、量化回测或数据服务本身。量化场景应先做离线研究、独立数据验证与模拟，不把示例当实际交易能力或收益保证。
 
 进一步了解：[通用任务学习](general-learning-v1.md) · [可组合任务与实验](general-tasks.md) · [自主学习架构](cognitive-architecture.md) · [事实演化](cognition-v11.md)。
+
+[↑ 返回目录](#cgk-guide-top)
+
+<a name="cgk-guide-integration"></a>
 
 ## 10. 已有 AI 应用，想让它真正接入 CGK
 
@@ -367,9 +447,17 @@ CGK 不会仅凭安装就自动具备所有业务工具，也不是专业工程�
 
 开发者参考：[接入接口](usage.md) · [真实模型配置](adaptive_dialogue.md) · [通用任务接口](general-tasks.md)。
 
+[↑ 返回目录](#cgk-guide-top)
+
+<a name="cgk-guide-update"></a>
+
 ## 11. 如何给 CGK 检测新版、保护记忆并升级？
 
 包含可控更新功能的后续正式版可在聊天启动命令后加 `--check-updates`，或单独运行检查命令；发现新版只提示，不自动覆盖原软件。经你选择后，更新工具可在新文件夹准备新版，备份指定的个人状态并检查兼容性，失败时仍可使用原版。开发中的功能说明与操作步骤见 [CGK 软件更新](controlled-updates.md)。当前正式 v1.2.0 还没有该命令。
+
+[↑ 返回目录](#cgk-guide-top)
+
+<a name="cgk-guide-faq"></a>
 
 ## 12. 遇到问题怎么办？
 
@@ -389,4 +477,4 @@ CGK 不会仅凭安装就自动具备所有业务工具，也不是专业工程�
 
 如仍无法解决，可在 [GitHub Issues](https://github.com/Gray2006/AGH-CGK/issues) 提交问题。说明系统、Python 版本、CGK 版本、执行的命令和去除私密信息后的错误提示，切勿提供 API 密钥、个人状态文件或完整私密聊天。
 
-回到 [项目主页](../README.md) ｜ [技术接入指南](usage.md) ｜ [正式版本](https://github.com/Gray2006/AGH-CGK/releases)
+[↑ 返回目录](#cgk-guide-top) · 回到 [项目主页](../README.md) ｜ [技术接入指南](usage.md) ｜ [正式版本](https://github.com/Gray2006/AGH-CGK/releases)
