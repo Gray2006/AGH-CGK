@@ -1,4 +1,4 @@
-# v1.1.0 开发版接入与实验报告
+# v1.1.0 接入与实验报告
 
 ## 从文本到有来源的事实
 
@@ -55,3 +55,9 @@ PYTHONPATH="$BOARDPHASE" python examples/domain_transfer.py "$BOARDPHASE/corpus"
 python examples/grounded_replay.py --local-model "$MODEL" --port 8000 > base.jsonl
 python examples/grounded_replay.py --local-model "$MODEL" --port 8000 --candidate > candidate.jsonl
 ```
+
+## 发行前性能抽测
+
+以合入主分支品牌图后的同版代码为基线。对单个 SQLite 槽位写入同来源、时间戳 0 至 2047 的连续修订。按每批 64 条重复导入全部记录，五次中位数从 24.53 ms 降至 18.56 ms。每轮查询十次，取五轮单次均值的中位数。查询时间点 99 从 8.00 ms 降至 0.74 ms，查询 2047 从 8.68 ms 降至 7.94 ms。结果依赖硬件与历史分布。
+
+以空 DialogueMemory 调用 prompt，输入“那输入呢？”并传入六组 term 为“参数i”、definition 为“电压i伏”的字典，i 从 0 到 5。用 js-tiktoken 的 o200k_base 对完整提示编码，136 降至 113 Token。仅测输入，未计模型生成。HTTP 层使用紧凑 UTF-8 仅减少传输字节，不计入 Token 收益。

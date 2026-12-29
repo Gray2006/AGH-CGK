@@ -1,16 +1,19 @@
-"""Host-owned, per-user task ledger. No tool execution, network or automatic promotion."""
+"""Host-owned, per-user task ledger. Explicit governed tools only. No automatic promotion."""
 
 import sqlite3
 from collections import Counter
 from contextlib import closing, contextmanager
-from dataclasses import astuple, dataclass
+from dataclasses import dataclass, fields
 from hashlib import sha256
+from operator import attrgetter
 from pathlib import Path
 
 from .composition import Contract, ablate, plans, search, subgoals
 from .experiments import Design, contrasts
 from .exploration import Experiment, adaptive_point, next_point, transitions
 from .semantics import Statement, assessment
+
+_statement_row = attrgetter(*(field.name for field in fields(Statement)))
 
 
 def _check(*fields):
@@ -88,7 +91,7 @@ class TaskLedger:
             raise ValueError("expected up to 64 typed statements")
         with self._db() as db:
             for e in rows:
-                fields = (project, *astuple(e))
+                fields = (project, *_statement_row(e))
                 inserted = db.execute("INSERT OR IGNORE INTO statements VALUES(?,?,?,?,?,?,?,?,?,?,?)", fields)
                 if not inserted.rowcount:
                     current = db.execute(
@@ -99,21 +102,23 @@ class TaskLedger:
                     if current != fields:
                         raise ValueError("conflicting revision; use a new effective timestamp")
 
-    def history(self, project, subject, relation, *, condition=""):
+    def history(self, project, subject, relation, *, condition="", as_of=None):
+        if as_of is not None:
+            assessment((), as_of)
         _check(project, subject, relation)
         if condition != "":
             _check(condition)
         with self._db() as db:
             rows = db.execute(
                 """SELECT subject,relation,value,source,at,status,evidence,condition,cause,until
-                 FROM statements WHERE project=? AND subject=? AND relation=? AND condition=?
+                 FROM statements WHERE project=? AND subject=? AND relation=? AND condition=? AND at<=?
                  ORDER BY at,source,status""",
-                (project, subject, relation, condition),
+                (project, subject, relation, condition, 2**63 - 1 if as_of is None else as_of),
             )
             return tuple(Statement(*r) for r in rows)
 
     def resolve(self, project, subject, relation, *, as_of, condition=""):
-        return assessment(self.history(project, subject, relation, condition=condition), as_of)
+        return assessment(self.history(project, subject, relation, condition=condition, as_of=as_of), as_of)
 
     def knowledge_gaps(self, project, *, as_of, required=(), limit=8):
         """Return unresolved slots for host review, without searching or exporting values."""

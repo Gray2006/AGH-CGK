@@ -45,7 +45,7 @@ Transport = Callable[[str, dict[str, str], dict[str, Any], float], tuple[int, di
 def urllib_transport(
     url: str, headers: dict[str, str], body: dict[str, Any], timeout_s: float
 ) -> tuple[int, dict[str, Any]]:
-    data = json.dumps(body).encode("utf-8")
+    data = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     request = urllib.request.Request(url, data=data, headers={**headers, "Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(request, timeout=timeout_s) as response:
