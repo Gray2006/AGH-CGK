@@ -3,7 +3,9 @@
 import re
 import sqlite3
 from contextlib import closing
+from pathlib import Path
 
+from ..semantics import extract
 from . import everyday
 from .open_memory import DAY, DENY
 from .semantic import SemanticDetector
@@ -34,6 +36,16 @@ class LocalNotebook:
         try:
             if old := everyday.withdrawal(message):
                 return self._access("withdraw", old, now)[0]
+            if "喜欢" in message and ("改" in message or "前的事" in message):
+                claims = extract(message, "self", now)
+                if claims and claims[0].relation == "喜欢" and claims[0].status == "historical":
+                    old = "我喜欢" + claims[0].value
+                    updated = everyday.observation(message)
+                    if updated and updated.startswith("我现在改"):
+                        return self._access("replace_observation", (old, updated), now)[0]
+                    if self.path and Path(self.path).exists():
+                        self._access("withdraw", old, now)
+                    return None
             if body := everyday.observation(message):
                 return self._access("observe", body, now)[0]
         except sqlite3.Error:
@@ -114,6 +126,13 @@ class LocalNotebook:
             db.execute("DELETE FROM notes WHERE at < ?", (now - 90 * DAY,))
             db.execute("DELETE FROM observations WHERE at < ?", (now - 90 * DAY,))
             observed = [r[0] for r in db.execute("SELECT body FROM observations WHERE at<=?", (now,))]
+            if action == "replace_observation":
+                old, q = q
+                for body in tuple(observed):
+                    if everyday.canonical(body) == old:
+                        db.execute("DELETE FROM observations WHERE body=?", (body,))
+                        observed.remove(body)
+                action = "observe"
             if action == "withdraw":
                 for body in observed:
                     if everyday.canonical(body) == q:

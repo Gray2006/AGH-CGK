@@ -1,14 +1,16 @@
 """Host-owned, per-user task ledger. No tool execution, network or automatic promotion."""
 
 import sqlite3
+from collections import Counter
 from contextlib import closing, contextmanager
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass
 from hashlib import sha256
 from pathlib import Path
 
 from .composition import Contract, ablate, plans, search, subgoals
 from .experiments import Design, contrasts
 from .exploration import Experiment, adaptive_point, next_point, transitions
+from .semantics import Statement, assessment
 
 
 def _check(*fields):
@@ -54,6 +56,9 @@ class TaskLedger:
             db.execute("""CREATE TABLE IF NOT EXISTS facts(
             project TEXT,subject TEXT,relation TEXT,value TEXT,source TEXT,at INTEGER,
             PRIMARY KEY(project,subject,relation,at))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS recovery_cases(
+            project TEXT,goal TEXT,sample TEXT,old TEXT,new TEXT,
+            PRIMARY KEY(project,sample))""")
             db.execute("""CREATE TABLE IF NOT EXISTS attempts(
             project TEXT,goal TEXT,sample TEXT,strategy TEXT,problem TEXT,
             PRIMARY KEY(project,goal,sample))""")
@@ -67,7 +72,94 @@ class TaskLedger:
             db.execute("""CREATE TABLE IF NOT EXISTS policy_costs(
                 project TEXT,family TEXT,batch TEXT,independent INTEGER,fixed INTEGER,adaptive INTEGER,
                 PRIMARY KEY(project,batch))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS statements(
+                project TEXT,subject TEXT,relation TEXT,value TEXT,source TEXT,at INTEGER,status TEXT,
+                evidence TEXT,condition TEXT,cause TEXT,until INTEGER,
+                PRIMARY KEY(project,subject,relation,condition,source,at,status))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS executions(
+                project TEXT,sample TEXT,token TEXT,PRIMARY KEY(project,sample))""")
             yield db
+
+    def ingest(self, project, events):
+        """Explicit consent belongs to the caller. Never infer verified project facts from chat."""
+        _check(project)
+        rows = tuple(events)
+        if len(rows) > 64 or any(type(e) is not Statement for e in rows):
+            raise ValueError("expected up to 64 typed statements")
+        with self._db() as db:
+            for e in rows:
+                fields = (project, *astuple(e))
+                inserted = db.execute("INSERT OR IGNORE INTO statements VALUES(?,?,?,?,?,?,?,?,?,?,?)", fields)
+                if not inserted.rowcount:
+                    current = db.execute(
+                        """SELECT * FROM statements WHERE project=? AND subject=? AND relation=?
+                        AND condition=? AND source=? AND at=? AND status=?""",
+                        (project, e.subject, e.relation, e.condition, e.source, e.at, e.status),
+                    ).fetchone()
+                    if current != fields:
+                        raise ValueError("conflicting revision; use a new effective timestamp")
+
+    def history(self, project, subject, relation, *, condition=""):
+        _check(project, subject, relation)
+        if condition != "":
+            _check(condition)
+        with self._db() as db:
+            rows = db.execute(
+                """SELECT subject,relation,value,source,at,status,evidence,condition,cause,until
+                 FROM statements WHERE project=? AND subject=? AND relation=? AND condition=?
+                 ORDER BY at,source,status""",
+                (project, subject, relation, condition),
+            )
+            return tuple(Statement(*r) for r in rows)
+
+    def resolve(self, project, subject, relation, *, as_of, condition=""):
+        return assessment(self.history(project, subject, relation, condition=condition), as_of)
+
+    def knowledge_gaps(self, project, *, as_of, required=(), limit=8):
+        """Return unresolved slots for host review, without searching or exporting values."""
+        _check(project)
+        if type(limit) is not int or not 1 <= limit <= 64:
+            raise ValueError("limit must be 1..64")
+        assessment((), as_of)
+        slots = set()
+        for subject, relation in required:
+            _check(subject, relation)
+            slots.add((subject, relation, ""))
+        grouped = {}
+        with self._db() as db:
+            for row in db.execute(
+                """SELECT subject,relation,value,source,at,status,evidence,condition,cause,until
+                FROM statements WHERE project=? AND at<=? ORDER BY at,source,status""",
+                (project, as_of),
+            ):
+                event = Statement(*row)
+                key = (event.subject, event.relation, event.condition)
+                grouped.setdefault(key, []).append(event)
+                if event.status in ("current", "tentative"):
+                    slots.add(key)
+        priority = {"conflict": 0, "expired": 1, "unconfirmed": 2, "unknown": 3}
+        gaps = []
+        for subject, relation, condition in sorted(slots):
+            events = grouped.get((subject, relation, condition), [])
+            report = assessment(events, as_of)
+            if report["state"] == "unknown" and events and any(e.status in ("denied", "historical") for e in events):
+                continue
+            if report["question"]:
+                gaps.append(
+                    {
+                        "subject": subject,
+                        "relation": relation,
+                        "condition": condition,
+                        "state": report["state"],
+                        "question": report["question"],
+                    }
+                )
+        return sorted(gaps, key=lambda gap: priority[gap["state"]])[:limit]
+
+    def retract_source(self, project, source):
+        _check(project, source)
+        with self._db() as db:
+            return db.execute("DELETE FROM statements WHERE project=? AND source=?", (project, source)).rowcount
 
     def remember(self, project: str, fact: Fact):
         _check(project)
@@ -93,16 +185,68 @@ class TaskLedger:
             if subject is not None or relation is not None:
                 _check(subject, relation)
                 db.execute(
+                    "DELETE FROM statements WHERE project=? AND subject=? AND relation=?", (project, subject, relation)
+                )
+                db.execute(
                     "DELETE FROM facts WHERE project=? AND subject=? AND relation=?", (project, subject, relation)
                 )
             else:
-                for table in ("facts", "attempts", "trials", "monitoring", "policy_costs"):
+                for table in (
+                    "facts",
+                    "attempts",
+                    "trials",
+                    "monitoring",
+                    "policy_costs",
+                    "statements",
+                    "executions",
+                    "recovery_cases",
+                ):
                     db.execute(f"DELETE FROM {table} WHERE project=?", (project,))
 
     def plan(self, task: Task, graph):
         return [(s.skill_id, s.version) for s in graph.relevant(task.goal)]
 
-    def record(self, task: Task, strategy, *, passed, problem=None):
+    def execute(self, task: Task, strategy, *, run, operation, verifier, problem="verification_failed"):
+        """Host passes two authorized, zero-input/one-result ToolSpecs for a staged operation.
+
+        Preserve a reservation on interruption; never automatically repeat a tool.
+        The host owns the staging area, rollback and commit of side effects.
+        """
+        from uuid import uuid4
+
+        from .adapters.frameworks import FrameworkRun, ToolSpec, build_governed_tools
+
+        if not isinstance(run, FrameworkRun) or not all(isinstance(s, ToolSpec) for s in (operation, verifier)):
+            raise TypeError("expected FrameworkRun and ToolSpec instances")
+        _check(strategy, problem, operation.name, verifier.name)
+        if operation.name == verifier.name or operation.fn is verifier.fn:
+            raise ValueError("use a separate verifier")
+        token = uuid4().hex
+        key = (task.project, task.sample)
+        with self._db() as db:
+            self._unused_monitor(db, *key)
+            for table in ("trials", "attempts"):
+                if db.execute(f"SELECT 1 FROM {table} WHERE project=? AND sample=?", key).fetchone():
+                    raise ValueError("expected a fresh sample")
+            db.execute("INSERT INTO executions VALUES(?,?,?)", (*key, token))
+        tools = build_governed_tools(run, [operation, verifier])
+        value = tools[operation.name](idempotency_key=token + "-execute")
+        passed = tools[verifier.name](value, idempotency_key=token + "-verify")
+        if type(passed) is not bool:
+            raise ValueError("verifier must return a boolean")
+        with self._db() as db:
+            if (
+                db.execute("DELETE FROM executions WHERE project=? AND sample=? AND token=?", (*key, token)).rowcount
+                != 1
+            ):
+                raise ValueError("execution withdrawn")
+            db.execute(
+                "INSERT INTO attempts VALUES(?,?,?,?,?)",
+                (task.project, task.goal, task.sample, strategy, None if passed else problem),
+            )
+        return passed
+
+    def record(self, task: Task, strategy, *, passed, problem=None, after_failure_of=None):
         """Store an opaque failure category, never the full task transcript."""
         _check(strategy)
         if type(passed) is not bool or passed != (problem is None):
@@ -114,6 +258,16 @@ class TaskLedger:
             self._unused_monitor(db, task.project, task.sample)
             if db.execute("SELECT 1 FROM trials WHERE project=? AND sample=?", (task.project, task.sample)).fetchone():
                 raise ValueError("held-out sample")
+            if after_failure_of is not None:
+                _check(after_failure_of)
+                scope = (task.project, task.goal, strategy, after_failure_of)
+                if self._decision(self._performance(db, scope), strategy, after_failure_of)[0] != "research":
+                    raise ValueError("research not requested")
+                if db.execute(
+                    "SELECT 1 FROM attempts WHERE project=? AND sample=?", (task.project, task.sample)
+                ).fetchone():
+                    raise ValueError("reused discovery sample")
+                db.execute("INSERT INTO recovery_cases VALUES(?,?,?,?,?)", (*key, strategy, after_failure_of))
             db.execute("INSERT INTO attempts VALUES(?,?,?,?,?)", (*key, strategy, problem))
 
     @staticmethod
@@ -324,8 +478,20 @@ class TaskLedger:
                     (project, source, old, new),
                 ).fetchall()
                 if self._pass(rows[:4]) and self._pass(rows[4:]):
-                    return old, new, problem, source
+                    recent = self._performance(db, (project, source, old, new))
+                    if self._decision(recent, old, new)[0] == "continue":
+                        return old, new, problem, source
         return None
+
+    @staticmethod
+    def _steps(operations, budget):
+        if isinstance(operations, str) or type(budget) is not int or not 1 <= budget <= 256:
+            raise ValueError("expected operations and a budget of 1..256 candidates")
+        steps = tuple(operations)
+        _check(*steps)
+        if not 1 <= len(steps) <= 16 or len(set(steps)) != len(steps):
+            raise ValueError("expected 1..16 distinct operations")
+        return steps
 
     def compose(self, project, goal, old, problem, *, operations, evaluate, budget=32, available=None, required=None):
         """Replay recorded baseline samples through a pure, host-owned evaluator.
@@ -334,12 +500,7 @@ class TaskLedger:
         transcripts, generated code, or access to the held-out trials is needed.
         """
         _check(project, goal, old, problem)
-        if isinstance(operations, str) or type(budget) is not int or not 1 <= budget <= 256:
-            raise ValueError("expected operations and a budget of 1..256 candidates")
-        steps = tuple(operations)
-        _check(*steps)
-        if not 1 <= len(steps) <= 16 or len(set(steps)) != len(steps):
-            raise ValueError("expected 1..16 distinct operations")
+        steps = self._steps(operations, budget)
         with self._db() as db:
             rows = db.execute(
                 """SELECT sample,problem FROM attempts WHERE project=? AND goal=? AND strategy=?
@@ -408,6 +569,8 @@ class TaskLedger:
 
     @staticmethod
     def _unused_monitor(db, project, sample):
+        if db.execute("SELECT 1 FROM executions WHERE project=? AND sample=?", (project, sample)).fetchone():
+            raise ValueError("pending or interrupted execution")
         if db.execute("SELECT 1 FROM monitoring WHERE project=? AND sample=?", (project, sample)).fetchone():
             raise ValueError("monitoring sample")
 
@@ -425,14 +588,69 @@ class TaskLedger:
         ).fetchall()
         return recent
 
+    @staticmethod
+    def _decision(recent, old, new):
+        if recent and recent[0][2]:
+            return "rollback", old
+        streak = 0
+        for a, b, _ in recent:
+            if a or b:
+                break
+            streak += 1
+        if streak >= 6:
+            return "research", None
+        if len(recent) >= 3 and not any(b for _, b, _ in recent[:3]):
+            return "pause", None
+        return "continue", new
+
+    def research_questions(self, project, goal, old, new):
+        """Local research agenda only. Never authorize retrieval or execute a strategy."""
+        report = self.performance(project, goal, old, new)
+        if report["state"] == "research":
+            return (
+                f"What common assumption fails for both {old} and {new} on {goal}?",
+                f"Which independent counterexamples distinguish a revised approach to {goal}?",
+            )
+        if report["state"] == "pause":
+            return (f"Are the inputs and acceptance criteria for {goal} still valid?",)
+        if report["state"] == "rollback":
+            return (f"Which cases does {old} handle that {new} misses on {goal}?",)
+        return ()
+
+    def relearn(self, project, goal, old, new, *, operations, evaluate, budget=32):
+        """Discover replacements only on baseline discovery rows, never monitoring data."""
+        if self.performance(project, goal, old, new)["state"] != "research":
+            raise ValueError("research not requested")
+        steps = self._steps(operations, budget)
+        with self._db() as db:
+            rows = db.execute(
+                """SELECT a.sample,a.problem FROM attempts a JOIN recovery_cases c
+                ON c.project=a.project AND c.goal=a.goal AND c.sample=a.sample AND c.old=a.strategy
+                WHERE c.project=? AND c.goal=? AND c.old=? AND c.new=?
+                ORDER BY a.rowid DESC LIMIT 64""",
+                (project, goal, old, new),
+            ).fetchall()
+            excluded = {
+                r[0]
+                for r in db.execute("SELECT new FROM trials WHERE project=? AND goal=? AND old=?", (project, goal, old))
+            }
+        failures = Counter(reason for _, reason in rows if reason is not None)
+        if not any(reason is None for _, reason in rows) or max(failures.values(), default=0) < 2:
+            raise ValueError("need fresh discovery failures and a passing control")
+        return search(
+            sorted(steps), {sample: reason is None for sample, reason in rows}, evaluate, excluded | {old}, budget
+        )
+
     def performance(self, project, goal, old, new):
         """Read the recommendation only. The host retains release authority."""
         scope = (project, goal, old, new)
         _check(*scope)
         with self._db() as db:
             recent = self._performance(db, scope)
+        state, recommended = self._decision(recent, old, new)
         return {
-            "recommended": old if recent and recent[0][2] else new,
+            "state": state,
+            "recommended": recommended,
             "samples": len(recent),
             "regressions": sum(a and not b for a, b, _ in recent),
             "wins": sum(b and not a for a, b, _ in recent),
@@ -440,7 +658,7 @@ class TaskLedger:
         }
 
     def monitor(self, task: Task, old, new, *, baseline, candidate):
-        """Two paired regressions in six fresh observations retire the recommendation."""
+        """Return a strategy ID or None while paused or awaiting research."""
         _check(old, new)
         if type(baseline) is not bool or type(candidate) is not bool:
             raise ValueError("expected paired boolean outcomes")
@@ -449,6 +667,8 @@ class TaskLedger:
             recent = self._performance(db, scope)
             if recent and recent[0][2]:
                 raise ValueError("retired strategy pair")
+            if self._decision(recent, old, new)[0] == "research":
+                raise ValueError("closed for research; use a new version and fresh review")
             key = (task.project, task.sample)
             self._unused_monitor(db, *key)
             for table in ("attempts", "trials"):
@@ -459,7 +679,7 @@ class TaskLedger:
                 "INSERT INTO monitoring VALUES(?,?,?,?,?,?,?,?)",
                 (task.project, task.goal, task.sample, old, new, baseline, candidate, retired),
             )
-            return old if retired else new
+            return self._decision([(baseline, candidate, retired), *recent[:5]], old, new)[1]
 
     @staticmethod
     def _pass(rows):

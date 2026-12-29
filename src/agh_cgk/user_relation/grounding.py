@@ -77,8 +77,37 @@ def recent(traces):
     return set(chain.from_iterable(row["parts"] for row in list(traces.values())[-5:]))
 
 
+# Require a local predicate as well as a number or actor. A duration from an
+# unrelated action, or a spectator who was merely present, is not evidence.
+_AMOUNT = re.compile(r"(?:半|[一二两三四五六七八九十百零0-9]{1,4})(?:个月|小时|年|周|天|晚|次|遍|版|轮)")
+_ACTION = re.compile(r"准备|备战|训练|练习|坚持|等待|等|修改|改|重写|熬夜|熬|奔波|花|用时|加班|排练|参加|跑")
+_WITNESS = re.compile(r"观众|路人|同学|同伴|粉丝|裁判|评委|亲友|朋友|邻居|家属|家人|同事|队友|教练|老师|爸妈|父母")
+_EVENT = re.compile(r"喊|叫着|挥手|鼓掌|欢呼|拥抱|抱住|哭了|落泪|加油|送花|拍照|举牌|围住|庆祝|起立")
+_NONFACT = re.compile(r"^(?:如果|假如|要是|建议|不妨|可以|你可以|下次|不如|试试)|(?:可以|不妨|建议你)")
+_NEGATED = re.compile(r"没|并非|不是|从未|如果|假如|要是|未曾")
+
+
+def detail_checks(query, reply, previous=""):
+    """Return (claim type, support) only. Do not retain text or infer evidence from a reply."""
+    evidence = [s for text in (previous, query) for s in re.split(r"[。！？?!；;，,]", text) if not _NEGATED.search(s)]
+    for clause in re.split(r"[。！？?!；;，,]", reply[:2048]):
+        clause = clause.strip()
+        if _NONFACT.search(clause) or _NEGATED.search(clause):
+            continue
+        actor = _WITNESS.search(clause)
+        event = _EVENT.search(clause)
+        if actor and event:
+            yield "inference", any(actor[0] in s and event[0] in s for s in evidence)
+        for amount in _AMOUNT.finditer(clause):
+            action = list(_ACTION.finditer(clause[: amount.start()]))
+            if not action:
+                continue
+            verb = action[-1][0]
+            yield "time", any(verb in s and any(n[0] == amount[0] for n in _AMOUNT.finditer(s)) for s in evidence)
+
+
 def issues(query, reply, seen=(), previous=""):
-    flags = set()
+    flags = {kind for kind, supported in detail_checks(query, reply, previous) if not supported}
     evidence = previous + " " + query
     if any(m[0] not in evidence and m[0] != "一点" for m in _TIME.finditer(reply)):
         flags.add("time")

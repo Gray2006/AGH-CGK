@@ -1,7 +1,7 @@
 """Independent eight-session synthetic replay. Run each arm in a fresh process."""
 
+import argparse
 import json
-import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -57,6 +57,15 @@ class Local35:
         return self.usage
 
 
+def calls(model):
+    if hasattr(model, "total_tokens"):
+        usage = model.total_tokens()
+        if usage["failed"]:
+            raise RuntimeError("incomplete local inference")
+        return usage["calls"]
+    return model.calls
+
+
 def run(model, root, candidate):
     for i, turns in enumerate(SESSIONS):
         day = 10 * i
@@ -74,7 +83,7 @@ def run(model, root, candidate):
         for j, query in enumerate(turns):
             if query is None:
                 continue
-            before = model.calls
+            before = calls(model)
             out = chat.converse(user_message=query, max_tokens=64, learn_unknown=False)
             row = {
                 "day": day,
@@ -83,7 +92,7 @@ def run(model, root, candidate):
                 "query": query,
                 "reply": out["text"],
                 "revision": out["revision"],
-                "calls": model.calls - before,
+                "calls": calls(model) - before,
                 "tokens": out["llm_tokens"],
                 "note": out.get("note_status"),
                 "review": out.get("dialogue_review"),
@@ -93,7 +102,18 @@ def run(model, root, candidate):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("gguf", nargs="?")
+    source.add_argument("--local-model", help="exact model ID on a local compatible server")
+    parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--candidate", action="store_true")
+    args = parser.parse_args()
+    if args.local_model is not None:
+        from appraisal_timeline import local_probe
+
+        model = local_probe(args.local_model, args.port)
+    else:
+        model = Local35(args.gguf)
     with TemporaryDirectory() as d:
-        if sys.argv[2:] not in ([], ["--candidate"]):
-            raise SystemExit("usage: grounded_replay.py MODEL [--candidate]")
-        run(Local35(sys.argv[1]), Path(d), "--candidate" in sys.argv)
+        run(model, Path(d), args.candidate)

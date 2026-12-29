@@ -3,6 +3,7 @@
 import re
 import unicodedata
 
+from ..semantics import revise_preference
 from .initiative import _SENSITIVE, unreliable_memory
 from .open_memory import DENY
 
@@ -29,7 +30,9 @@ _GENERIC = re.compile(
 
 
 _MODEL = re.compile(r"(?<=研究)[A-Z]{2,8}[0-9]{1,3}(?![a-zA-Z0-9])")
-_QUALIFIER = re.compile(r"才怪|骗你的|反话|去年|前年|那时|那时候|当时|过去|以前|曾经|如今不|早就不|开个玩笑")
+_QUALIFIER = re.compile(
+    r"前的事|(?:年|月|天|周)前了|才怪|骗你的|反话|去年|前年|那时|那时候|当时|过去|以前|曾经|如今不|早就不|开个玩笑"
+)
 
 
 def observation(message):
@@ -44,6 +47,17 @@ def observation(message):
     ):
         return None
     parts = re.split(r"[，,。!！;；]", message)
+    # Keep qualified project descriptions together, without treating them as verified specifications.
+    if re.fullmatch(
+        r"我(?:正在|在)做[一-鿿A-Za-z ]{2,30},[一-鿿]{2,8}是"
+        r"[零一二三四五六七八九十百点两]{1,6}(?:伏特?|安培?|瓦特?)[。!]?",
+        message,
+    ):
+        return message.rstrip("。!").replace(",", "，")
+    if changed := revise_preference(message):
+        return "我现在改" + changed["new"] + "了"
+    if len(parts) > 1 and re.search(r"[,，](?:不过|但)?(?:后来|现在|最近|如今)?改", message):
+        return None
     # A preceding greeting or time marker does not belong to the stored fact.
     first = parts[0].strip()
     if len(parts) > 1 and re.fullmatch("对了|顺便说一句|最近|这阵子|这段时间|说起来|平时|其实|嗨|你好", first):
