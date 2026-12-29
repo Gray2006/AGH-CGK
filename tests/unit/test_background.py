@@ -279,3 +279,18 @@ def test_rule_blocks_parent_even_when_active_passes(parts, tmp_path):
     assert result["suspended"]
     store.refresh(ctx)
     assert not ctx.skills.relevant("星桥")
+
+
+def test_duplicate_topics_keep_evidence(parts, monkeypatch):
+    store, feed = parts
+    feed.write_text('{"topic":" 测试 ","content":"A"}\n{"topic":"测试","content":"B"}', encoding="utf8")
+    worker = Worker(store, feed)
+    seen = []
+
+    def learn(db, topic, rows, expected):
+        seen.extend(r["content"] for r in rows)
+        return "promoted"
+
+    monkeypatch.setattr(worker, "_learn", learn)
+    worker.tick()
+    assert len(store.status()) == 1 and seen == ["A", "B"]

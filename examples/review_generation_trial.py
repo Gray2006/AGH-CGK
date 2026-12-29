@@ -25,8 +25,9 @@ def load_run(log: str, manifest: str) -> PolicyRun:
     if hashlib.sha256(data).hexdigest() != record["log_sha256"]:
         raise ValueError("log digest does not match host manifest")
     snapshot = record["policy"]
+    keys = {field.name for field in fields(DialogueGenerationPolicy)}
     if snapshot is not None and (
-        not isinstance(snapshot, dict) or set(snapshot) != {field.name for field in fields(DialogueGenerationPolicy)}
+        not isinstance(snapshot, dict) or set(snapshot) not in (keys, keys - {"adaptive_limits"})
     ):
         raise ValueError("policy snapshot must be complete or null")
     return PolicyRun(

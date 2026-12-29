@@ -25,15 +25,33 @@ class SearchResult:
     exhausted: bool
 
 
+def _permutations(operations):
+    for depth in range(1, min(3, len(operations)) + 1):
+        yield from permutations(operations, depth)
+
+
+def transfer_plans(operations, seed):
+    """Prioritize a validated source and single-step extensions, then resume normal discovery."""
+    tried = {seed}
+    yield seed
+    if len(seed) < 3:
+        for step in operations:
+            if step not in seed:
+                for plan in ((step, *seed), (*seed, step)):
+                    tried.add(plan)
+                    yield plan
+    for plan in _permutations(operations):
+        if plan not in tried:
+            yield plan
+
+
 def search(operations, outcomes, evaluate, excluded, budget, *, candidates=None):
     """Evaluate failures first, then seek regressions on previously passing inputs."""
     ordered = sorted(outcomes, key=outcomes.get)
     witnesses = {}
     tested = 0
     if candidates is None:
-        candidates = (
-            steps for depth in range(1, min(3, len(operations)) + 1) for steps in permutations(operations, depth)
-        )
+        candidates = _permutations(operations)
     for steps in candidates:
         plan = Pipeline(steps)
         if plan.strategy in excluded:

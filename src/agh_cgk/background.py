@@ -224,11 +224,12 @@ class Worker:
             rules = json.loads(raw_rules)
             if not isinstance(rules, dict):
                 raise ValueError("acceptance rules must be an object")
+        topics = dict.fromkeys(row.get("topic", "").strip() for row in rows)
         with self.store.transaction() as db:
-            for row in rows:
-                topic = row.get("topic", "").strip()
-                if 2 <= len(topic) <= 80 and ":" not in topic:
-                    db.execute("INSERT OR IGNORE INTO jobs(topic,due) VALUES(?,0)", (topic,))
+            db.executemany(
+                "INSERT OR IGNORE INTO jobs(topic,due) VALUES(?,0)",
+                ((topic,) for topic in topics if 2 <= len(topic) <= 80 and ":" not in topic),
+            )
             job = db.execute(
                 "SELECT topic,failures,fingerprint FROM jobs WHERE due<=? ORDER BY due,topic LIMIT 1", (time.time(),)
             ).fetchone()

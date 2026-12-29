@@ -118,8 +118,10 @@ def extract(text, source, at):
     return ()
 
 
-def assessment(events, as_of):
+def assessment(events, as_of, *, require_verified=False):
     """Resolve a single-valued slot. Never revive an expired or denied revision."""
+    if type(require_verified) is not bool:
+        raise ValueError("require_verified must be boolean")
     if type(as_of) is not int or not 0 <= as_of < 2**63:
         raise ValueError("invalid timestamp")
     events = tuple(e for e in events if e.at <= as_of)
@@ -139,6 +141,8 @@ def assessment(events, as_of):
     negatives = {e.value for e in active if e.status == "denied"}
     if len(positives) > 1 or positives & negatives:
         state = "conflict"
+    elif positives and require_verified and not any(e.status == "current" and e.evidence == "verified" for e in active):
+        state = "unverified"
     elif positives:
         state = "current"
     elif any(e.status == "tentative" and (e.until is None or as_of < e.until) for e in events):
@@ -148,6 +152,7 @@ def assessment(events, as_of):
     else:
         state = "unknown"
     questions = {
+        "unverified": "Which independent measurement could disprove this claim?",
         "conflict": "Which primary record resolves the conflicting values?",
         "unconfirmed": "What direct observation would confirm this inference?",
         "expired": "Which current source can replace the expired evidence?",

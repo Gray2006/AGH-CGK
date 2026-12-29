@@ -202,3 +202,54 @@ def test_compact_prompt_preserves_untrusted_data():
     assert json.loads(line) == {"词义参考": refs}
     assert '": ' not in line
     assert prompt.count("</untrusted_data>") == 1
+
+
+def test_counterevidence(tmp_path):
+    db = TaskLedger(tmp_path / "lab")
+    a = Statement("board", "input", "12V", "chat", 1)
+    db.ingest("p", [a])
+
+    def state(t):
+        return db.resolve("p", "board", "input", as_of=t, require_verified=True)["state"]
+
+    assert state(1) == "unverified"
+    assert db.knowledge_gaps("p", as_of=1, require_verified=True)[0]["state"] == "unverified"
+    db.ingest("p", [replace(a, at=2, source="meter", evidence="verified", until=4)])
+    assert state(2) == "current" and state(4) == "unverified"
+    db.ingest("p", [replace(a, at=3, source="other", value="5V")])
+    assert state(3) == "conflict"
+    db.retract_source("p", "meter")
+    assert state(2) == "unverified"
+
+
+def test_extend_transfer(tmp_path):
+    from agh_cgk.composition import Pipeline
+
+    seed = Pipeline(("strip",))
+    db = TaskLedger(tmp_path / "transfer")
+    for goal in ("pcb", "python"):
+        for i in range(3):
+            db.record(Task("p", goal, goal + str(i)), "raw", passed=i == 2, problem=None if i == 2 else "quote")
+    for i in range(2):
+        db.record(Task("p", "pcb", "pass" + str(i)), seed.strategy, passed=True)
+        db.review("p", "pcb", "raw", seed.strategy, [(f"review{i}-{j}", False, True) for j in range(4)])
+
+    def search(transfer):
+        return db.compose(
+            "p",
+            "python",
+            "raw",
+            "quote",
+            operations=["decode", "strip", "parse"],
+            evaluate=lambda sample, steps: steps == ("decode", "strip"),
+            budget=2,
+            transfer=transfer,
+        )
+
+    assert search([]).exhausted
+    result = search([seed])
+    assert result.tested == 2 and result.candidate.steps == ("decode", "strip")
+    assert result.counterexamples
+    for i in range(3):
+        db.monitor(Task("p", "pcb", f"live{i}"), "raw", seed.strategy, baseline=False, candidate=False)
+    assert search([seed]).exhausted
