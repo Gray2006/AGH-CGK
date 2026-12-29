@@ -20,7 +20,7 @@ A lightweight Python cognitive framework for adaptive dialogue, autonomous learn
 
 AGH-CGK 是一个面向智能体开发者的 Python 库。它把**对话偏好、知识检索、技能版本和审计记录**接到同一个会话里。你可以沿用现有模型和工具，逐步接入需要的能力。
 
-> **第一次使用 CGK？** 不需要自己编程，从 [零基础 AI 接入使用指南](docs/beginner-guide.md) 开始：安装、免费体验、连接 GPT / DeepSeek 或本地模型、记忆与反馈、已有 AI 应用的接入方式及常见问题。
+> **第一次使用 CGK？** 不需要自己编程，从 [零基础 AI 接入使用指南](docs/beginner-guide.md) 开始：安装、免费体验、连接 GPT / DeepSeek 或本地模型、记忆与反馈、通用任务学习（不限于聊天）、已有 AI 应用的接入方式及常见问题。
 
 ## 在对话之外使用 CGK
 
