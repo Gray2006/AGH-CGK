@@ -307,6 +307,8 @@ flowchart TD
 
 ## 接入现有项目
 
+- **接入 DeepSeek Harness（DSH）**：[原生插件和真实宿主接入](integrations/dsh/README.md)，直接调用本地 CGK 内核，模型仍由 DSH 负责生成；长期风格学习需显式开启。
+
 - **接入模型**　将模型适配器传给 `CGKContext(llm=...)`，调用 `converse(user_message=...)` 时省略 `reply_text`。项目提供 [OpenAI 兼容接口和 Anthropic Messages 适配器](src/agh_cgk/adapters/llm_real/)，可查看[配置项](src/agh_cgk/adapters/llm_real/config.py)。
 - **接入知识源**　先用[本地 JSONL 语料](src/agh_cgk/retrieval/real_sources/sources.py)测试检索。需要外部词义时，再显式配置[联网查阅](src/agh_cgk/retrieval/real_sources/web_lookup.py)。
 - **接入工具**　用 [GovernedTool](src/agh_cgk/adapters/frameworks/) 包装已有 Python 函数，再接入 LangGraph、CrewAI 或 AutoGen 风格的工作流。
