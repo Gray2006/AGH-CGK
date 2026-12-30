@@ -33,3 +33,16 @@ jobs:
         env:
           DSH_EXPECTED_VERSION: ${{ matrix.dsh }}
         working-directory: integrations/dsh
+      - name: Live official source update smoke (no install or model calls)
+        if: matrix.dsh == '0.4.0-rc.2'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --single-branch --branch v1.2.0 https://github.com/Gray2006/AGH-CGK.git "$RUNNER_TEMP/cgk-update-source"
+          python scripts/verify_source_update_live.py "$RUNNER_TEMP/cgk-update-source" "$RUNNER_TEMP/cgk-update-staged" "$RUNNER_TEMP/cgk-update-receipt.json"
+      - uses: actions/upload-artifact@v4
+        if: matrix.dsh == '0.4.0-rc.2'
+        with:
+          name: cgk-live-source-update
+          path: ${{ runner.temp }}/cgk-update-receipt.json
+          if-no-files-found: error

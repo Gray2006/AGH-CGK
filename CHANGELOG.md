@@ -4,6 +4,13 @@ All notable changes are documented here. Version policy: X = major breakthrough,
 Y = feature addition, Z = optimization and fixes. Published releases use immutable
 git tags (vX.Y.Z); the source version and package metadata remain in sync.
 
+## 1.4.0 (2026-12-30)
+
+- 实测 DSH 0.4.0-rc.2 和 0.2.1-rc.2 原生接入与确切宿主版本隔离。
+- 私有 profile 首次使用手册、须知与后续差异通知，独立持久去重；受限环境诊断工具可关闭。
+- 可选官方正式版本检查；经本人确认的独立 Git 增量源码准备，不安装、不切换原环境。
+- 保留旧接口与状态；第三方 QQ 白名单不改变，未验证实际 QQ 路由与桌面弹窗。
+
 ## 1.3.0 (2026-12-30)
 
 - Native DeepSeek Harness 0.2.1-rc.2 plugin, bounded local stdio bridge and real CGK `RelationLayer` review; no mock model or additional model requests.

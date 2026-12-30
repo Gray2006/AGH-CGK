@@ -1,6 +1,6 @@
 {
   "name": "agh-cgk-dsh",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Native DeepSeek Harness plugin backed by real local AGH-CGK Python",
   "type": "module",
   "main": "index.js",
