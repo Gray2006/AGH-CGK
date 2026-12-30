@@ -44,7 +44,10 @@ jobs:
     uses: ./.github/workflows/dsh-integration.yml
 
   package-v130:
-    if: (github.event_name == 'pull_request' && github.head_ref == 'develop/dsh-native-integration') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, 'Release v1.3.0: native DeepSeek Harness integration'))
+    if: >-
+      (github.event_name == 'pull_request' && github.head_ref == 'develop/dsh-native-integration') ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      contains(github.event.head_commit.message, 'Release v1.3.0: native DeepSeek Harness integration'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -83,7 +86,9 @@ jobs:
           if-no-files-found: error
 
   release-v130:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, 'Release v1.3.0: native DeepSeek Harness integration')
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      contains(github.event.head_commit.message, 'Release v1.3.0: native DeepSeek Harness integration')
     needs: [test, test-windows, dsh, package-v130]
     runs-on: ubuntu-latest
     permissions:
