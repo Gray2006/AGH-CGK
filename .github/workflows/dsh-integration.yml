@@ -1,17 +1,7 @@
 name: DSH native integration
 on:
-  push:
-    paths:
-      - 'integrations/dsh/**'
-      - 'src/agh_cgk/adapters/dsh_bridge.py'
-      - 'tests/unit/test_dsh_bridge.py'
-      - '.github/workflows/dsh-integration.yml'
-  pull_request:
-    paths:
-      - 'integrations/dsh/**'
-      - 'src/agh_cgk/adapters/dsh_bridge.py'
-      - 'tests/unit/test_dsh_bridge.py'
-      - '.github/workflows/dsh-integration.yml'
+  workflow_call:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

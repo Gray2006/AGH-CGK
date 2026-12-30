@@ -36,7 +36,7 @@ A lightweight Python cognitive framework for adaptive dialogue, autonomous learn
 - **受控主动交流**：根据近期事件、未完话题及功能性内部动机决定是否提议开启话题，遵守许可、静默时段与频率限制；消息由宿主发送。[主动交流](docs/contextual-initiative.md) · [跨会话实测](docs/longitudinal-outreach.md)
 - **轻量化、不绑定模型**：本地执行精确回忆、筛选、预算与验证等可确定任务，按需调用 GPT、DeepSeek 等兼容模型；不强制每轮多次推理。[模型评估](docs/model-evaluation.md) · [Token 与性能](docs/autonomy-evaluation.md)
 
-> **可离线验证：** [正式 v1.2.0](https://github.com/Gray2006/AGH-CGK/releases/tag/v1.2.0) 发布回归 1,286 项通过。CGK 是实验性认知架构，不代表 AGI、真实情绪或模型权重自动训练；外部工具、权限及独立验收标准由宿主提供。
+> **可离线验证：** [正式 v1.3.0](https://github.com/Gray2006/AGH-CGK/releases/tag/v1.3.0) 增加真实 DSH 接入，1,289 项 Python 回归通过。CGK 是实验性认知架构，不代表 AGI、真实情绪或模型权重自动训练；外部工具、权限及独立验收标准由宿主提供。
 
 ## 在对话之外使用 CGK
 

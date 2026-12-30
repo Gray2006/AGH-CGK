@@ -40,3 +40,92 @@ jobs:
         run: ruff check .
       - name: Tests (zero real tokens)
         run: python -m pytest -q
+  dsh:
+    uses: ./.github/workflows/dsh-integration.yml
+
+  package-v130:
+    if: (github.event_name == 'pull_request' && github.head_ref == 'develop/dsh-native-integration') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, 'Release v1.3.0: native DeepSeek Harness integration'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: python -m pip install build
+      - name: Build Python and DSH packages
+        run: |
+          python -m build --outdir release/verified
+          (cd integrations/dsh && npm pack --ignore-scripts --pack-destination "$GITHUB_WORKSPACE/release/verified")
+      - name: Verify the two independently installed Python distributions and plugin archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/cgk-wheel"
+          python -m venv "$RUNNER_TEMP/cgk-sdist"
+          "$RUNNER_TEMP/cgk-wheel/bin/python" -m pip install release/verified/*.whl
+          "$RUNNER_TEMP/cgk-sdist/bin/python" -m pip install release/verified/agh_cgk-*.tar.gz
+          for env in "$RUNNER_TEMP/cgk-wheel" "$RUNNER_TEMP/cgk-sdist"; do
+            "$env/bin/python" -m pip check
+            "$env/bin/python" -c 'from importlib.metadata import version; import agh_cgk; assert version("agh-cgk") == agh_cgk.__version__ == "1.3.0"'
+            printf '%s' '{"protocol":"agh-cgk.dsh/1","op":"review","user":"构建为什么失败？","draft":"需要注意的是，解析失败。希望这能帮到你！"}' | "$env/bin/python" -m agh_cgk.adapters.dsh_bridge --state-dir "$RUNNER_TEMP/disabled-state" > "$env/receipt.json"
+            "$env/bin/python" -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["ok"] and r["cgk_version"] == "1.3.0" and r["text"] == "解析失败。" and r["model_calls"] == 0' "$env/receipt.json"
+          done
+          tar -tzf release/verified/agh-cgk-dsh-0.1.0.tgz | grep -Fx package/index.js
+          tar -tzf release/verified/agh-cgk-dsh-0.1.0.tgz | grep -Fx package/README.md
+          (cd release/verified && sha256sum *.whl *.tar.gz *.tgz > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cgk-v130-verified
+          path: release/verified/*
+          if-no-files-found: error
+
+  release-v130:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, 'Release v1.3.0: native DeepSeek Harness integration')
+    needs: [test, test-windows, dsh, package-v130]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/download-artifact@v4
+        with:
+          name: cgk-v130-verified
+          path: release/verified
+      - name: Publish only the verified exact release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -f release/verified/*.part
+          (cd release/verified && sha256sum -c SHA256SUMS.txt)
+          test "$(find release/verified -maxdepth 1 -type f | wc -l)" = 4
+          if gh release view v1.3.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo 'Release v1.3.0 already exists; not overwriting immutable release'
+            exit 1
+          fi
+          gh release create v1.3.0 release/verified/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title 'AGH-CGK v1.3.0' --notes-file docs/releases/v1.3.0.md
+          mkdir -p release/redownload
+          gh release download v1.3.0 --repo "$GITHUB_REPOSITORY" --dir release/redownload
+          (cd release/redownload && sha256sum -c SHA256SUMS.txt)
+          cmp release/verified/SHA256SUMS.txt release/redownload/SHA256SUMS.txt
+          gh release edit v1.3.0 --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh release view v1.3.0 --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,tagName,url,assets
+      - name: Delete only the merged DSH candidate branch, if unchanged
+        shell: bash
+        run: |
+          set -euo pipefail
+          branch=refs/heads/develop/dsh-native-integration
+          merged_head=$(git rev-parse "$GITHUB_SHA^2")
+          remote_head=$(git ls-remote --heads origin "$branch" | cut -f1)
+          if [ -z "$remote_head" ]; then exit 0; fi
+          if [ "$remote_head" != "$merged_head" ]; then
+            echo 'Branch moved after merge; preserving it'
+            exit 0
+          fi
+          git push --force-with-lease="$branch:$merged_head" origin ":$branch"
