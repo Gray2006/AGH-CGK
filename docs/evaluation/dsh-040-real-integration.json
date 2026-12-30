@@ -1,0 +1,45 @@
+{
+  "schema": "agh-cgk.dsh-real-integration/2",
+  "host": "@deepseek-ai/dsh@0.4.0-rc.2",
+  "cgk_version": "1.3.0",
+  "model": "Qwen2.5-0.5B Q4_K_M",
+  "model_sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+  "context_window": 8192,
+  "separate_headless_processes": 2,
+  "runs": [
+    {
+      "turn": 1,
+      "final": "好的。",
+      "completed": true,
+      "usage": {
+        "inputTokens": 331,
+        "outputTokens": 3,
+        "totalTokens": 334
+      },
+      "session_archive_sha256": "8c16447883b84ecca53ce20edc6197724bc82f92ddf1f80012147e382fba5df9",
+      "headless_events_sha256": "f112fdfee6adbe12819d6ab0b4d080aa25eb1eed07f91aeab8af77be691fe02b",
+      "learned_context_present": false
+    },
+    {
+      "turn": 2,
+      "final": "4",
+      "completed": true,
+      "usage": {
+        "inputTokens": 174,
+        "outputTokens": 2,
+        "totalTokens": 352,
+        "cacheReadTokens": 176
+      },
+      "session_archive_sha256": "33a3b830fcea33743b2ff6403c87cac2447e9ecda32dcf3682677d3953167daf",
+      "headless_events_sha256": "877dc1f323863a6a1be27445948bb209284ea20c116261b553b36b877a10e7bf",
+      "learned_context_present": true
+    }
+  ],
+  "observed_turns": 2,
+  "cgk_extra_model_calls": 0,
+  "cgk_extra_model_tokens": 0,
+  "arithmetic_correct": false,
+  "quality_claim": false,
+  "qq_bridge_tested": false,
+  "raw_logs_kept_local": true
+}

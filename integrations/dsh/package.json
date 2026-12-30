@@ -1,24 +1,24 @@
 {
   "name": "agh-cgk-dsh",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Native DeepSeek Harness plugin backed by real local AGH-CGK Python",
   "type": "module",
   "main": "index.js",
   "exports": "./index.js",
   "engines": {
     "node": ">=22.19.0",
-    "dsh": "0.2.1-rc.2"
+    "dsh": "0.2.1-rc.2 || 0.4.0-rc.2"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-tools": "0.2.1-rc.2",
-    "@deepseek-ai/dsh-system-prompt": "0.2.1-rc.2",
-    "@deepseek-ai/cordis": "~4.0.5"
+    "@deepseek-ai/dsh-tools": "0.2.1-rc.2 || 0.4.0-rc.2",
+    "@deepseek-ai/dsh-system-prompt": "0.2.1-rc.2 || 0.4.0-rc.2",
+    "@deepseek-ai/cordis": "~4.0.5 || ~4.3.0"
   },
   "license": "MIT",
   "scripts": {
     "test:host": "node test/host.mjs"
   },
   "devDependencies": {
-    "@deepseek-ai/dsh": "0.2.1-rc.2"
+    "@deepseek-ai/dsh": "0.2.1-rc.2 || 0.4.0-rc.2"
   }
 }

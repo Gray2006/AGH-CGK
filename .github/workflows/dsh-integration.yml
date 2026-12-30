@@ -6,6 +6,10 @@ permissions:
   contents: read
 jobs:
   real-dsh-registry:
+    strategy:
+      fail-fast: false
+      matrix:
+        dsh: ["0.2.1-rc.2", "0.4.0-rc.2"]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -17,8 +21,28 @@ jobs:
         with:
           node-version: '24'
       - run: python -m pip install -e '.[dev]'
-      - run: python -m pytest -q tests/unit/test_dsh_bridge.py
-      - run: npm install --no-audit --no-fund --ignore-scripts
-        working-directory: integrations/dsh
+      - run: python -m pytest -q tests/unit/test_dsh_bridge.py tests/unit/test_onboarding.py tests/unit/test_source_update.py
+      - name: Install one isolated official host SDK
+        run: |
+          mkdir -p "$RUNNER_TEMP/cgk-dsh-host"
+          cd "$RUNNER_TEMP/cgk-dsh-host"
+          npm init -y
+          npm install --no-audit --no-fund --ignore-scripts @deepseek-ai/dsh@${{ matrix.dsh }}
+          ln -s "$RUNNER_TEMP/cgk-dsh-host/node_modules" "$GITHUB_WORKSPACE/integrations/dsh/node_modules"
       - run: npm run test:host
+        env:
+          DSH_EXPECTED_VERSION: ${{ matrix.dsh }}
         working-directory: integrations/dsh
+      - name: Live official source update smoke (no install or model calls)
+        if: matrix.dsh == '0.4.0-rc.2'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --single-branch --branch v1.2.0 https://github.com/Gray2006/AGH-CGK.git "$RUNNER_TEMP/cgk-update-source"
+          python scripts/verify_source_update_live.py "$RUNNER_TEMP/cgk-update-source" "$RUNNER_TEMP/cgk-update-staged" "$RUNNER_TEMP/cgk-update-receipt.json"
+      - uses: actions/upload-artifact@v4
+        if: matrix.dsh == '0.4.0-rc.2'
+        with:
+          name: cgk-live-source-update
+          path: ${{ runner.temp }}/cgk-update-receipt.json
+          if-no-files-found: error
