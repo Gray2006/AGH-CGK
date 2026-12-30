@@ -36,7 +36,7 @@ A lightweight Python cognitive framework for adaptive dialogue, autonomous learn
 - **受控主动交流**：根据近期事件、未完话题及功能性内部动机决定是否提议开启话题，遵守许可、静默时段与频率限制；消息由宿主发送。[主动交流](docs/contextual-initiative.md) · [跨会话实测](docs/longitudinal-outreach.md)
 - **轻量化、不绑定模型**：本地执行精确回忆、筛选、预算与验证等可确定任务，按需调用 GPT、DeepSeek 等兼容模型；不强制每轮多次推理。[模型评估](docs/model-evaluation.md) · [Token 与性能](docs/autonomy-evaluation.md)
 
-> **可离线验证：** [正式 v1.2.0](https://github.com/Gray2006/AGH-CGK/releases/tag/v1.2.0) 发布回归 1,286 项通过。CGK 是实验性认知架构，不代表 AGI、真实情绪或模型权重自动训练；外部工具、权限及独立验收标准由宿主提供。
+> **可离线验证：** [正式 v1.3.0](https://github.com/Gray2006/AGH-CGK/releases/tag/v1.3.0) 增加真实 DSH 接入，1,289 项 Python 回归通过。CGK 是实验性认知架构，不代表 AGI、真实情绪或模型权重自动训练；外部工具、权限及独立验收标准由宿主提供。
 
 ## 在对话之外使用 CGK
 
@@ -306,6 +306,8 @@ flowchart TD
 这里的学习发生在应用层，涉及提示、工作流、阈值、技能和适配器。框架不会自行训练模型权重或改写项目源码。签名和重放能帮助核对记录，来源本身是否可信仍需结合业务判断。
 
 ## 接入现有项目
+
+- **接入 DeepSeek Harness（DSH）**：[原生插件和真实宿主接入](integrations/dsh/README.md)，直接调用本地 CGK 内核，模型仍由 DSH 负责生成；长期风格学习需显式开启。
 
 - **接入模型**　将模型适配器传给 `CGKContext(llm=...)`，调用 `converse(user_message=...)` 时省略 `reply_text`。项目提供 [OpenAI 兼容接口和 Anthropic Messages 适配器](src/agh_cgk/adapters/llm_real/)，可查看[配置项](src/agh_cgk/adapters/llm_real/config.py)。
 - **接入知识源**　先用[本地 JSONL 语料](src/agh_cgk/retrieval/real_sources/sources.py)测试检索。需要外部词义时，再显式配置[联网查阅](src/agh_cgk/retrieval/real_sources/web_lookup.py)。

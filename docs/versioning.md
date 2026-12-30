@@ -17,17 +17,17 @@
 
 提升 x 时将 y、z 归零，提升 y 时将 z 归零。若同一次变更混合新增功能与优化，按新增功能升级 y，而不把新功能误归为补丁。正式发布的旧标签不移动。
 
-当前源码版本为 **1.2.0**。事件契约主版本仍为 `agh-governance-contract/1.0`（与 AGH 主库文档对齐）；
+当前源码版本为 **1.3.0**。事件契约主版本仍为 `agh-governance-contract/1.0`（与 AGH 主库文档对齐）；
 AGH-CGK 自身新增事件向后兼容，不改变既有事件字段语义。
 
 ## 发布流程
 
-1. 更新 `pyproject.toml` 与 `__init__.py` 的版本号。
+1. 更新 `pyproject.toml`、`__init__.py` 与本页面的当前版本号。
 2. 在 `CHANGELOG.md` 顶部新增该版本条目（保持日期、要点、测试数量准确）。
 3. 运行 `ruff check .`、`ruff format --check .`、`python -m pytest -q`（CI 零真实 Token）。
-4. 提交并推送 main；CI 绿。
+4. 提交候选 PR，先通过完整跨平台测试；DSH 发布还须通过真实宿主注册与独立安装包验收。经维护者授权后合并 main，等待最终 CI。
 5. 打标签并推送：`git tag -a vX.Y.Z -m "AGH-CGK X.Y.Z" && git push origin vX.Y.Z`。
-6. GitHub Release（可选）：标题 `vX.Y.Z`，正文引用 CHANGELOG 条目。
+6. 创建 GitHub Release，标题 `vX.Y.Z`。有发行资产时，先校验其 SHA-256，再发布；已存在的正式标签或资产不得覆盖。
 
 ## 历史标签
 

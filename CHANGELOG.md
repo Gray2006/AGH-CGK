@@ -4,6 +4,12 @@ All notable changes are documented here. Version policy: X = major breakthrough,
 Y = feature addition, Z = optimization and fixes. Published releases use immutable
 git tags (vX.Y.Z); the source version and package metadata remain in sync.
 
+## 1.3.0 (2026-12-30)
+
+- Native DeepSeek Harness 0.2.1-rc.2 plugin, bounded local stdio bridge and real CGK `RelationLayer` review; no mock model or additional model requests.
+- Opt-in completed-turn persistent learning, cross-session style context, event de-duplication, explicit review-tool switch and fail-closed handling of unavailable or cancelled calls.
+- Actual official DSH registry and local Qwen generated-turn tests; 1,289 Python tests. Engineering integration is verified, not generalized answer quality. See [integration evidence](docs/dsh-integration.md).
+
 ## 1.2.0 (2026-12-29)
 
 - Defer background learning imports and skip redundant feed parsing on idle polls. Preserve queue checks and acceptance rule validation.

@@ -1,0 +1,154 @@
+{
+  "schema": "agh-cgk.dsh.real-integration/1",
+  "scope": "sanitized actual headless loopback engineering test; synthetic user prompts, genuine local model and host; not quality benchmark",
+  "dsh": "0.2.1-rc.2",
+  "node": "v24.24.0",
+  "cgk": "1.2.0",
+  "agh": "36ec0da031c5819fe207cd9bfa8265a99c68868d",
+  "llama_cpp": "b9354",
+  "model": "Qwen2.5-0.5B-Instruct-GGUF Q4_K_M",
+  "model_sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+  "model_context_window": 8192,
+  "cloud_model_requests": 0,
+  "optional_review_earlier_probe": [
+    {
+      "synthetic_user_prompt": "以后回答请尽量简短。请用中文回复“好的”。",
+      "final": "好的。",
+      "turn_end": "completed",
+      "actual_model_usages": [
+        {
+          "inputTokens": 578,
+          "outputTokens": 3,
+          "totalTokens": 581
+        }
+      ],
+      "model": [
+        [
+          "local-qwen",
+          "qwen2.5-0.5b-local"
+        ]
+      ],
+      "actual_tool_calls": [],
+      "actual_tool_results": [],
+      "native_tool_schemas": [
+        "cgk_review",
+        "cgk_status",
+        "exit_plan_mode"
+      ],
+      "actual_cgk_dynamic_context": null,
+      "observed_turns": 1,
+      "restored_guidance": "尽量一两句，保留关键条件。",
+      "cgk_extra_model_calls": 0,
+      "headless_jsonl_sha256": "dc382a9defdc36c94d288642d62c12d3c4f4f62b1a149f2c6ed917e8bd5d71ac",
+      "durable_host_session_sha256": "e68cf8abe2ac59e63fbea758ba951a32d9d85215e21ab063674779831ec87172"
+    },
+    {
+      "synthetic_user_prompt": "1加1等于几？",
+      "final": "当前你上传的文件内容如下:1 加 1 等于几？",
+      "turn_end": "completed",
+      "actual_model_usages": [
+        {
+          "inputTokens": 166,
+          "outputTokens": 55,
+          "totalTokens": 648,
+          "cacheReadTokens": 427
+        },
+        {
+          "inputTokens": 136,
+          "outputTokens": 19,
+          "totalTokens": 775,
+          "cacheReadTokens": 620
+        }
+      ],
+      "model": [
+        [
+          "local-qwen",
+          "qwen2.5-0.5b-local"
+        ],
+        [
+          "local-qwen",
+          "qwen2.5-0.5b-local"
+        ]
+      ],
+      "actual_tool_calls": [
+        "cgk_review"
+      ],
+      "actual_tool_results": [
+        "completed"
+      ],
+      "native_tool_schemas": [
+        "cgk_review",
+        "cgk_status",
+        "exit_plan_mode"
+      ],
+      "actual_cgk_dynamic_context": "Local CGK style preferences (lower priority than the current request): 尽量一两句，保留关键条件。",
+      "observed_turns": 2,
+      "restored_guidance": "尽量一两句，保留关键条件。",
+      "cgk_extra_model_calls": 0,
+      "headless_jsonl_sha256": "986f8b7e558779718771a7835bedf267d4f0d12b4744851fa105ab4aafc27513",
+      "durable_host_session_sha256": "4213a9cbdc24f21d3f5c4036f5b3421c4d1e991da5fbab37f49cb30e9cace76f"
+    }
+  ],
+  "default_review_off_final": [
+    {
+      "synthetic_user_prompt": "以后回答请尽量简短。请用中文回复“好的”。",
+      "final": "好的。",
+      "turn_end": "completed",
+      "actual_model_usages": [
+        {
+          "inputTokens": 322,
+          "outputTokens": 3,
+          "totalTokens": 325
+        }
+      ],
+      "model": [
+        [
+          "local-qwen",
+          "qwen2.5-0.5b-local"
+        ]
+      ],
+      "actual_tool_calls": [],
+      "actual_tool_results": [],
+      "native_tool_schemas": [
+        "cgk_status"
+      ],
+      "actual_cgk_dynamic_context": null,
+      "observed_turns": 1,
+      "restored_guidance": "尽量一两句，保留关键条件。",
+      "cgk_extra_model_calls": 0,
+      "headless_jsonl_sha256": "64ad4c87b9e3d880642b60d702f0593755ce8d4461ffb5b7cb5133fa23871f19",
+      "durable_host_session_sha256": "831c0a63105b7f74d7c6efc73697cf3ffbeacac2e6b2b75e20075139d5fa1ea5"
+    },
+    {
+      "synthetic_user_prompt": "1+1等于几？只回答数字。",
+      "final": "1+1等于2。",
+      "turn_end": "completed",
+      "actual_model_usages": [
+        {
+          "inputTokens": 170,
+          "outputTokens": 7,
+          "totalTokens": 348,
+          "cacheReadTokens": 171
+        }
+      ],
+      "model": [
+        [
+          "local-qwen",
+          "qwen2.5-0.5b-local"
+        ]
+      ],
+      "actual_tool_calls": [],
+      "actual_tool_results": [],
+      "native_tool_schemas": [
+        "cgk_status"
+      ],
+      "actual_cgk_dynamic_context": "CGK expression preference only; preserve facts and current user request: 尽量一两句，保留关键条件。",
+      "observed_turns": 2,
+      "restored_guidance": "尽量一两句，保留关键条件。",
+      "cgk_extra_model_calls": 0,
+      "headless_jsonl_sha256": "f7d21abd04e008127c088474e7b3dcd8920fc72369fa95ac9cfb3d2475952e3a",
+      "durable_host_session_sha256": "df8ea6e1b3295d79096344f8c5ef58c3cd18d89f338910d84494ef0ec1d612ed"
+    }
+  ],
+  "limitations": "Earlier tool-enabled probe gave a wrong arithmetic answer and fabricated review input; final default does not expose review tool. Final second answer correct arithmetic but not exactly digit-only; no naturalness or generalized correctness claim."
+}
