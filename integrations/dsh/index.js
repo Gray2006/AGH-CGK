@@ -1,12 +1,18 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { isAbsolute } from 'node:path';
-import { defineTool } from '@deepseek-ai/dsh-tools';
 
 export const name = 'agh-cgk-dsh';
 export const inject = ['tools', 'systemPrompt', 'sessions'];
 const PROTOCOL = 'agh-cgk.dsh/1';
 const MAX_OUT = 64 * 1024;
+// Native JSON-Schema ToolDefinition is shared by the tested DSH versions.
+// This entrypoint imports only Node built-ins; do not load a second host SDK.
+function toolArgs(value, keys) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== keys.length || keys.some(k => !Object.hasOwn(value,k) || typeof value[k] !== 'string')) throw new Error('Invalid CGK tool arguments');
+  return value;
+}
+const textOutput = {schema:{type:'string'},render:(_a,v)=>[{type:'text',text:v}]};
 
 function childOptions(config) {
   const childEnv = {};
@@ -69,24 +75,24 @@ function textOnly(message, limit) {
 }
 
 export async function apply(ctx, raw = {}) {
-  const config = {python: raw.python ?? 'python', stateDir: raw.stateDir, observeTurns: raw.observeTurns === true, reviewTool: raw.reviewTool === true};
+  const config = {python: raw.python ?? 'python', stateDir: raw.stateDir, observeTurns: raw.observeTurns === true, reviewTool: raw.reviewTool === true, statusTool: raw.statusTool !== false};
   if (!isAbsolute(config.stateDir || '') || typeof config.python !== 'string' || !config.python) throw new Error('CGK requires local absolute private stateDir and a Python interpreter');
   let guidance = ''; let lastError = null; let observationError = null;
   const life = new AbortController(); const turns = new Map();
   function update(s) { guidance = typeof s.guidance === 'string' ? s.guidance.slice(0,500) : ''; lastError = null; return s; }
   async function status(signal) { try {return update(await bridge(config,{op:'status'},signal));} catch (e) { guidance = ''; lastError = e.message; throw e; } }
   try { await status(life.signal); } catch { /* explicit error state, no mock or silent success */ }
-  ctx.tools.register(defineTool({
+  if (config.statusTool) ctx.tools.register({
     name: 'cgk_status', description: 'Only use when the user explicitly asks for CGK diagnostics. Check the real local engine and learning state.',
-    parameters: {}, output: {schema:{type:'string'},render:(_a,v)=>[{type:'text',text:v}]},
-    async execute(_args, exec) { return JSON.stringify({...await status(exec.signal),last_error:lastError,last_observation_error:observationError}); },
-  }));
-  if (config.reviewTool) ctx.tools.register(defineTool({
+    parameters: {type:'object',properties:{},additionalProperties:false}, output: textOutput,
+    async execute(args, exec) { toolArgs(args,[]); return JSON.stringify({...await status(exec.signal),last_error:lastError,last_observation_error:observationError}); },
+  });
+  if (config.reviewTool) ctx.tools.register({
     name: 'cgk_review', description: 'Only use when the user explicitly asks to review an existing conversational draft. Stateless local expression review; never use for ordinary questions, code, or fact checking.',
-    parameters: {user:{type:'string',required:true,description:'Original user request (max 2000 characters)'},draft:{type:'string',required:true,description:'Existing draft (max 4000 characters)'}},
-    output: {schema:{type:'string'},render:(_a,v)=>[{type:'text',text:v}]},
-    async execute(args, exec) { return JSON.stringify(await bridge(config,{op:'review',user:args.user,draft:args.draft},exec.signal)); },
-  }));
+    parameters: {type:'object',properties:{user:{type:'string',description:'Original user request (max 2000 characters)'},draft:{type:'string',description:'Existing draft (max 4000 characters)'}},required:['user','draft'],additionalProperties:false},
+    output: textOutput,
+    async execute(args, exec) { toolArgs(args,['user','draft']); return JSON.stringify(await bridge(config,{op:'review',user:args.user,draft:args.draft},exec.signal)); },
+  });
   // Use runtime context rather than replacing DSH's system assembly or provider/model settings.
   if (config.observeTurns) {
     ctx.systemPrompt.context({name:'agh-cgk-dsh:style',order:950,interpolate:false,text:()=>guidance ? `CGK expression preference only; preserve facts and current user request: ${guidance}` : ''});

@@ -6,6 +6,10 @@ permissions:
   contents: read
 jobs:
   real-dsh-registry:
+    strategy:
+      fail-fast: false
+      matrix:
+        dsh: ["0.2.1-rc.2", "0.4.0-rc.2"]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -18,7 +22,7 @@ jobs:
           node-version: '24'
       - run: python -m pip install -e '.[dev]'
       - run: python -m pytest -q tests/unit/test_dsh_bridge.py
-      - run: npm install --no-audit --no-fund --ignore-scripts
+      - run: npm install --no-audit --no-fund --ignore-scripts --no-save @deepseek-ai/dsh@${{ matrix.dsh }}
         working-directory: integrations/dsh
       - run: npm run test:host
         working-directory: integrations/dsh
