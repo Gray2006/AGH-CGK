@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import sqlite3
 import subprocess
 import sys
@@ -37,6 +38,7 @@ def test_real_cgk_state_observation_and_subprocess_restart(tmp_path):
         [sys.executable, "-m", "agh_cgk.adapters.dsh_bridge", "--state-dir", str(path), "--consent"],
         input=json.dumps(req("status")),
         encoding="utf-8",
+        env={**os.environ, "PYTHONIOENCODING": "ascii"},
         capture_output=True,
         check=True,
     )

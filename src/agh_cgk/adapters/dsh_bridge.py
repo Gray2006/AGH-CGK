@@ -201,18 +201,19 @@ def main(argv=None):
         if len(raw) > MAX_INPUT:
             raise ValueError("request exceeds bound")
         out = dispatch(json.loads(raw), args.state_dir, consent=args.consent)
-        print(json.dumps({"ok": True, **out}, ensure_ascii=False, allow_nan=False))
+        sys.stdout.buffer.write(_encode({"ok": True, **out}) + b"\n")
         return 0
     except (ValueError, TypeError, KeyError, OSError, RuntimeError, sqlite3.Error):
         # Do not log raw user text, local paths, credentials or traceback.
-        print(
-            json.dumps(
+        sys.stdout.buffer.write(
+            _encode(
                 {
                     "ok": False,
                     "protocol": PROTOCOL,
                     "error": "local CGK bridge rejected or failed; check configuration and state",
                 }
             )
+            + b"\n"
         )
         return 2
 
