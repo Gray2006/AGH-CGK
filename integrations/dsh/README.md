@@ -45,9 +45,12 @@
 ## 真实宿主测试
 
 ```sh
-npm install --ignore-scripts --no-save @deepseek-ai/dsh@0.4.0-rc.2
-# 旧宿主改用 @deepseek-ai/dsh@0.2.1-rc.2
-CGK_DSH_PYTHON=/absolute/path/to/.venv/bin/python npm run test:host
+host=$(mktemp -d)
+(cd "$host" && npm init -y && npm install --ignore-scripts @deepseek-ai/dsh@0.4.0-rc.2)
+# 旧宿主改用 @deepseek-ai/dsh@0.2.1-rc.2；在干净的 integrations/dsh 目录运行。
+ln -s "$host/node_modules" node_modules
+DSH_EXPECTED_VERSION=0.4.0-rc.2 CGK_DSH_PYTHON=/absolute/path/to/.venv/bin/python npm run test:host
+unlink node_modules
 ```
 
 测试使用从 npm 官方发布包安装的真实 DSH `Context`、`SystemPrompt`、`SessionStore` 和 `ToolRuntime`（新版使用实际 SessionData、Projection 和 NativeToolRegistry），经真实工具分派执行 Python CGK，另用明确标记的合成事件验证完成与截断边界。它不是模型生成效果测试。独立本地模型联调证据见 [验证说明](../../docs/dsh-integration.md)。当前适配范围是风格审查与已获许可的完成轮次学习，不代表 CGK 的全部研究、任务工具或主动消息功能均已接入。

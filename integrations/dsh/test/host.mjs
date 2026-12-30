@@ -9,10 +9,15 @@ const modernData = modern ? await import('@deepseek-ai/dsh-session-data-persiste
 import { createUserMessage, createAssistantMessage } from '@deepseek-ai/dsh-llm';
 import * as plugin from '../index.js';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, realpathSync, existsSync } from 'node:fs';
+import { mkdtempSync, rmSync, realpathSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+const version=(name)=>JSON.parse(readFileSync(new URL(`../node_modules/@deepseek-ai/${name}/package.json`,import.meta.url),'utf8')).version;
+const actual=version('dsh');
+assert.ok(['0.2.1-rc.2','0.4.0-rc.2'].includes(actual));
+if(process.env.DSH_EXPECTED_VERSION)assert.equal(actual,process.env.DSH_EXPECTED_VERSION);
+for(const pkg of ['dsh-tools','dsh-session','dsh-system-prompt','dsh-llm',...(modern?['dsh-session-store','dsh-session-data-persisted','dsh-session-projection','dsh-tool-registry-native']:[])])assert.equal(version(pkg),actual,`Mixed DSH SDK: ${pkg}`);
 const folder=realpathSync(mkdtempSync(join(tmpdir(),'cgk-dsh-host-')));
 try {
   async function hostContext(){

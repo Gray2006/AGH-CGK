@@ -22,7 +22,14 @@ jobs:
           node-version: '24'
       - run: python -m pip install -e '.[dev]'
       - run: python -m pytest -q tests/unit/test_dsh_bridge.py
-      - run: npm install --no-audit --no-fund --ignore-scripts --no-save @deepseek-ai/dsh@${{ matrix.dsh }}
-        working-directory: integrations/dsh
+      - name: Install one isolated official host SDK
+        run: |
+          mkdir -p "$RUNNER_TEMP/cgk-dsh-host"
+          cd "$RUNNER_TEMP/cgk-dsh-host"
+          npm init -y
+          npm install --no-audit --no-fund --ignore-scripts @deepseek-ai/dsh@${{ matrix.dsh }}
+          ln -s "$RUNNER_TEMP/cgk-dsh-host/node_modules" "$GITHUB_WORKSPACE/integrations/dsh/node_modules"
       - run: npm run test:host
+        env:
+          DSH_EXPECTED_VERSION: ${{ matrix.dsh }}
         working-directory: integrations/dsh
