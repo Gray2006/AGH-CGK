@@ -75,13 +75,23 @@ function textOnly(message, limit) {
 }
 
 export async function apply(ctx, raw = {}) {
-  const config = {python: raw.python ?? 'python', stateDir: raw.stateDir, observeTurns: raw.observeTurns === true, reviewTool: raw.reviewTool === true, statusTool: raw.statusTool !== false};
+  const config = {python: raw.python ?? 'python', stateDir: raw.stateDir, observeTurns: raw.observeTurns === true, reviewTool: raw.reviewTool === true, statusTool: raw.statusTool !== false, onboardingDir: raw.onboardingDir, checkUpdates: raw.checkUpdates === true};
   if (!isAbsolute(config.stateDir || '') || typeof config.python !== 'string' || !config.python) throw new Error('CGK requires local absolute private stateDir and a Python interpreter');
+  if(config.onboardingDir !== undefined && (typeof config.onboardingDir !== 'string' || !isAbsolute(config.onboardingDir) || config.onboardingDir === config.stateDir)) throw new Error('CGK onboarding requires a separate private absolute directory');
   let guidance = ''; let lastError = null; let observationError = null;
   const life = new AbortController(); const turns = new Map();
   function update(s) { guidance = typeof s.guidance === 'string' ? s.guidance.slice(0,500) : ''; lastError = null; return s; }
   async function status(signal) { try {return update(await bridge(config,{op:'status'},signal));} catch (e) { guidance = ''; lastError = e.message; throw e; } }
-  try { await status(life.signal); } catch { /* explicit error state, no mock or silent success */ }
+  try {
+    await status(life.signal);
+    // Opt-in local host notice only, after verified backend status. No chat tool, model call, or bridge-policy change.
+    if(config.onboardingDir){
+      const {options}=childOptions(config);
+      const args=['-m','agh_cgk.adapters.onboarding','--notice-dir',config.onboardingDir,'--private-local'];
+      if(config.checkUpdates)args.push('--check-updates');
+      spawnSync(config.python,args,{...options,stdio:['ignore','pipe','inherit'],encoding:'utf8',timeout:12000,maxBuffer:MAX_OUT});
+    }
+  } catch { /* explicit error state, no mock or silent success */ }
   if (config.statusTool) ctx.tools.register({
     name: 'cgk_status', description: 'Only use when the user explicitly asks for CGK diagnostics. Check the real local engine and learning state.',
     parameters: {type:'object',properties:{},additionalProperties:false}, output: textOutput,

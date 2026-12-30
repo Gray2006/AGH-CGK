@@ -67,5 +67,13 @@ try {
   // Wait for plugin setup; the restricted profile registers neither CGK tool.
   await new Promise(r=>setTimeout(r,1500));
   assert.equal(off.tools.get('cgk_status'),undefined);assert.equal(off.tools.get('cgk_review'),undefined);assert.equal(existsSync(offPath),false);
+  const noticeDir=join(folder,'manual-notices');
+  for(let n=0;n<2;n++){
+    const privateHost=await hostContext();
+    privateHost.plugin(plugin,{python:process.env.CGK_DSH_PYTHON || 'python',stateDir:join(folder,'no-learning'),onboardingDir:noticeDir});
+    for(let i=0;i<200;i++){try{if(privateHost.tools?.get('cgk_status'))break;}catch{} await new Promise(r=>setTimeout(r,50));}
+    assert.ok(privateHost.tools.get('cgk_status'));
+    assert.ok(existsSync(join(noticeDir,'cgk-onboarding.sqlite')));assert.equal(existsSync(join(folder,'no-learning')),false);
+  }
   console.log('PASS actual DSH ToolRuntime dispatch -> Python AGH-CGK -> signed in-process audit. No simulated Context.');
 } finally {rmSync(folder,{recursive:true,force:true});}
