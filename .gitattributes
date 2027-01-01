@@ -1,0 +1,7 @@
+# Frozen regression inputs are verified against their exact original SHA-256 bytes.
+tests/fixtures/phase8_cgk/heldout-shapes.json text eol=lf
+tests/fixtures/phase8_cgk/policy.json text eol=lf
+tests/fixtures/phase8_cgk/review-continuation-control.json text eol=lf
+tests/fixtures/phase8_cgk/review-holdout.json text eol=lf
+tests/fixtures/phase8_cgk/notebook.py text eol=lf
+tests/fixtures/phase8_cgk/quality.py text eol=lf
