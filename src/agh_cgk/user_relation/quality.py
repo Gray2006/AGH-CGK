@@ -202,13 +202,17 @@ _FRAMES = {
 
 
 def repetition(reply: str, recent: list[str]) -> list[str]:
+    return _repetition(reply, recent, overlap_with_previous)
+
+
+def _repetition(reply, recent, overlap_fn):
     """Look at syntax and sentence edges as well as literal content."""
     if len(reply.strip()) < 6 and reply.strip() and recent[-2:].count(reply.strip()) >= 2:
         return ["short_repeat"]
     if not recent or len(reply.strip()) < 6:
         return []
     reasons = []
-    if overlap_with_previous(reply.lower(), [r.lower() for r in recent]) > 0.72:
+    if overlap_fn(reply.lower(), [r.lower() for r in recent]) > 0.72:
         reasons.append("content")
     for name, pattern in _FRAMES.items():
         if re.search(pattern, reply) and any(re.search(pattern, old) for old in recent[-2:]):
@@ -251,14 +255,19 @@ class DialogueQualityChecker:
     _recent_replies: list[str] = field(default_factory=list, init=False, repr=False)
     _recent_openers: list[str] = field(default_factory=list, init=False, repr=False)
 
+    @staticmethod
+    def _metrics():
+        return echo_rate, overlap_with_previous
+
     def repeats(self, reply: str) -> list[str]:
-        return repetition(reply, self._recent_replies)
+        return _repetition(reply, self._recent_replies, self._metrics()[1])
 
     def check(
         self, *, query: str, reply: str, previous: list[str] | None = None, remember: bool = True
     ) -> QualityReport:
         warnings: list[str] = []
-        echo = echo_rate(query, reply) if query else 1.0
+        echo_fn, overlap_fn = self._metrics()
+        echo = echo_fn(query, reply) if query else 1.0
         if query and echo < self.min_echo:
             warnings.append("off_topic: reply barely touches the question content")
         parrot = parrots_user(query, reply)
@@ -267,10 +276,10 @@ class DialogueQualityChecker:
         if copies_context_scaffold(reply):
             warnings.append("context_echo: reply copies internal context framing")
         recent = list(previous) if previous is not None else list(self._recent_replies)
-        overlap = overlap_with_previous(reply, recent)
+        overlap = overlap_fn(reply, recent)
         if overlap > self.max_overlap:
             warnings.append(f"repeat: {overlap:.0%} overlap with a recent reply")
-        frames = [name for name in repetition(reply, recent) if name != "content"]
+        frames = [name for name in _repetition(reply, recent, overlap_fn) if name != "content"]
         if frames:
             warnings.append("repeat_form: " + ", ".join(frames))
         length = len(reply.strip())
