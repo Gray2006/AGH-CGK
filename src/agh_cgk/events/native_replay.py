@@ -1,4 +1,5 @@
 """Rebuild the memory portion of a signed log. Never persist a derived index."""
+
 from .replay import apply_event, reduce_events
 
 
@@ -28,10 +29,13 @@ def restore(events, native):
     versions, reads = native.memory_replay(rows)
     for pos, version in versions:
         payload = payloads[pos]
-        state["memories"][rows[pos][0]] = dict(
-            question_id=payload["question_id"], content_hash=payload["content_hash"],
-            evidence_refs=list(payload["evidence_refs"]), version=version, deleted=False,
-        )
+        state["memories"][rows[pos][0]] = {
+            "question_id": payload["question_id"],
+            "content_hash": payload["content_hash"],
+            "evidence_refs": list(payload["evidence_refs"]),
+            "version": version,
+            "deleted": False,
+        }
     for pos, ok, rejected in reads:
-        state["memory_retrievals"][rows[pos][0]] = dict(ok=ok, rejected=rejected)
+        state["memory_retrievals"][rows[pos][0]] = {"ok": ok, "rejected": rejected}
     return state, len(rows)

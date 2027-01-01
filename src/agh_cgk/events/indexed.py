@@ -1,4 +1,5 @@
 """Optional read index over verified events. Signed log remains authoritative."""
+
 from copy import deepcopy
 from threading import RLock
 
@@ -20,6 +21,7 @@ class IndexedEventStore(EventStore):
 
     def _restore_state(self):
         import cgk_metrics
+
         from .native_replay import restore
         from .replay import state_digest
 

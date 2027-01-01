@@ -1,4 +1,5 @@
 """Explicit opt-in for local repetition metrics. No global overrides."""
+
 from . import quality
 
 try:

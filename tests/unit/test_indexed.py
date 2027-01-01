@@ -1,16 +1,27 @@
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+
 from agh_cgk.events.indexed import IndexedEventStore
 from agh_cgk.events.signing import EventKeyRing
 from agh_cgk.events.store import EventStore, make_event
 
 
 def event(i):
-    return make_event(event_type="question.created", session_id="s", agent_id="a",
-                      purpose="exploration", idempotency_key=str(i),
-                      payload=dict(question_id=str(i), question="q", trigger="curiosity",
-                                   expected_info_gain=0.5, exploration_budget={}))
+    return make_event(
+        event_type="question.created",
+        session_id="s",
+        agent_id="a",
+        purpose="exploration",
+        idempotency_key=str(i),
+        payload={
+            "question_id": str(i),
+            "question": "q",
+            "trigger": "curiosity",
+            "expected_info_gain": 0.5,
+            "exploration_budget": {},
+        },
+    )
 
 
 def test_durable_index(tmp_path):
@@ -34,8 +45,10 @@ def test_write_failure(tmp_path, monkeypatch):
     path = tmp_path / "events"
     store = IndexedEventStore(path, ring, "k")
     store.append(event(1))
+
     def fail(*args):
         raise OSError("disk full")
+
     monkeypatch.setattr(store._log, "append", fail)
     with pytest.raises(OSError):
         store.append(event(2))
@@ -82,6 +95,7 @@ def test_ambiguous_ack_recover_once(tmp_path, monkeypatch):
 
 def test_index_rejects_corrupt_prefix(tmp_path):
     import json
+
     from agh_cgk.adapters.agh_adapter import LogTampered
 
     ring = EventKeyRing({"k": b"test"})
@@ -104,14 +118,21 @@ def test_signed_memory_restore(tmp_path, monkeypatch):
     for i in range(24):
         mid = str(i % 3)
         write = i % 4 == 0
-        payload = dict(memory_id=mid, evidence_refs=[str(i)])
+        payload = {"memory_id": mid, "evidence_refs": [str(i)]}
         if write:
             payload.update(content_hash=str(i), question_id="0", provenance={})
         else:
             payload.update(query_hash="q", verified=bool(i % 2))
-        store.append(make_event(event_type="memory.written" if write else "memory.retrieved",
-                                session_id="s", agent_id="a", purpose="update",
-                                idempotency_key=f"m{i}", payload=payload))
+        store.append(
+            make_event(
+                event_type="memory.written" if write else "memory.retrieved",
+                session_id="s",
+                agent_id="a",
+                purpose="update",
+                idempotency_key=f"m{i}",
+                payload=payload,
+            )
+        )
     indexed = IndexedEventStore(path, ring, "k")
     assert indexed.native_replayed == 24
     assert indexed.replay() == store.replay()
@@ -140,14 +161,16 @@ def test_native_commit_after_ack_only():
 
 def test_no_reentrant_transaction(tmp_path, monkeypatch):
     pytest.importorskip("cgk_metrics")
-    store = IndexedEventStore(tmp_path/"events", EventKeyRing({"k": b"test"}), "k")
+    store = IndexedEventStore(tmp_path / "events", EventKeyRing({"k": b"test"}), "k")
     original = store._log.append
+
     def nested(*args):
         with pytest.raises(RuntimeError, match="nested"):
             store.append(event(2))
         with pytest.raises(RuntimeError, match="rotation"):
-            store.rotate_file(tmp_path/"other")
+            store.rotate_file(tmp_path / "other")
         return original(*args)
+
     monkeypatch.setattr(store._log, "append", nested)
     item = event(1)
     store.append(item)
