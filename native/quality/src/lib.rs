@@ -150,6 +150,7 @@ fn history_score(reply: &str, history: &Bound<'_, PyList>) -> PyResult<f64> {
 fn cgk_metrics(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("API_VERSION", 1)?;
     m.add_class::<EventIndex>()?;
+    m.add_function(wrap_pyfunction!(memory_replay, m)?)?;
     m.add_function(wrap_pyfunction!(echo_score, m)?)?;
     m.add_function(wrap_pyfunction!(history_score, m)?)
 }
@@ -204,4 +205,39 @@ impl EventIndex {
     fn positions(&self, kind: &str) -> Vec<usize> {
         self.positions.get(kind).cloned().unwrap_or_default()
     }
+}
+
+// Input contains only previously verified events. Keep first-seen order and
+// materialize only the latest payload position, never unsigned text.
+type MemorySummary = (Vec<(usize, usize)>, Vec<(usize, usize, usize)>);
+#[pyfunction]
+fn memory_replay(rows: Vec<(String, u8)>) -> PyResult<MemorySummary> {
+    use std::collections::HashMap;
+    if rows.len() > 1_048_576 || rows.iter().any(|(id, k)| id.len() > 4096 || *k > 2) {
+        return Err(PyValueError::new_err("invalid memory event"));
+    }
+    let mut writes = HashMap::new();
+    let mut reads = HashMap::new();
+    let mut versions = Vec::<(usize, usize)>::new();
+    let mut counters = Vec::<(usize, usize, usize)>::new();
+    for (i, (id, kind)) in rows.iter().enumerate() {
+        if *kind == 0 {
+            let idx = *writes.entry(id).or_insert_with(|| {
+                versions.push((i, 0));
+                versions.len() - 1
+            });
+            versions[idx] = (i, versions[idx].1 + 1);
+        } else {
+            let idx = *reads.entry(id).or_insert_with(|| {
+                counters.push((i, 0, 0));
+                counters.len() - 1
+            });
+            if *kind == 1 {
+                counters[idx].1 += 1;
+            } else {
+                counters[idx].2 += 1;
+            }
+        }
+    }
+    Ok((versions, counters))
 }

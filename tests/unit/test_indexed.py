@@ -93,3 +93,30 @@ def test_index_rejects_corrupt_prefix(tmp_path):
     path.write_text(json.dumps(row))
     with pytest.raises(LogTampered):
         IndexedEventStore(path, ring, "k")
+
+
+def test_signed_memory_restore(tmp_path, monkeypatch):
+    native = pytest.importorskip("cgk_metrics")
+    ring = EventKeyRing({"k": b"test"})
+    path = tmp_path / "mixed.log"
+    store = EventStore(path, ring, "k")
+    store.append(event(0))
+    for i in range(24):
+        mid = str(i % 3)
+        write = i % 4 == 0
+        payload = dict(memory_id=mid, evidence_refs=[str(i)])
+        if write:
+            payload.update(content_hash=str(i), question_id="0", provenance={})
+        else:
+            payload.update(query_hash="q", verified=bool(i % 2))
+        store.append(make_event(event_type="memory.written" if write else "memory.retrieved",
+                                session_id="s", agent_id="a", purpose="update",
+                                idempotency_key=f"m{i}", payload=payload))
+    indexed = IndexedEventStore(path, ring, "k")
+    assert indexed.native_replayed == 24
+    assert indexed.replay() == store.replay()
+    monkeypatch.setattr(native, "memory_replay", lambda _: ([], []))
+    recovered = IndexedEventStore(path, ring, "k")
+    assert not recovered.native_replayed and recovered.replay() == store.replay()
+    recovered.append(event(9))
+    assert recovered.check_recorded_digests() == []

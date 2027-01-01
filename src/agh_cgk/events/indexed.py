@@ -13,6 +13,26 @@ class IndexedEventStore(EventStore):
         super().__init__(*args, **kwargs)
         self.verify()
         self._reindex()
+        self.native_replayed = 0
+        if self.indexed and self._events:
+            self._restore_state()
+
+    def _restore_state(self):
+        import cgk_metrics
+        from .native_replay import restore
+        from .replay import state_digest
+
+        try:
+            state, count = restore(self._events, cgk_metrics)
+            if not count:
+                return
+            last = next(e for e in reversed(self._log.entries) if e.type == "cognitive.event")
+            if state_digest(state) != last.payload.get("state_digest"):
+                return
+        except (AttributeError, ValueError, KeyError, TypeError, IndexError, RuntimeError, OverflowError):
+            return
+        self._state = state
+        self.native_replayed = count
 
     def _reindex(self):
         self._index = None
@@ -66,6 +86,7 @@ class IndexedEventStore(EventStore):
                 self.path = old_path
                 raise
             self._reindex()
+            self.native_replayed = 0
             return result
 
     def verify(self):
