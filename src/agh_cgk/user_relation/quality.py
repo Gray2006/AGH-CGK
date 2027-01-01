@@ -17,6 +17,9 @@ from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from typing import Any
 
+from .intent import explicit_dialogue_intent, own_words
+from .native_quality import NativeQualityBackend, QualityBackendStatus
+
 _STOP = {
     "的",
     "了",
@@ -178,6 +181,43 @@ def copies_context_scaffold(reply: str) -> bool:
     )
 
 
+# Soft diagnostic only: require an explicit, current, standalone listening
+# clause AND a clearly directive opening in the delivered response. Reported,
+# quoted, hypothetical and contradictory instructions are intentionally skipped.
+_LISTENING_CLAUSE = re.compile(
+    r"^(?:(?:我|今天|今晚|这次|这回|现在|暂时|目前|此刻)){0,4}"
+    r"(?:只(?:是)?想(?:说说|聊聊|吐槽|倾诉)|(?:先)?听我说(?:就好|就行)?|"
+    r"(?:请)?(?:不要|不用|别|不需要|不想听)(?:再|先|急着)?(?:给我|给|提供)?(?:任何)?建议)"
+    r"(?:吧|就好|就行|一下)?$"
+)
+_DIRECTIVE_CLAUSE = re.compile(
+    r"^(?:(?:或许|也许|其实|不如|那就|不妨|建议|可以|你可以|你不妨)){0,1}"
+    r"(?:可以考虑|建议你|不妨先|试着|试试把|"
+    r"你(?:应该|最好|可以(?!不|放心|安心|慢慢|继续|接着|说|讲|聊|先别|先不|先说|先讲|先聊)))"
+)
+_LISTENING_WARNING = "intent_advice: possible unsolicited advice after explicit listening request"
+_CLAUSE = re.compile(r"[，,。！？；.!?;\n]+|不过|但是|而是")
+_REPORTED_OR_HYPOTHETICAL = re.compile(
+    r"(?:如果|假如|假设|倘若|比如|举例|剧本|台词|复述|引用|翻译|"
+    r"(?:朋友|同事|家人|他|她|他们|别人|对方|医生|老师)(?:刚刚|之前|昨天)?(?:说|问|要求|希望|提到|表示|告诉我|提醒|转述))"
+)
+
+
+def possible_unwanted_advice(query: str, reply: str) -> bool:
+    """Conservative Chinese lexical warning; not a semantic classifier."""
+    if _DRAFT_INTENT.search(query) or _REPORTED_OR_HYPOTHETICAL.search(query):
+        return False
+    if explicit_dialogue_intent(query) != "listen":
+        return False
+    if not any(_LISTENING_CLAUSE.fullmatch(p.strip()) for p in _CLAUSE.split(own_words(query))):
+        return False
+    for part in _CLAUSE.split(own_words(reply)):
+        part = part.strip()
+        if _DIRECTIVE_CLAUSE.search(part):
+            return True
+    return False
+
+
 def overlap_with_previous(reply: str, previous: list[str] | None) -> float:
     current = _bigrams(reply)
     if not current or not previous:
@@ -248,17 +288,32 @@ class DialogueQualityChecker:
     max_overlap: float = 0.6
     max_length: int = 80
     max_opener_concentration: float = 0.5
+    lexical_backend: NativeQualityBackend | None = field(default=None, kw_only=True, repr=False, compare=False)
+    _last_lexical_status: QualityBackendStatus | None = field(default=None, init=False, repr=False, compare=False)
     _recent_replies: list[str] = field(default_factory=list, init=False, repr=False)
     _recent_openers: list[str] = field(default_factory=list, init=False, repr=False)
+
+    @property
+    def lexical_backend_status(self) -> QualityBackendStatus | None:
+        """Latest explicit backend attempt; None means the baseline path."""
+        return self._last_lexical_status
 
     def repeats(self, reply: str) -> list[str]:
         return repetition(reply, self._recent_replies)
 
     def check(
-        self, *, query: str, reply: str, previous: list[str] | None = None, remember: bool = True
+        self, *, query: str, reply: str, previous: list[str] | None = None, remember: bool = True,
+        listen_advice_warning: bool = False
     ) -> QualityReport:
         warnings: list[str] = []
-        echo = echo_rate(query, reply) if query else 1.0
+        metrics = None
+        self._last_lexical_status = None
+        if self.lexical_backend is not None:
+            prior = previous if previous is not None else self._recent_replies
+            attempt = self.lexical_backend.measure(query, reply, prior)
+            self._last_lexical_status = attempt.status
+            metrics = attempt.metrics
+        echo = metrics[0] if metrics is not None else (echo_rate(query, reply) if query else 1.0)
         if query and echo < self.min_echo:
             warnings.append("off_topic: reply barely touches the question content")
         parrot = parrots_user(query, reply)
@@ -267,7 +322,7 @@ class DialogueQualityChecker:
         if copies_context_scaffold(reply):
             warnings.append("context_echo: reply copies internal context framing")
         recent = list(previous) if previous is not None else list(self._recent_replies)
-        overlap = overlap_with_previous(reply, recent)
+        overlap = metrics[1] if metrics is not None else overlap_with_previous(reply, recent)
         if overlap > self.max_overlap:
             warnings.append(f"repeat: {overlap:.0%} overlap with a recent reply")
         frames = [name for name in repetition(reply, recent) if name != "content"]
@@ -287,6 +342,8 @@ class DialogueQualityChecker:
             concentration = 0.0
         if re.search(r"(?i)(as an ai|作为一个\s*ai|综上所述|首先[，,].*其次)", reply):
             warnings.append("ai_tell: stiff phrase survived")
+        if listen_advice_warning and possible_unwanted_advice(query, reply):
+            warnings.append(_LISTENING_WARNING)
         if remember and reply.strip():
             self._recent_replies.append(reply.strip()[:800])
             self._recent_replies = self._recent_replies[-6:]

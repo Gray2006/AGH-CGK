@@ -1,0 +1,20 @@
+[package]
+name = "cgk-quality-native"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "_cgk_quality_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+cgk-quality-kernel = { path = "../prototype" }
+pyo3 = { version = "=0.23.5", features = ["extension-module", "abi3-py311"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
+[lints.rust]
+unsafe_code = "forbid"

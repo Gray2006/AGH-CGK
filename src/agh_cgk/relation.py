@@ -22,6 +22,7 @@ from .memory.persona import PersonaGraph
 from .retrieval.injection import wrap_untrusted
 from .user_relation import goals, grounding, validation
 from .user_relation import open_memory as named
+from .user_relation import progress_preferences as report_prefs
 from .user_relation.adaptation import (
     DialogueMemory,
     Preferences,
@@ -80,6 +81,7 @@ from .user_relation.expression import (
 from .user_relation.generation import DialogueGenerationPolicy, compact_fixed_guidance
 from .user_relation.initiative import retracted_event_categories
 from .user_relation.intent import listening_switch, practical_switch
+from .user_relation.native_quality import NativeQualityBackend
 from .user_relation.notebook import LocalNotebook
 from .user_relation.nuance import (
     cadence_guidance,
@@ -100,7 +102,9 @@ from .user_relation.proactive import ProactiveGovernor
 from .user_relation.quality import DialogueQualityChecker, copies_context_scaffold, parrots_user, role_confusion
 from .user_relation.renderer import EMOTION_LABELS, EmotionRenderer, humanize, is_verbatim
 from .user_relation.semantic import SemanticDetector, durable_motif_repeat, generic_motif
+from .user_relation.structured_progress import HostProgressFacts, render_report
 from .user_relation.style import StyleAuditor
+from .user_relation.trial_restart import make_fence, restore_fence, validate_fence
 from .user_relation.voice import VoiceLearner, VoiceProfile
 
 _TONE_TO_LABEL = {
@@ -155,12 +159,21 @@ class RelationLayer:
     notebook: LocalNotebook | None = field(default=None, kw_only=True, repr=False)
     grounded_dialogue: bool = field(default=False, kw_only=True)
     paired_trial: PairedTrial | None = field(default=None, kw_only=True, repr=False)
+    durable_paired_trials: bool = field(default=False, kw_only=True)
+    _paired_restart_fence: dict[str, Any] | None = field(default=None, init=False, repr=False)
+    _paired_restart_block: str = field(default="", init=False, repr=False)
+    progress_preferences: bool = field(default=False, kw_only=True)
+    structured_progress: bool = field(default=False, kw_only=True)
+    _progress_preferences: dict[str, Any] = field(
+        default_factory=lambda: {"version": 0, "rules": {}}, init=False, repr=False
+    )
     goal_memory: bool = field(default=False, kw_only=True)
     open_memory: bool = field(default=False, kw_only=True)
     remember_emotions: bool = field(default=True, kw_only=True)
     remember_outcomes: bool = field(default=False, kw_only=True)
     semantic_encoder: Any = field(default=None, kw_only=True, repr=False)
     semantic_threshold: float | None = field(default=None, kw_only=True)
+    lexical_quality_backend: NativeQualityBackend | None = field(default=None, kw_only=True, repr=False, compare=False)
     semantic: SemanticDetector = field(init=False, repr=False)
     persona: PersonaGraph = field(init=False)
     governor: ProactiveGovernor = field(init=False)
@@ -178,8 +191,23 @@ class RelationLayer:
     _render_counter: int = field(default=0, init=False, repr=False)
 
     def __post_init__(self) -> None:
+        if type(self.structured_progress) is not bool or (
+            self.structured_progress and self.progress_preferences is not True
+        ):
+            raise ValueError("structured progress requires explicit preference and renderer opt-in")
+        if type(self.progress_preferences) is not bool:
+            raise ValueError("progress preferences require explicit opt-in")
         if type(self.longitudinal_feedback) is not bool:
             raise ValueError("rolling feedback requires explicit opt-in")
+        if type(self.durable_paired_trials) is not bool or (
+            self.durable_paired_trials
+            and (
+                self.grounded_dialogue is not True
+                or self.longitudinal_feedback is not True
+                or self.paired_trial is not None
+            )
+        ):
+            raise ValueError("durable discovered trial requires explicit grounded longitudinal opt-in")
         if self.generation_policy is not None and not isinstance(self.generation_policy, DialogueGenerationPolicy):
             raise TypeError("generation_policy must be DialogueGenerationPolicy or None")
         if type(self.optional_revision_limit) is not int or not 0 <= self.optional_revision_limit <= 8:
@@ -195,7 +223,7 @@ class RelationLayer:
             lexicon=self.lexicon,
             injection_guard=self.ctx.injection_guard if hasattr(self.ctx, "injection_guard") else None,
         )
-        self.quality = DialogueQualityChecker()
+        self.quality = DialogueQualityChecker(lexical_backend=self.lexical_quality_backend)
         self.semantic = SemanticDetector(
             self.semantic_encoder,
             threshold=self.semantic_threshold
@@ -602,7 +630,12 @@ class RelationLayer:
         if state:
             out["affect"] = self.affect.to_dict()
         retain = not ephemeral and self.ctx.privacy.mode != AuditMode.PRIVACY_ONLY
-        report = self.quality.check(query=query, reply=out["text"], remember=out["boundary_check"] and retain)
+        report = self.quality.check(
+            query=query,
+            reply=out["text"],
+            remember=out["boundary_check"] and retain,
+            listen_advice_warning=self.grounded_dialogue and retain and generated and style != "verbatim",
+        )
         out.update(quality=report.to_dict(), quality_warnings=list(report.warnings))
         if retain and out["boundary_check"] and out["text"]:
             self.dialogue.remember(rid, move, query, out["text"], retain=retain)
@@ -646,7 +679,7 @@ class RelationLayer:
             if checkpoint.get("rating"):
                 memory.rated.pop(checkpoint["rating"], None)
                 if self.paired_trial:
-                    self.paired_trial.check_source(memory.rated)
+                    self._paired_source_status(memory)
         else:
             if reason in ("corrected", "liked", "disliked", "accepted", "ignored"):
                 old["rating"] = rid
@@ -747,8 +780,12 @@ class RelationLayer:
             del memory.rated[next(iter(memory.rated))]
         if self.paired_trial:
             self.paired_trial.rate_delivery(response_id, signal)
-        elif self.grounded_dialogue and self.longitudinal_feedback and outcome:
-            self.paired_trial = PairedTrial.discover(memory, outcome["scene"])
+        elif self.grounded_dialogue and self.longitudinal_feedback and outcome and not self._paired_restart_block:
+            self.paired_trial = (
+                PairedTrial.discover(memory, outcome["scene"], durable=True)
+                if self.durable_paired_trials
+                else PairedTrial.discover(memory, outcome["scene"])
+            )
         result["affect"] = self.affect.to_dict()
         summary = {k: v for k, v in result["profile"].items() if not isinstance(v, dict)}
         self._emit(
@@ -816,11 +853,24 @@ class RelationLayer:
             "turns": self._respond_counter,
             "render_counter": self._render_counter,
         }
+        if self.progress_preferences:
+            data["progress_preferences"] = report_prefs.restore(self._progress_preferences)
+        fence = self._paired_restart_fence
+        if self.durable_paired_trials:
+            # A private-mode save must not harvest new trial evidence. Retain
+            # only an already saved/loaded, previously consented fence.
+            if self.ctx.privacy.mode != AuditMode.PRIVACY_ONLY and self.paired_trial:
+                self.paired_trial.check_source(self.dialogue.rated, memory=self.dialogue)
+                fence = make_fence(self.paired_trial) or fence
+            if fence is not None:
+                data["paired_trial_restart"] = fence
         with NamedTemporaryFile(dir=target.parent, delete=False) as tmp:
             temp = Path(tmp.name)
         try:
             temp.write_text(json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
             temp.replace(target)
+            if self.durable_paired_trials:
+                self._paired_restart_fence = fence
         finally:
             temp.unlink(missing_ok=True)
         return {"path": str(target), "voice_turns": self.voice.profile.turns, "lexicon": len(self.lexicon.entries)}
@@ -830,6 +880,11 @@ class RelationLayer:
         if not target.exists():
             return {"loaded": False, "path": str(target)}
         data = json.loads(target.read_text(encoding="utf-8"))
+        report_state = (
+            report_prefs.restore(data.get("progress_preferences", {"version": 0, "rules": {}}))
+            if self.progress_preferences
+            else None
+        )
         memory = DialogueMemory.restore(data.get("dialogue", {}))
         now = self.ctx.clock.now_ms()
         memory.prefs.goal_links = goals.active(memory.prefs.goal_links, now)
@@ -863,11 +918,26 @@ class RelationLayer:
         counter = max(self._counter, int(data.get("counter", 0)))
         turns = int(data.get("turns", affect.state.turn_index))
         render_counter = int(data.get("render_counter", affect.state.turn_index))
+        fence = None
+        resumed = None
+        blocked = ""
+        if self.durable_paired_trials and "paired_trial_restart" in data:
+            fence = validate_fence(data["paired_trial_restart"])
+            if self.ctx.privacy.mode == AuditMode.PRIVACY_ONLY:
+                blocked = "privacy_resume_requires_reload"
+            else:
+                resumed, blocked = restore_fence(memory, fence)
+        if report_state is not None:
+            self._progress_preferences = report_state
         self.affect, self.dialogue, self.voice, self.lexicon = affect, memory, learner, lexicon
         self.curiosity.lexicon = lexicon
         self._retry_after = retry_after
+        if self.durable_paired_trials:
+            self.paired_trial = resumed
+            self._paired_restart_fence = fence
+            self._paired_restart_block = blocked
         self._counter, self._respond_counter, self._render_counter = counter, turns, render_counter
-        self.quality = DialogueQualityChecker()
+        self.quality = DialogueQualityChecker(lexical_backend=self.lexical_quality_backend)
         self.semantic = SemanticDetector(
             self.semantic_encoder,
             threshold=self.semantic_threshold
@@ -961,6 +1031,12 @@ class RelationLayer:
                 data.pop(topic, None)
         return True
 
+    def _paired_source_status(self, memory):
+        if self.durable_paired_trials:
+            return self.paired_trial.check_source(memory.rated, memory=memory)
+        # Preserve the original host/custom trial method signature by default.
+        return self.paired_trial.check_source(memory.rated)
+
     def _comparison_ratings(self) -> dict[str, str]:
         memory = self.dialogue
         return {
@@ -982,6 +1058,17 @@ class RelationLayer:
         summary = self.dialogue.outcomes.summary(self.dialogue.rated)
         if self.paired_trial:
             summary["paired_trial"] = self.paired_trial.report()
+        if self.durable_paired_trials:
+            fence = self._paired_restart_fence
+            summary["paired_restart_guard"] = {
+                "status": "blocked"
+                if self._paired_restart_block
+                else (self.paired_trial.status if self.paired_trial else "idle"),
+                "reason": self._paired_restart_block,
+                "prior_status": fence["previous_status"] if fence else None,
+                "consumed_prior_prompts": len(fence["used_prompts"]) if fence else 0,
+                "prior_votes_restore_approval": False,
+            }
         if self.longitudinal_feedback:
             ratings = self._comparison_ratings()
             summary["style_validation"] = validation.evaluate(self.dialogue.outcomes.rows, ratings)
@@ -1197,7 +1284,7 @@ class RelationLayer:
             if self.ctx.privacy.mode == AuditMode.PRIVACY_ONLY:
                 self.dialogue.history.clear()
                 self.semantic.clear()
-                self.quality = DialogueQualityChecker()
+                self.quality = DialogueQualityChecker(lexical_backend=self.lexical_quality_backend)
             refs = [] if private else self._references(user_message)
             local = [
                 {"用户用语": k, "本人的意思": v}
@@ -1287,7 +1374,8 @@ class RelationLayer:
                 self.paired_trial
                 and dynamic
                 and not private
-                and self.paired_trial.check_source(self.dialogue.rated) == "verified"
+                and not self._paired_restart_block
+                and self._paired_source_status(self.dialogue) == "verified"
                 and expression.scene == self.paired_trial.scene
                 and not move.startswith("help.")
                 and not temporary_direct
@@ -1300,6 +1388,8 @@ class RelationLayer:
             ):
                 trial_applied = True
                 system += self.paired_trial.instruction()
+            if self.progress_preferences and not private and style != "verbatim" and not wants_verbatim(user_message):
+                system += report_prefs.hint(self._progress_preferences, user_message)
             prompt = self.dialogue.prompt(user_message, references, focused=self.focused_context)
             rid = response_id or self._next("resp")
             # For an explicitly requested exact identifier, no model guess is
@@ -1762,7 +1852,7 @@ class RelationLayer:
                 )
             ):
                 out["expression_warnings"].append("decoding_loop")
-            if out["expression_warnings"]:
+            if out["expression_warnings"] or any(w.startswith("intent_advice:") for w in out["quality_warnings"]):
                 flags.add("expression")
             if semantic_remaining:
                 flags.add("semantic")
@@ -1907,6 +1997,16 @@ class RelationLayer:
         new = self.quality.check(query=query, reply=cleaned, remember=False)
         return new.score > old.score and new.echo >= min(0.35, old.echo) and len(cleaned) >= len(draft) * 0.4
 
+    def structured_progress_report(
+        self, *, facts: HostProgressFacts, scope: str, override_order: str | None = None
+    ) -> dict[str, Any]:
+        """Host-verified facts only; no model, free-text interpretation or state writes."""
+        if not self.structured_progress:
+            raise PermissionError("structured progress renderer not enabled")
+        if self.ctx.privacy.mode == AuditMode.PRIVACY_ONLY:
+            raise PermissionError("structured progress unavailable in private mode")
+        return render_report(self._progress_preferences, facts, scope=scope, override_order=override_order)
+
     def converse(
         self,
         *,
@@ -1924,7 +2024,75 @@ class RelationLayer:
         memory = self.dialogue
         previous = next(reversed(memory.moves), "")
         private = self.ctx.privacy.mode == AuditMode.PRIVACY_ONLY
-        if self.notebook is not None and reply_text is None and style != "verbatim" and literal is None:
+        if self.progress_preferences and not private and reply_text is None and style != "verbatim" and literal is None:
+            change = report_prefs.parse_change(user_message)
+            if change is not None:
+                proposed = report_prefs.changed(self._progress_preferences, *change, user_message)
+                accepted = proposed == self._progress_preferences or authorize_change(
+                    self.ctx,
+                    key=self._next("report-pref"),
+                    before=sha256_hex(self._progress_preferences),
+                    after=sha256_hex(proposed),
+                    version=proposed["version"],
+                    reason="observation",
+                    rid=response_id or "",
+                )
+                if accepted:
+                    self._progress_preferences = proposed
+                reply = "记下了。" if accepted else "这次没有保存该偏好。"
+                out = self._finish(
+                    reply,
+                    state=None,
+                    plan=None,
+                    label=None,
+                    style="verbatim",
+                    response_id=response_id,
+                    query="",
+                    move="memory.note",
+                    generated=False,
+                    ephemeral=True,
+                )
+                out.update(
+                    revision="progress_preference",
+                    progress_preference_status="saved" if accepted else "denied",
+                    progress_preference_version=self._progress_preferences["version"],
+                    learned_terms=[],
+                    curiosity_questions=[],
+                    adopted_phrases=[],
+                    references=[],
+                    applied_skills=[],
+                    system_prompt_hash=None,
+                    inferred_appraisal=infer_appraisal("").to_dict(),
+                )
+                return out
+        # A valid typed named experience has its own admission, hashed storage
+        # and recall semantics. The general notebook accepts a similar comma
+        # command but blocks aliases and can otherwise shadow this namespace.
+        # Do not broaden the note parser or the named admission rules; route
+        # only already-valid explicit experiences and already-known recalls.
+        named_route = (
+            self.notebook is not None
+            and self.open_memory
+            and self.remember_emotions
+            and not private
+            and reply_text is None
+            and style != "verbatim"
+            and literal is None
+            and (
+                (
+                    user_message.strip().startswith(("请记住，", "请记住,"))
+                    and bool(named.observe({}, user_message, self.ctx.clock.now_ms()))
+                )
+                or named.lookup(memory.prefs.named_events, user_message, self.ctx.clock.now_ms()) is not None
+            )
+        )
+        if (
+            self.notebook is not None
+            and not named_route
+            and reply_text is None
+            and style != "verbatim"
+            and literal is None
+        ):
             result = self.notebook.handle(user_message, self.ctx.clock.now_ms(), private)
             if result is not None:
                 status, body = result

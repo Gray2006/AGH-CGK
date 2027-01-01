@@ -7,6 +7,7 @@ from pathlib import Path
 
 from ..semantics import extract
 from . import everyday
+from .native_memory import NotebookLexicalBackend
 from .open_memory import DAY, DENY
 from .semantic import SemanticDetector
 
@@ -16,10 +17,18 @@ def pairs(text):
 
 
 class LocalNotebook:
-    def __init__(self, path, *, local_encoder=None, automatic=False):
+    def __init__(
+        self, path, *, local_encoder=None, automatic=False, lexical_backend: NotebookLexicalBackend | None = None
+    ):
         self.automatic = automatic is True
         self.path = path
         self.encoder = local_encoder
+        self.lexical_backend = lexical_backend
+        self._last_lexical_status = None
+
+    @property
+    def lexical_backend_status(self):
+        return self._last_lexical_status
 
     def score(self, q, body, detector):
         if q.casefold() in body.casefold():
@@ -29,6 +38,38 @@ class LocalNotebook:
         a, b = detector._vector(q), detector._vector(body)
         cosine = sum(x * y for x, y in zip(a, b, strict=True)) if a and len(a) == len(b) else 0
         return max(lexical, cosine)
+
+    _original_score = score
+
+    def _rank_notes(self, query, rows, detector):
+        # Preserve overridden scoring implementations and the original public
+        # score() method. The opt-in path only replaces lexical pair counting.
+        self._last_lexical_status = None
+        if (
+            self.lexical_backend is not None
+            and type(self) is LocalNotebook
+            and getattr(self.score, "__func__", None) is LocalNotebook._original_score
+        ):
+            attempt = self.lexical_backend.measure(query, rows)
+            self._last_lexical_status = attempt.status
+            if attempt.counts is not None:
+                ranked = []
+                for body, common in zip(rows, attempt.counts, strict=True):
+                    if common is None:
+                        ranked.append((1.0, body))
+                        continue
+                    # Exact original Python float operation order and vector
+                    # provider call order. Direct substring rows skip vectors.
+                    lexical = (
+                        min(0.94, common / max(2, attempt.denominator_pairs) ** 0.5 * 0.55)
+                        if common >= 2
+                        else 0
+                    )
+                    a, b = detector._vector(query), detector._vector(body)
+                    cosine = sum(x * y for x, y in zip(a, b, strict=True)) if a and len(a) == len(b) else 0
+                    ranked.append((max(lexical, cosine), body))
+                return sorted(ranked, reverse=True)
+        return sorted(((self.score(query, body, detector), body) for body in rows), reverse=True)
 
     def observe(self, message, now):
         if not self.automatic:
@@ -153,7 +194,7 @@ class LocalNotebook:
                 return "saved", "记下了。"
             if action == "回忆":
                 detector = SemanticDetector(self.encoder)
-                ranked = sorted(((self.score(q, b, detector), b) for b in rows), reverse=True)
+                ranked = self._rank_notes(q, rows, detector)
                 if not ranked or ranked[0][0] < 0.63:
                     return "missing", "没找到这条笔记。"
                 if len(ranked) > 1 and ranked[0][0] - ranked[1][0] < 0.12:

@@ -14,3 +14,4 @@ dist/
 htmlcov/
 *.sqlite*
 *.gguf
+native/**/target/

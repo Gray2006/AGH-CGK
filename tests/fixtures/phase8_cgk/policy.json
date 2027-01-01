@@ -1,0 +1,32 @@
+{
+  "id": "cgk.notebook.dense-optin/1",
+  "eligible": {
+    "row_count": 64,
+    "min_row_chars": 180,
+    "max_row_chars": 200,
+    "min_query_chars": 12,
+    "max_query_chars": 20
+  },
+  "input_type": "exact_builtin_str_and_list",
+  "selection": "explicit AdaptiveMemoryBackend only; no regex/encoding/provider for routing; cold import on first eligible",
+  "basis": "Phase3 source/installed dense 64x196 improvement vs cached Python 45.30%/43.47%; small 8x30 no benefit. Narrow density envelope frozen, no tuning from this holdout.",
+  "fault_latch": [
+    "unavailable",
+    "invalid_schema",
+    "native_error",
+    "invalid_result"
+  ],
+  "fault_rearm": "explicit instance reset only; no automatic retry",
+  "benchmark": {
+    "seed": 812221,
+    "queries_per_shape": 48,
+    "paired_rounds": 5,
+    "arms": [
+      "original_python",
+      "fixed_native_optin",
+      "adaptive_optin"
+    ],
+    "full_handle_gate_pct": 25,
+    "no_default_switch": true
+  }
+}

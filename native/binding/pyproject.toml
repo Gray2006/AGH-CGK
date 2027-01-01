@@ -1,0 +1,15 @@
+[build-system]
+requires = ["maturin>=1.8,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "agh-cgk-quality-native"
+version = "0.1.0"
+requires-python = ">=3.11"
+description = "Experimental optional native CGK phase-2 lexical quality kernel"
+license = {text = "MIT"}
+
+[tool.maturin]
+module-name = "_cgk_quality_native"
+bindings = "pyo3"
+strip = true

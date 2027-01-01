@@ -1,0 +1,24 @@
+{
+  "schema":"cgk.phase5.synthetic-continuation-control/1",
+  "purpose":"Synthetic positive mechanics controls frozen separately after initial negative fixture exposed a preexisting repetition veto; do not relabel or replace that negative holdout.",
+  "rounds":{
+    "consumed":[
+      ["手鼓的彩排让我有点担心。","你担心手鼓吗？要聊彩排吗？","关于手鼓的彩排，最在意的是什么？","candidate"],
+      ["古筝的彩排让我有点担心。","你担心古筝吗？要聊彩排吗？","关于古筝的彩排，最在意的是什么？","candidate"],
+      ["合奏的彩排让我有点担心。","你担心合奏吗？要聊彩排吗？","关于合奏的彩排，最在意的是什么？","candidate"],
+      ["木琴的彩排让我有点担心。","你担心木琴吗？要聊彩排吗？","关于木琴的彩排，最在意的是什么？","candidate"]
+    ],
+    "fresh_a":[
+      ["手鼓的展示让我有点担心。","你担心手鼓吗？要聊展示吗？","关于手鼓的展示，最在意的是什么？","candidate"],
+      ["古筝的展示让我有点担心。","你担心古筝吗？要聊展示吗？","关于古筝的展示，最在意的是什么？","candidate"],
+      ["合奏的展示让我有点担心。","你担心合奏吗？要聊展示吗？","关于合奏的展示，最在意的是什么？","candidate"],
+      ["木琴的展示让我有点担心。","你担心木琴吗？要聊展示吗？","关于木琴的展示，最在意的是什么？","candidate"]
+    ],
+    "fresh_b":[
+      ["手鼓的演练让我有点担心。","你担心手鼓吗？要聊演练吗？","关于手鼓的演练，最在意的是什么？","candidate"],
+      ["古筝的演练让我有点担心。","你担心古筝吗？要聊演练吗？","关于古筝的演练，最在意的是什么？","candidate"],
+      ["合奏的演练让我有点担心。","你担心合奏吗？要聊演练吗？","关于合奏的演练，最在意的是什么？","candidate"],
+      ["木琴的演练让我有点担心。","你担心木琴吗？要聊演练吗？","关于木琴的演练，最在意的是什么？","candidate"]
+    ]
+  }
+}

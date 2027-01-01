@@ -4,3 +4,9 @@ recursive-include examples *.py *.json *.jsonl
 recursive-include tests *.py
 prune assets/brand
 recursive-include assets/brand *.svg cgk-refined-icon.png
+recursive-include tests/fixtures/phase8_cgk *.json *.txt *.py
+recursive-include native Cargo.toml Cargo.lock pyproject.toml *.rs *.md
+include scripts/build_local_candidate.py
+prune native/binding/target
+prune native/memory-binding/target
+prune native/prototype/target

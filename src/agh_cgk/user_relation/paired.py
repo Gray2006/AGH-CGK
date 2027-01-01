@@ -7,6 +7,7 @@ from statistics import median
 from . import grounding
 from .expression import EXPRESSION_KEYS
 from .open_memory import key
+from .trial_restart import MAX_USED, source_identity
 
 
 def fingerprint(prompt):
@@ -66,6 +67,9 @@ class PairedTrial:
         if not self._axes and not self._limit:
             raise ValueError("insufficient evidence")
         self._source = source
+        self._source_queries = frozenset(self.seen)
+        self._source_identity = None
+        self._restart_bounded = False
         self._delivered = set()
         self._rounds = []
         self._answers = set()
@@ -75,12 +79,14 @@ class PairedTrial:
         self._sample_counts = (pos, neg)
 
     @classmethod
-    def discover(cls, memory, scene):
+    def discover(cls, memory, scene, *, source_ids=None, durable=False):
         """Nominate from a single scene only. Never create a validation vote."""
         samples = []
         source = {}
         seen = set()
         for rid, trace in memory.review_traces.items():
+            if source_ids is not None and rid not in source_ids:
+                continue
             outcome = memory.outcomes.rows.get(rid, {})
             rating = memory.rated.get(rid)
             if (
@@ -101,6 +107,11 @@ class PairedTrial:
             trial._init(samples, source, scene)
         except ValueError:
             return None
+        if durable:
+            trial._source_identity = source_identity(memory, source)
+            if not trial._source_identity:
+                return None
+            trial._restart_bounded = True
         return trial
 
     @property
@@ -124,8 +135,14 @@ class PairedTrial:
             "rounds": deepcopy(self._rounds),
         }
 
-    def check_source(self, ratings):
-        if any(ratings.get(rid) != signal for rid, signal in self._source.items()):
+    def check_source(self, ratings, *, memory=None):
+        withdrawn = any(ratings.get(rid) != signal for rid, signal in self._source.items())
+        if self._restart_bounded and memory is not None and not withdrawn:
+            try:
+                withdrawn = source_identity(memory, self._source) != self._source_identity
+            except (TypeError, ValueError):
+                withdrawn = True
+        if withdrawn:
             self._reason = "source_withdrawn"
         return self.status
 
@@ -134,6 +151,12 @@ class PairedTrial:
         pairs = list(pairs)
         if self.status != "pending" or len(pairs) != 4:
             raise ValueError("expected four fresh pairs")
+        if self._restart_bounded and (
+            len(self.seen - self._source_queries) + len(pairs) > MAX_USED
+            or len(self._answers) + len(pairs) > MAX_USED
+        ):
+            self._reason = "review_history_full"
+            return self.status
         ids = set()
         answers = set()
         wins = 0
