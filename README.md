@@ -25,6 +25,12 @@ A lightweight Python cognitive framework for adaptive dialogue, autonomous learn
 
 [零基础 AI 接入指南（无需自己编程）](docs/beginner-guide.md) · [通用任务演示](docs/beginner-guide.md#cgk-guide-tasks) · [技术接入](docs/usage.md)
 
+**[下载 CGK 1.4.0 Windows x64 独立安装程序（预览版）](https://github.com/Gray2006/AGH-CGK/releases/download/v1.4.0-preview.1/CGK-1.4.0-preview-windows-x64.exe)** · [SHA-256](https://github.com/Gray2006/AGH-CGK/releases/download/v1.4.0-preview.1/CGK-1.4.0-preview-windows-x64.exe.sha256) · [历史版本](https://github.com/Gray2006/AGH-CGK/releases)
+
+双击 EXE 安装到当前用户，无需另装 Python。打开 CGK Preview 命令行，输入 `cgk --help` 查看审计报告命令。Python 项目接入和 DSH 插件仍按下文单独配置。
+
+预览版未签名，请先核对 SHA-256。已在 Wine 下验证安装与卸载，尚未完成原生 Windows 实机验收。
+
 ## 核心能力
 
 **与仅保存聊天记录或追加提示词的方案不同，CGK 将记忆、主动探索、任务学习和安全迭代组成同一个受治理的闭环。**
@@ -116,7 +122,7 @@ CGK 是面向 AGI 的实验性认知架构，目前尚未达到 AGI。内部情�
 
 ## 快速开始
 
-需要 Python 3.11 及以上版本和 Git。已下载源码可跳过前两行。首次安装会下载依赖，包括 [项目锁定的 AGH 提交](pyproject.toml)。安装完成后，下面的演示可以离线运行，无需模型密钥。
+从源码接入需要 Python 3.11 及以上版本和 Git。已下载源码可跳过前两行。首次安装会下载依赖，包括 [项目锁定的 AGH 提交](pyproject.toml)。安装完成后，下面的演示可以离线运行，无需模型密钥。
 
 ```bash
 git clone https://github.com/Gray2006/AGH-CGK.git
