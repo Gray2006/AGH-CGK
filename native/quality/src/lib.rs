@@ -149,6 +149,7 @@ fn history_score(reply: &str, history: &Bound<'_, PyList>) -> PyResult<f64> {
 #[pymodule]
 fn cgk_metrics(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("API_VERSION", 1)?;
+    m.add_class::<EventIndex>()?;
     m.add_function(wrap_pyfunction!(echo_score, m)?)?;
     m.add_function(wrap_pyfunction!(history_score, m)?)
 }
@@ -171,5 +172,36 @@ mod tests {
     fn empty() {
         assert_eq!(echo("", ""), 1.);
         assert_eq!(overlap("x", &["x"]), 0.);
+    }
+}
+
+/// Incremental read index. The signed Python store owns durability and verification.
+#[pyclass]
+#[derive(Default)]
+struct EventIndex {
+    positions: std::collections::HashMap<String, Vec<usize>>,
+    size: usize,
+}
+#[pymethods]
+impl EventIndex {
+    #[new]
+    fn new() -> Self {
+        Self::default()
+    }
+    fn append(&mut self, kind: String, offset: usize) -> PyResult<()> {
+        if offset != self.size || offset >= 1_048_576 || kind.len() > 4096 {
+            return Err(pyo3::exceptions::PyValueError::new_err(
+                "index offset or limit",
+            ));
+        }
+        self.positions.entry(kind).or_default().push(offset);
+        self.size += 1;
+        Ok(())
+    }
+    fn count(&self, kind: &str) -> usize {
+        self.positions.get(kind).map_or(0, Vec::len)
+    }
+    fn positions(&self, kind: &str) -> Vec<usize> {
+        self.positions.get(kind).cloned().unwrap_or_default()
     }
 }
