@@ -6,8 +6,13 @@ version = 4
 name = "cgk_metrics"
 version = "0.1.0"
 dependencies = [
+ "event_index",
  "pyo3",
 ]
+
+[[package]]
+name = "event_index"
+version = "0.1.0"
 
 [[package]]
 name = "heck"

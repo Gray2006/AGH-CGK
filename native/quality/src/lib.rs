@@ -178,53 +178,30 @@ mod tests {
 
 /// Incremental read index. The signed Python store owns durability and verification.
 #[pyclass]
-#[derive(Default)]
-struct EventIndex {
-    positions: std::collections::HashMap<String, Vec<usize>>,
-    size: usize,
-    pending: Option<(String, usize)>,
-}
+struct EventIndex(event_index::EventIndex);
 #[pymethods]
 impl EventIndex {
     #[new]
     fn new() -> Self {
-        Self::default()
+        Self(event_index::EventIndex::default())
     }
     fn append(&mut self, kind: String, offset: usize) -> PyResult<()> {
-        self.prepare(kind, offset)?;
-        self.commit(offset)
+        self.0.append(kind, offset).map_err(PyValueError::new_err)
     }
-
-    // Prepare may allocate but never publishes a position to readers.
     fn prepare(&mut self, kind: String, offset: usize) -> PyResult<()> {
-        if self.pending.is_some() || offset != self.size || offset >= 1_048_576 || kind.len() > 4096
-        {
-            return Err(PyValueError::new_err("busy, invalid index offset or limit"));
-        }
-        self.pending = Some((kind, offset));
-        Ok(())
+        self.0.prepare(kind, offset).map_err(PyValueError::new_err)
     }
-
     fn commit(&mut self, offset: usize) -> PyResult<()> {
-        if self.pending.as_ref().map(|p| p.1) != Some(offset) {
-            return Err(PyValueError::new_err("mismatched transaction"));
-        }
-        if let Some((kind, pos)) = self.pending.take() {
-            self.positions.entry(kind).or_default().push(pos);
-            self.size += 1;
-        }
-        Ok(())
+        self.0.commit(offset).map_err(PyValueError::new_err)
     }
-
     fn abort(&mut self) {
-        self.pending = None;
+        self.0.abort()
     }
-
     fn count(&self, kind: &str) -> usize {
-        self.positions.get(kind).map_or(0, Vec::len)
+        self.0.count(kind)
     }
     fn positions(&self, kind: &str) -> Vec<usize> {
-        self.positions.get(kind).cloned().unwrap_or_default()
+        self.0.positions(kind)
     }
 }
 

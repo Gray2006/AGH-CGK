@@ -25,6 +25,9 @@ jobs:
           python-version: '3.12'
       - run: rustup update stable --no-self-update
       - run: rustup default stable
+      - run: cargo fmt --manifest-path native/Cargo.toml --all -- --check
+      - run: cargo test --manifest-path native/Cargo.toml --locked -p event_index
+      - run: cargo clippy --manifest-path native/Cargo.toml --locked -p event_index --all-targets -- -D warnings
       - run: |
           python -m pip install pytest maturin .
       - run: |

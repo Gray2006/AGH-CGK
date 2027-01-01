@@ -1,0 +1,3 @@
+[workspace]
+resolver = "2"
+members = ["quality", "event_index"]

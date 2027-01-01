@@ -8,7 +8,7 @@
 
 ```bash
 (cd native/quality && maturin build --release --locked)
-python -m pip install native/quality/target/wheels/agh_cgk_metrics_preview-*.whl
+python -m pip install native/target/wheels/agh_cgk_metrics_preview-*.whl
 python -m pytest tests/unit/test_v071_quality.py tests/unit/test_rust_quality.py
 ```
 

@@ -1,0 +1,17 @@
+# 原生模块开发
+
+`event_index` 是纯 Rust 库，负责事件位置预留、提交与取消，按类型维护有序位置。它不导入 Python、界面或模型 SDK。`quality` 依赖该库，负责 Python 接口和错误转换。宿主负责输入来源、调用权限和对外报告。这个拆分不修改存储格式，不自动启用扩展。
+
+## 独立验证
+
+在仓库根目录使用稳定版 Rust 运行以下命令。第一条仅测试核心规则，无需安装 Python 或链接解释器。
+
+```sh
+cargo test --locked --manifest-path native/Cargo.toml -p event_index
+cargo fmt --manifest-path native/Cargo.toml --all -- --check
+cargo clippy --locked --manifest-path native/Cargo.toml -p event_index --all-targets -- -D warnings
+```
+
+## 集成验证
+
+同一仓库的原生模块共用 `native/Cargo.lock`。在已安装项目依赖的隔离 Python 3.12 环境中运行 `python -m pip install ./native/quality`。双平台工作流位于 `.github/workflows/rust-core.yml`。模块内部版本独立于应用版本。调用方按 API 版本 1 检查兼容性，旧宿主可继续使用 Python 路径。
