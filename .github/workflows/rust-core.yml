@@ -17,10 +17,10 @@ jobs:
       PYTHONUTF8: '1'
       QT_QPA_PLATFORM: offscreen
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: rustup update stable --no-self-update
@@ -38,4 +38,14 @@ jobs:
       - run: |
           python -c "import cgk_metrics"
       - run: |
-          python -m pytest -o addopts= -q tests/unit/test_indexed.py tests/unit/test_rust_quality.py
+          python -m pytest -o addopts= -q --junitxml=contracts.xml tests/unit/test_indexed.py tests/unit/test_rust_quality.py
+      - if: failure()
+        shell: python
+        run: |
+          import pathlib, xml.etree.ElementTree as ET
+          report = pathlib.Path("contracts.xml")
+          if report.exists():
+              for case in ET.parse(report).iter("testcase"):
+                  for error in case:
+                      if error.tag in ("error", "failure"):
+                          print("::error::" + error.get("message", "")[:400].replace("\n"," "))

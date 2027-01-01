@@ -10,6 +10,7 @@ class IndexedEventStore(EventStore):
     def __init__(self, *args, **kwargs):
         self._lock = RLock()
         self._uncertain = False
+        self._writing = False
         super().__init__(*args, **kwargs)
         self.verify()
         self._reindex()
@@ -61,24 +62,45 @@ class IndexedEventStore(EventStore):
             self._check()
             before = len(self._events)
             log_size = len(self._log.entries)
+            if self._writing:
+                raise RuntimeError("nested event write")
+            index = self._index
+            if index is not None:
+                try:
+                    index.prepare(event.event_type, before)
+                except (AttributeError, ValueError, TypeError, RuntimeError, OverflowError):
+                    self._index = index = None
+            self._writing = True
             try:
                 signed = super().append(event, allow_duplicate=allow_duplicate)
             except BaseException as exc:
-                # The reducer runs before persistence. Never reuse speculative state.
                 self._state = None
+                if index is not None:
+                    index.abort()
                 if isinstance(exc, (OSError, LogTampered)) or len(self._log.entries) != log_size:
                     self._uncertain = True
                 raise
-            if self._index is not None and len(self._events) > before:
+            finally:
+                self._writing = False
+            if index is not None:
                 try:
-                    self._index.append(signed.event_type, before)
-                except (ValueError, TypeError, RuntimeError, OverflowError):
+                    if len(self._events) == before:
+                        # Duplicate or degraded event, no new cognitive row.
+                        index.abort()
+                    elif len(self._events) == before + 1 and signed.event_type == event.event_type:
+                        index.commit(before)
+                    else:
+                        self._index = None
+                except (AttributeError, ValueError, TypeError, RuntimeError, OverflowError):
+                    # The signed write already succeeded. Never retry it here.
                     self._index = None
             return signed
 
     def rotate_file(self, new_path):
         with self._lock:
             self._check()
+            if self._writing:
+                raise RuntimeError("rotation during event write")
             old_path = self.path
             try:
                 result = super().rotate_file(new_path)

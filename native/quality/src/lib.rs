@@ -182,6 +182,7 @@ mod tests {
 struct EventIndex {
     positions: std::collections::HashMap<String, Vec<usize>>,
     size: usize,
+    pending: Option<(String, usize)>,
 }
 #[pymethods]
 impl EventIndex {
@@ -190,15 +191,35 @@ impl EventIndex {
         Self::default()
     }
     fn append(&mut self, kind: String, offset: usize) -> PyResult<()> {
-        if offset != self.size || offset >= 1_048_576 || kind.len() > 4096 {
-            return Err(pyo3::exceptions::PyValueError::new_err(
-                "index offset or limit",
-            ));
+        self.prepare(kind, offset)?;
+        self.commit(offset)
+    }
+
+    // Prepare may allocate but never publishes a position to readers.
+    fn prepare(&mut self, kind: String, offset: usize) -> PyResult<()> {
+        if self.pending.is_some() || offset != self.size || offset >= 1_048_576 || kind.len() > 4096
+        {
+            return Err(PyValueError::new_err("busy, invalid index offset or limit"));
         }
-        self.positions.entry(kind).or_default().push(offset);
-        self.size += 1;
+        self.pending = Some((kind, offset));
         Ok(())
     }
+
+    fn commit(&mut self, offset: usize) -> PyResult<()> {
+        if self.pending.as_ref().map(|p| p.1) != Some(offset) {
+            return Err(PyValueError::new_err("mismatched transaction"));
+        }
+        if let Some((kind, pos)) = self.pending.take() {
+            self.positions.entry(kind).or_default().push(pos);
+            self.size += 1;
+        }
+        Ok(())
+    }
+
+    fn abort(&mut self) {
+        self.pending = None;
+    }
+
     fn count(&self, kind: &str) -> usize {
         self.positions.get(kind).map_or(0, Vec::len)
     }

@@ -120,3 +120,36 @@ def test_signed_memory_restore(tmp_path, monkeypatch):
     assert not recovered.native_replayed and recovered.replay() == store.replay()
     recovered.append(event(9))
     assert recovered.check_recorded_digests() == []
+
+
+def test_native_commit_after_ack_only():
+    index = pytest.importorskip("cgk_metrics").EventIndex()
+    index.prepare("kind", 0)
+    assert index.positions("kind") == []
+    with pytest.raises(ValueError):
+        index.prepare("other", 0)
+    with pytest.raises(ValueError):
+        index.commit(1)
+    index.abort()
+    index.prepare("kind", 0)
+    index.commit(0)
+    assert index.positions("kind") == [0]
+    with pytest.raises(ValueError):
+        index.commit(0)
+
+
+def test_no_reentrant_transaction(tmp_path, monkeypatch):
+    pytest.importorskip("cgk_metrics")
+    store = IndexedEventStore(tmp_path/"events", EventKeyRing({"k": b"test"}), "k")
+    original = store._log.append
+    def nested(*args):
+        with pytest.raises(RuntimeError, match="nested"):
+            store.append(event(2))
+        with pytest.raises(RuntimeError, match="rotation"):
+            store.rotate_file(tmp_path/"other")
+        return original(*args)
+    monkeypatch.setattr(store._log, "append", nested)
+    item = event(1)
+    store.append(item)
+    store.append(item)
+    assert store.indexed and store.count(item.event_type) == 1
