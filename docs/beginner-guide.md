@@ -78,10 +78,6 @@ CGK 不是需要另开窗口才能使用的聊天软件，也不替代大模型�
 
 ### Windows 电脑
 
-**[下载 CGK 1.4.0 Windows x64 独立安装程序（预览版）](https://github.com/Gray2006/AGH-CGK/releases/download/v1.4.0-preview.1/CGK-1.4.0-preview-windows-x64.exe)** · [SHA-256](https://github.com/Gray2006/AGH-CGK/releases/download/v1.4.0-preview.1/CGK-1.4.0-preview-windows-x64.exe.sha256) · [历史版本](https://github.com/Gray2006/AGH-CGK/releases)
-
-预览版未签名，请先校验 SHA-256。双击安装后，在开始菜单打开 CGK Preview，输入 `cgk --help` 查看离线审计工具。若要在 Python 项目或 AI 宿主中接入完整认知内核，请继续按下面的开发环境步骤操作。
-
 **第 1 步：安装两个免费工具。**
 
 1. 到 [Python 官网](https://www.python.org/downloads/) 安装 Python 3.12 或 3.13（项目要求 3.11 及以上）。
