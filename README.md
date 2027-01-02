@@ -7,8 +7,8 @@
 让 AI 不止于回答，更能记住经历、理解语境、主动探索，并从反馈中改进。
 
 [![CGK Cognition](assets/brand/cgk-badge.svg)](docs/cognitive-architecture.md)
-[![Latest stable](https://img.shields.io/github/v/release/Gray2006/AGH-CGK)](https://github.com/Gray2006/AGH-CGK/releases/latest)
-[![2.0 Alpha Preview](https://img.shields.io/badge/Preview-2.0.0--alpha.1-137C79)](https://github.com/Gray2006/AGH-CGK/releases/tag/v2.0.0-alpha.1)
+![Latest stable](https://img.shields.io/github/v/release/Gray2006/AGH-CGK)
+![2.0 Alpha Preview](https://img.shields.io/badge/Preview-2.0.0--alpha.1-137C79)
 [![CI](https://github.com/Gray2006/AGH-CGK/actions/workflows/ci.yml/badge.svg)](https://github.com/Gray2006/AGH-CGK/actions/workflows/ci.yml)
 [![MIT License](https://img.shields.io/badge/License-MIT-16856A)](LICENSE)
 
@@ -19,7 +19,7 @@
 > [!NOTE]
 > **全新 2.0 认知架构预览版已开放。** 新增按需调度、情境记忆、个人词义学习、跨任务经验与多视角协同等独立研发模块；正式稳定版不受影响。
 >
-> [下载 2.0 预览版](https://github.com/Gray2006/AGH-CGK/releases/tag/v2.0.0-alpha.1) · [预览体验说明](https://github.com/Gray2006/AGH-CGK/blob/v2.0.0-alpha.1/docs/nextgen-preview.md) · [下载稳定版](https://github.com/Gray2006/AGH-CGK/releases/latest)
+> **[下载 CGK](https://github.com/Gray2006/AGH-CGK/releases)** · 日常使用选 Latest。体验 2.0 请选 Pre-release，并使用独立环境和数据目录。
 
 ## CGK 是什么
 
@@ -133,8 +133,7 @@ CGK 是一个可以接入现有 AI 的**通用认知与成长框架**。
 
 - **第一次接触 AI 框架：** 阅读 [零基础 AI 接入指南](docs/beginner-guide.md)，了解怎样安装、接入和体验 CGK。
 - **已经在使用 DeepSeek Harness：** 查看 [DSH 接入指南](integrations/dsh/README.md)。
-- **想体验新架构：** [下载 2.0 预览版](https://github.com/Gray2006/AGH-CGK/releases/tag/v2.0.0-alpha.1)，另建独立环境和数据目录。
-- **需要稳定使用：** [下载正式稳定版](https://github.com/Gray2006/AGH-CGK/releases/latest)。
+- 体验新架构前，请先阅读 [2.0 预览说明](https://github.com/Gray2006/AGH-CGK/blob/v2.0.0-alpha.1/docs/nextgen-preview.md)。
 
 CGK 需要接入支持运行该框架的 AI 宿主或应用；仅把 GitHub 链接发送给普通聊天 AI，并不会自动安装或启用功能。
 
@@ -147,7 +146,7 @@ CGK 需要接入支持运行该框架的 AI 宿主或应用；仅把 GitHub 链�
 - [认知架构与学习机制](docs/cognitive-architecture.md)
 - [模型接入与实际使用](docs/usage.md)
 - [2.0 详细架构、实验结果与局限](https://github.com/Gray2006/AGH-CGK/blob/v2.0.0-alpha.1/docs/nextgen-preview.md)
-- [版本发布与更新记录](https://github.com/Gray2006/AGH-CGK/releases) · [变更日志](CHANGELOG.md)
+- [变更日志](CHANGELOG.md)
 
 AGH-CGK uses the public [AGH](https://github.com/Gray2006/AGH) contract. It is not a fork and does not modify AGH core.
 
