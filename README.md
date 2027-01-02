@@ -39,6 +39,43 @@ A lightweight Python cognitive framework for adaptive dialogue, autonomous learn
 
 **与仅保存聊天记录或追加提示词的方案不同，CGK 将记忆、主动探索、任务学习和安全迭代组成同一个受治理的闭环。**
 
+### 认知与决策链路（2.0 预览架构）
+
+```mermaid
+flowchart TD
+    U["用户输入 · 环境事件 · 任务目标"] --> C["语境理解与任务分类"]
+    C --> W["共享认知空间 · 匹配已有证据"]
+    M["长期记忆 · 个人词义 · 情感变化"] <-->|按需读写| W
+    F["事实 · 来源 · 历史经验"] <-->|按时间与范围核对| W
+    W --> S["资源动态调度中心<br/>质量优先 · 预算 · 容量 · 时间"]
+    S --> L0["本地精确处理<br/>无需模型"]
+    S --> L1["单模型处理<br/>压缩必要上下文"]
+    S --> L2["补充证据与复核<br/>仅处理缺口"]
+    S --> L3["AGH 多视角协同<br/>复杂任务按需启用"]
+    L0 --> V["结果检查与证据核对"]
+    L1 --> V
+    L2 --> V
+    L3 --> V
+    V -->|符合要求| O["自然表达 · 任务结果 · 主动交流建议"]
+    V -->|不足或冲突| S
+    V -->|超出权限或预算| X["暂停 · 澄清 · 等待"]
+    O --> E["经验记录与反馈"]
+    E --> H["能力缺口 · 候选改进 · 独立验证"]
+    H -->|通过且获准| W
+    H -->|未通过| R["保留旧策略 · 回退"]
+    classDef core fill:#0D4750,stroke:#62C9BF,color:#FFFFFF,stroke-width:2px;
+    classDef route fill:#E5F4F1,stroke:#238C82,color:#153C3E;
+    classDef memory fill:#F5EBD2,stroke:#AD8B43,color:#503B17;
+    classDef stop fill:#F3E7E5,stroke:#A36B66,color:#603A36;
+    class W,S,V core;
+    class L0,L1,L2,L3 route;
+    class M,F,E,H memory;
+    class X,R stop;
+```
+
+图中是宿主可组合的认知、调度及学习流程，不是模型的内部思考文字。预览版新模块需显式接入；四类处理路径按证据和预算选择，未验证的学习候选不会自动替换稳定策略。
+
+
 - **长期记忆与动态情绪表达**：保存经许可的个人偏好、事实及情绪变化，按具体语境调整沟通方式，并允许纠正、撤销。[记忆与风格](docs/durable-memory-style.md)
 - **自主好奇与知识演化**：在授权主题和预算内发现知识缺口、查阅并核对来源；带出处和时间的事实可区分旧记录与新版本。[后台学习](docs/background.md) · [事实演化](docs/cognition-v11.md)
 - **通用任务学习与跨任务迁移**：记录真实操作结果和失败经验，组合候选策略，用新样本复核后再选择是否采用；不限于情感对话。[通用任务](docs/general-tasks.md)
