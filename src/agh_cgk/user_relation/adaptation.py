@@ -586,6 +586,19 @@ def practice_target(query, previous):
     return targets[0] if len(targets) == 1 and personal_topic(previous) in ("interview", "study", "performance") else ""
 
 
+def _references_earlier_turn(query: str, earlier: str, latest: str) -> bool:
+    """Resolve short follow-ups across one intervening user turn."""
+    if len(query.strip()) > 48 or re.search(r"换个?话题|别再提|忘掉|不再讨论|另外一件事", query + latest):
+        return False
+    if re.search(r"(?:按|根据|结合|考虑)我的(?:偏好|喜好|口味|兴趣)", query):
+        return bool(re.search(r"我.{0,4}(?:喜欢|偏好|偏爱|爱吃|感兴趣)", earlier))
+    if not re.match(r"^(?:改到|改成|更正|纠正|说错了|其实是)", latest.strip()):
+        return False
+    if not re.search(r"何时|什么时候|哪天|几点|哪里|哪儿|哪个|什么时间|怎么安排", query):
+        return False
+    return any(term in query and term in earlier for term in ("课", "会议", "预约", "行程", "活动", "比赛", "聚会"))
+
+
 @dataclass
 class DialogueMemory:
     prefs: Preferences = field(default_factory=Preferences)
@@ -672,6 +685,15 @@ class DialogueMemory:
                         and re.search(r"也想|试试看|那件事|这件事|这个|还是|同样", self.history[-1][0])
                     ):
                         context["前一轮用户描述"] = self.history[-2][0]
+                elif (
+                    len(history) >= 2
+                    and history[-2:] == self.history[-2:]
+                    and _references_earlier_turn(query, history[-2][0], history[-1][0])
+                ):
+                    # A correction or a preference can refer back across one turn.
+                    # Never promote previous model guesses to user-provided facts.
+                    context["近期用户描述（按时间先后）"] = [user for user, _ in history[-2:]]
+                    history = []
                 else:
                     history = history[-1:] if followup or len(current & previous) >= 2 else []
             if history:
