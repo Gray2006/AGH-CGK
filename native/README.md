@@ -20,3 +20,7 @@ cargo clippy --locked --manifest-path native/Cargo.toml -p event_index --all-tar
 ## 技能晋级检查
 
 将 `DiversityGate(rust_preview=True)` 传给 `SkillGraph(diversity=...)`。Rust 在内存中按首次出现顺序统计词频、三元组、不同长度词组和话语标记。分词、熵、缓存与晋级阈值保留原逻辑。扩展缺失、返回非法计数或超出批量范围时回退。取消参数即可恢复原路径，无需修改已存技能或事件。
+
+## 候选版自动选择
+
+安装 quality 扩展后，DiversityGate 对 10000 至 1048576 个词元且阶数不超过 32 的文本自动使用原生统计。CGK_DISABLE_NATIVE=1 关闭自动选择。显式 rust_preview=False 或 True 优先。评分阈值和缓存逻辑不变。

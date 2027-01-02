@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import os
 import re
 from collections import Counter
 from dataclasses import dataclass, field
@@ -46,7 +47,7 @@ class DiversityGate:
     min_discourse_move_diversity: float = 0.0
     min_distinct_n: float = 0.0
     distinct_n_order: int = 3
-    rust_preview: bool = field(default=False, kw_only=True, repr=False, compare=False)
+    rust_preview: bool | None = field(default=None, kw_only=True, repr=False, compare=False)
     _cache: dict[str, DiversityReport] = field(default_factory=dict, init=False, repr=False)
     _cache_hits: int = field(default=0, init=False, repr=False)
     _cache_misses: int = field(default=0, init=False, repr=False)
@@ -114,7 +115,10 @@ class DiversityGate:
         )
 
     def _statistics(self, tokens: list[str], order: int) -> tuple[list[int], int, int, int]:
-        if self.rust_preview and len(tokens) <= 1048576 and order <= 32:
+        enabled = self.rust_preview
+        if enabled is None:
+            enabled = len(tokens) >= 10000 and os.getenv("CGK_DISABLE_NATIVE") != "1"
+        if enabled and len(tokens) <= 1048576 and order <= 32:
             try:
                 import cgk_metrics
 

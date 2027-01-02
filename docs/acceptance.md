@@ -4,7 +4,7 @@
 
 ## 0. 环境与依赖
 
-- `pyproject.toml` 锁定 `agh-gestalt @ git+https://github.com/Gray2006/AGH.git@0af56e20fa9641d381b4dfed7bdde4e499a1c1fb`（v5.14.0 tag 对应 commit）。
+- `pyproject.toml` 锁定 `agh-gestalt @ git+https://github.com/Gray2006/AGH.git@fa8e5fde303500579f52a69a98b89669b7877576`（v5.14.0 tag 对应 commit）。
 - 本机测试使用已安装的 AGH 3.8.0：`ledger.py`/`governance.py`/`arena.py`/`contracts.py`/`eventlog.py`/`crypto.py`/`audit.py`/`gate.py`/`frozen.py` 与本地 5.14.0 文件逐字节一致（SHA-256 比对相同）。
 - 所有测试零真实 Token：无真实 LLM、无网络；mock 适配器在 `src/agh_cgk/adapters/`。
 

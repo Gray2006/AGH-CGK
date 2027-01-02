@@ -12,7 +12,7 @@ license = "MIT"
 authors = [{ name = "Gray2006" }]
 dependencies = [
   "pydantic>=2.7",
-  "agh-gestalt @ git+https://github.com/Gray2006/AGH.git@0af56e20fa9641d381b4dfed7bdde4e499a1c1fb",
+  "agh-gestalt @ git+https://github.com/Gray2006/AGH.git@fa8e5fde303500579f52a69a98b89669b7877576",
 ]
 
 [project.optional-dependencies]

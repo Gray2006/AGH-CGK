@@ -79,3 +79,22 @@ def test_diversity_promotion_metrics_and_fallback(monkeypatch):
     assert measure.call_count == 5
     monkeypatch.setattr(native, "diversity_counts", lambda *_: ([], 0, 0, 0))
     assert DiversityGate(rust_preview=True).check(text) == DiversityGate().check(text)
+
+
+def test_long_diversity_auto_selection_and_rollback(monkeypatch):
+    from agh_cgk.skills import DiversityGate
+
+    native = pytest.importorskip("cgk_metrics")
+    measure = Mock(wraps=native.diversity_counts)
+    monkeypatch.setattr(native, "diversity_counts", measure)
+    text = "why and 也 but " * 2500
+    monkeypatch.setenv("CGK_DISABLE_NATIVE", "1")
+    expected = DiversityGate().check(text)
+    monkeypatch.delenv("CGK_DISABLE_NATIVE")
+    assert DiversityGate(rust_preview=False).check(text) == expected
+    DiversityGate().check("why and 也 but")
+    assert not measure.called
+    assert DiversityGate().check(text) == expected
+    measure.assert_called_once()
+    measure.side_effect = RuntimeError("invalid extension")
+    assert DiversityGate().check(text) == expected
