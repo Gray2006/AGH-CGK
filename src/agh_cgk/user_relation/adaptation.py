@@ -590,6 +590,25 @@ def _references_earlier_turn(query: str, earlier: str, latest: str) -> bool:
     """Resolve short follow-ups across one intervening user turn."""
     if len(query.strip()) > 48 or re.search(r"换个?话题|别再提|忘掉|不再讨论|另外一件事", query + latest):
         return False
+    # Only recover the missing object for a short task continuation.
+    # An explicit new object ("钢琴练习" etc.) must not inherit an old one.
+    if re.fullmatch(
+        r"(?:请)?给(?:我)?(?:一个|个|一种)(?:免费|不花钱|简单|基础|入门)?的?练习(?:办法|方法|方案)?[。！？!?]?",
+        query.strip(),
+    ):
+        return bool(
+            re.search(r"我(?:正在|在|最近在)?(?:练习|学习|学做)", own_words(earlier))
+            and re.search(r"我(?:怕|担心|不想)|不要推荐|没有预算|不想花钱", own_words(latest))
+        )
+    if re.fullmatch(
+        r"(?:今天|明天|后天|到时|出发时|当天|下次)?(?:我)?(?:该|要|需要)?带什么(?:工具|器材|设备|装备)"
+        r"(?:[，,。！？!?；; ]+只(?:说|推荐|选)(?:一个|一件|一种))?[。！？!?]?",
+        query.strip(),
+    ):
+        return bool(
+            re.match(r"^(?:更正|纠正|改成|其实我)", own_words(latest).strip())
+            and re.search(r"我(?:只|改为|改做|负责)", own_words(latest))
+        )
     if re.search(r"(?:按|根据|结合|考虑)我的(?:偏好|喜好|口味|兴趣)", query):
         return bool(re.search(r"我.{0,4}(?:喜欢|偏好|偏爱|爱吃|感兴趣)", earlier))
     if not re.match(r"^(?:改到|改成|更正|纠正|说错了|其实是)", latest.strip()):

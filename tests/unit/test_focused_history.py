@@ -18,3 +18,20 @@ def test_preference_followup_respects_topic_boundary_and_alias_filter():
     assert "攀岩" not in memory.prompt("换个话题，" + query, [], focused=True)
     memory.prefs.aliases["攀岩"] = "一个代称"
     assert "攀岩" not in memory.prompt(query, [], focused=True)
+
+
+def test_elliptical_practice_retains_user_constraint_without_invented_subject():
+    memory = DialogueMemory(history=[("我在学习编织", "助手猜测"), ("没有预算", "助手猜测")])
+    prompt = memory.prompt("请给我一种免费的练习方法", [], focused=True)
+    assert "编织" in prompt and "没有预算" in prompt and "助手猜测" not in prompt
+    assert "编织" not in memory.prompt("给我一个钢琴练习方案", [], focused=True)
+    memory.history[-1] = ("换个话题，我担心明天下雨", "")
+    assert "编织" not in memory.prompt("给个练习办法", [], focused=True)
+
+
+def test_generic_gear_question_follows_corrected_activity():
+    memory = DialogueMemory(history=[("野外调查时我拍照", "相机"), ("更正，我只负责测温", "助手猜测")])
+    prompt = memory.prompt("我该带什么设备？", [], focused=True)
+    assert "测温" in prompt and "助手猜测" not in prompt
+    assert "测温" in memory.prompt("当天带什么器材？只推荐一件。", [], focused=True)
+    assert "测温" not in memory.prompt("游泳要带什么装备？", [], focused=True)
