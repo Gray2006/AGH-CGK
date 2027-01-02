@@ -35,3 +35,18 @@ def test_generic_gear_question_follows_corrected_activity():
     assert "测温" in prompt and "助手猜测" not in prompt
     assert "测温" in memory.prompt("当天带什么器材？只推荐一件。", [], focused=True)
     assert "测温" not in memory.prompt("游泳要带什么装备？", [], focused=True)
+
+
+def test_contrast_keeps_personal_preference_without_assistant_assumption():
+    memory = DialogueMemory(history=[("我喜欢听爵士乐。", "你喜欢摇滚。")])
+    prompt = memory.prompt("其他人更喜欢民谣。", [], focused=True)
+    assert "爵士乐" in prompt and "摇滚" not in prompt
+    assert "爵士乐" not in memory.prompt("换个话题，其他人喜欢什么？", [], focused=True)
+    assert "爵士乐" not in memory.prompt("他们喜欢民谣。", [], focused=False, include_history=False)
+
+
+def test_next_time_tip_uses_activity_and_constraint():
+    memory = DialogueMemory(history=[("今天我跑了五公里。", "猜测"), ("最后那段上坡很累。", "猜测")])
+    prompt = memory.prompt("给我一个下次能用的小技巧。", [], focused=True)
+    assert "五公里" in prompt and "上坡" in prompt and "猜测" not in prompt
+    assert "五公里" not in memory.prompt("推荐一个下次能用的烤箱技巧", [], focused=True)

@@ -36,6 +36,7 @@ class UsageRecord:
     ok: bool
     error: str = ""
     cost_usd: float = 0.0
+    truncated: bool = False
 
 
 # Transport signature: (url, headers, body, timeout_s) -> (status, parsed_json)
@@ -193,6 +194,12 @@ class RealLLM:
         cost_usd = (tokens_in + tokens_out) / 1000.0 * self.config.usd_per_1k_tokens
         record = UsageRecord(
             self.config.name, self.config.model, tokens_in, tokens_out, latency_ms, True, cost_usd=cost_usd
+        )
+        choices = payload.get("choices") or []
+        record.truncated = (
+            payload.get("stop_reason") == "max_tokens"
+            if extract is _extract_anthropic
+            else bool(choices and choices[0].get("finish_reason") == "length")
         )
         self.usage.append(record)
         self.calls.append(

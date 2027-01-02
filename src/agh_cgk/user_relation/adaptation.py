@@ -609,6 +609,11 @@ def _references_earlier_turn(query: str, earlier: str, latest: str) -> bool:
             re.match(r"^(?:更正|纠正|改成|其实我)", own_words(latest).strip())
             and re.search(r"我(?:只|改为|改做|负责)", own_words(latest))
         )
+    if re.fullmatch(
+        r"(?:请)?(?:给我|教我|推荐)(?:一个|个|一种)(?:下次|以后|下回)(?:能|可以)?(?:用的|用上的)(?:小)?(?:技巧|办法|方法)[。！？!?]?",
+        query.strip(),
+    ):
+        return bool(re.search(r"最后|中途|那段|这次|有点累|太快|好累", own_words(latest)))
     if re.search(r"(?:按|根据|结合|考虑)我的(?:偏好|喜好|口味|兴趣)", query):
         return bool(re.search(r"我.{0,4}(?:喜欢|偏好|偏爱|爱吃|感兴趣)", earlier))
     if not re.match(r"^(?:改到|改成|更正|纠正|说错了|其实是)", latest.strip()):
@@ -616,6 +621,22 @@ def _references_earlier_turn(query: str, earlier: str, latest: str) -> bool:
     if not re.search(r"何时|什么时候|哪天|几点|哪里|哪儿|哪个|什么时间|怎么安排", query):
         return False
     return any(term in query and term in earlier for term in ("课", "会议", "预约", "行程", "活动", "比赛", "聚会"))
+
+
+def _related_statement(query: str, previous: str) -> bool:
+    """Keep user-only context for contrasts and short corrections."""
+    if len(query) > 80 or re.search(r"换个?话题|不再讨论|忘掉|另外一件事", query):
+        return False
+    current = own_words(query).strip()
+    prior = own_words(previous)
+    if re.match(r"^(?:改到|改成|更正|纠正|其实我只)", current):
+        return True
+    if re.search(r"(?:其他人|别人|大家|同事|朋友|他们).{0,8}(?:喜欢|偏好|更爱)", current):
+        return bool(re.search(r"我.{0,5}(?:喜欢|偏好|更爱)", prior))
+    return bool(
+        re.match(r"^(?:这次|主要是|就是|其实|最后那|开头|不过|但我)", current)
+        and re.search(r"别安慰|先听|不想听建议|刚开始|我刚|我今天|没发挥好|今天|刚把", prior)
+    )
 
 
 @dataclass
@@ -712,6 +733,9 @@ class DialogueMemory:
                     # A correction or a preference can refer back across one turn.
                     # Never promote previous model guesses to user-provided facts.
                     context["近期用户描述（按时间先后）"] = [user for user, _ in history[-2:]]
+                    history = []
+                elif history[-1] == self.history[-1] and _related_statement(query, history[-1][0]):
+                    context["上一轮用户描述"] = history[-1][0]
                     history = []
                 else:
                     history = history[-1:] if followup or len(current & previous) >= 2 else []
