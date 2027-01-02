@@ -12,7 +12,7 @@
 [![CI](https://github.com/Gray2006/AGH-CGK/actions/workflows/ci.yml/badge.svg)](https://github.com/Gray2006/AGH-CGK/actions/workflows/ci.yml)
 [![MIT License](https://img.shields.io/badge/License-MIT-16856A)](LICENSE)
 
-[它是什么](#cgk-是什么) · [核心能力](#核心能力) · [使用场景](#使用场景) · [快速开始](#快速开始) · [技术栏目](#技术栏目)
+[它是什么](#cgk-是什么) · [核心能力](#核心能力) · [完整架构链路](docs/modular-cognitive-flow.md) · [使用场景](#使用场景) · [快速开始](#快速开始) · [技术栏目](#技术栏目)
 
 </div>
 
@@ -41,111 +41,11 @@ CGK 是一个可以接入现有 AI 的**通用认知与成长框架**。
 | **可验证的学习迭代** | 对新方法进行检查与对照；效果不好时保留原方法或回退，避免错误不断累积。 |
 | **按需调用能力** | 简单问题优先使用现有记忆和本地能力，复杂任务再调用模型、查阅资料或多视角分析。 |
 
-### 完整工作流程（2.0 预览架构）
+### 完整模块化认知链路
 
-```mermaid
-flowchart TD
-    U["用户输入 · 环境事件 · 任务目标"] --> C["语境理解与任务分类"]
-    C --> W["共享认知空间 · 匹配已有证据"]
-    M["长期记忆 · 个人词义 · 情感变化"] <-->|按需读写| W
-    F["事实 · 来源 · 历史经验"] <-->|按时间与范围核对| W
-    W --> S["资源动态调度中心<br/>质量优先 · 预算 · 容量 · 时间"]
-    S --> L0["本地精确处理<br/>无需模型"]
-    S --> L1["单模型处理<br/>压缩必要上下文"]
-    S --> L2["补充证据与复核<br/>仅处理缺口"]
-    S --> L3["AGH 多视角协同<br/>复杂任务按需启用"]
-    L0 --> V["结果检查与证据核对"]
-    L1 --> V
-    L2 --> V
-    L3 --> V
-    V -->|符合要求| O["自然表达 · 任务结果 · 主动交流建议"]
-    V -->|不足或冲突| S
-    V -->|超出权限或预算| X["暂停 · 澄清 · 等待"]
-    O --> E["经验记录与反馈"]
-    E --> H["能力缺口 · 候选改进 · 独立验证"]
-    H -->|通过且获准| W
-    H -->|未通过| R["保留旧策略 · 回退"]
-    classDef core fill:#0D4750,stroke:#62C9BF,color:#FFFFFF,stroke-width:2px;
-    classDef route fill:#E5F4F1,stroke:#238C82,color:#153C3E;
-    classDef memory fill:#F5EBD2,stroke:#AD8B43,color:#503B17;
-    classDef stop fill:#F3E7E5,stroke:#A36B66,color:#603A36;
-    class W,S,V core;
-    class L0,L1,L2,L3 route;
-    class M,F,E,H memory;
-    class X,R stop;
-```
+**[查看完整架构总图（13 个独立模块 · 资源调度中心 · 全流程学习闭环）](docs/modular-cognitive-flow.md)**
 
-图中是宿主可组合的认知、调度及学习流程，不是模型的内部思考文字。预览版新模块需显式接入；四类处理路径按证据和预算选择，未验证的学习候选不会自动替换稳定策略。
-
-
-
-### 资源调度分配中心 · 完整内部工作流程
-
-```mermaid
-flowchart TD
-    IN1["前台交互<br/>聊天 · 语义 · 情感"]
-    IN2["复杂任务<br/>推理 · 规划 · 工具"]
-    IN3["后台学习<br/>研究 · 实验 · 巩固"]
-    subgraph AD["01 调度中心：任务分析与准入"]
-        A["① 任务分类器<br/>类型 · 难度 · 优先级 · 时限 · 依赖模块"]
-        B["② 成本估计器<br/>Token · CPU/GPU · 内存 · 时间<br/>历史实测与估计误差"]
-        C["③ 质量与风险评估<br/>证据充分度 · 冲突 · 不确定性<br/>独立验收，不依赖模型自报"]
-        D["④ 路径规划器<br/>质量达标前提下选择较低成本与延迟"]
-        E["⑤ 资源仲裁器<br/>前台保护 · 硬限额 · 公平队列 · 原子预留"]
-        F["⑥ 模块生命周期管理<br/>依赖解析 · 按需装载 · 缓存 · 卸载"]
-        A --> B
-        A --> C
-        B --> D
-        C --> D
-        D --> E
-        D --> F
-    end
-    IN1 --> A
-    IN2 --> A
-    IN3 --> A
-    E --> G{"准入条件满足？"}
-    F --> G
-    G -->|否| Wait["合格轻量方案 / 等待 / 安全暂停<br/>不得突破硬限额"]
-    Wait -->|条件已满足或可用新方案| D
-    Wait -->|无法继续| Halt
-    G -->|是| Lease["资源租约 + 最低合格路径"]
-    subgraph ROUTES["02 按需选择处理路径"]
-        L0["0 级 · 本地<br/>可信记忆与技能 · 确定性计算<br/>优先零 Token"]
-        L1["1 级 · 单模型<br/>精简语境 · 单次生成 · 本地检查"]
-        L2["2 级 · 局部补证<br/>针对缺口核查 · 独立工具验证<br/>不重做整段任务"]
-        L3["3 级 · AGH 协同<br/>复杂任务拆解 · 互补多视角<br/>轮数和预算受限"]
-    end
-    Lease --> L0
-    Lease --> L1
-    Lease --> L2
-    Lease --> L3
-    L0 --> M
-    L1 --> M
-    L2 --> M
-    L3 --> M
-    M["⑦ 执行监测与升级<br/>核对实际用量、进度、错误、证据和结果<br/>前台保留容量 · 后台限流与恢复"] --> Q{"结果符合质量约束？"}
-    Q -->|达标| Deliver["交付<br/>保留结果与证据回执"]
-    Q -->|有缺口且仍可行| Gap["局部升级<br/>先结算当前执行，再追加必要核查"]
-    Q -->|不可行或结果未知| Halt["安全暂停<br/>澄清 · 部分结果 · 保存断点<br/>未知执行结果不盲目重复"]
-    Gap -->|有证据的新一轮，预算与轮数允许| D
-    Gap -->|不允许| Halt
-    Deliver --> Settle["⑧ 结算与学习<br/>实际消耗结算 · 释放租约 · 缓存复核 · 安全卸载<br/>根据独立验证修正成本与质量估计"]
-    Halt --> Settle
-    Settle -->|已核实反馈| B
-    Settle -->|已核实结果| C
-    Settle --> Done["结束本轮，保留可追溯记录"]
-    classDef core fill:#0D4750,stroke:#62C9BF,color:#FFFFFF,stroke-width:2px;
-    classDef gold fill:#F5EBD2,stroke:#AD8B43,color:#503B17;
-    classDef route fill:#E5F4F1,stroke:#238C82,color:#153C3E;
-    classDef stop fill:#F3E7E5,stroke:#A36B66,color:#603A36;
-    class A,B,C,D,M,Q core;
-    class E,F,Lease,Gap,Settle gold;
-    class L0,L1,L2,L3,Deliver route;
-    class Wait,Halt stop;
-```
-
-**完整设计原则：** 质量达到要求才选择更低消耗的路径；资源不足时等待或安全暂停；每次执行结束按实际消耗结算。该图属于下一代架构的完整设计，预览版已具备本地预算、调度、按需模块和成本预测等基础组件，操作系统级资源管控、长期实际负载和全套质量闭环仍在验证。
-
+从输入、语境理解、动态资源分配、按需处理，到结果核验、经验积累和迭代回退，全部在同一张图中展示。每项能力按需调用，可以单独改进与验证，不必重写整套系统。
 
 ## 使用场景
 
@@ -242,6 +142,7 @@ CGK 需要接入支持运行该框架的 AI 宿主或应用；仅把 GitHub 链�
 
 技术细节、开发者接口、完整思维与学习链路、测试和评估结果，均可按兴趣单独阅读：
 
+- [完整模块化认知链路总图](docs/modular-cognitive-flow.md)
 - [完整技术说明与开发者指南](docs/technical-overview.md)
 - [认知架构与学习机制](docs/cognitive-architecture.md)
 - [模型接入与实际使用](docs/usage.md)
