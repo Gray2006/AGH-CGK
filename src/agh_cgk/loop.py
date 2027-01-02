@@ -209,6 +209,7 @@ class CGKContext:
             "tokens_in": tokens_in,
             "tokens_out": tokens_out,
             "estimated_tokens": estimate_tokens,
+            **({"truncated": True} if getattr(usage, "truncated", False) is True else {}),
             **(
                 {"temperature_requested": temperature, "temperature_forwarded": forwarded}
                 if temperature is not None

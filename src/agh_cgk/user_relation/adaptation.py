@@ -586,6 +586,59 @@ def practice_target(query, previous):
     return targets[0] if len(targets) == 1 and personal_topic(previous) in ("interview", "study", "performance") else ""
 
 
+def _references_earlier_turn(query: str, earlier: str, latest: str) -> bool:
+    """Resolve short follow-ups across one intervening user turn."""
+    if len(query.strip()) > 48 or re.search(r"换个?话题|别再提|忘掉|不再讨论|另外一件事", query + latest):
+        return False
+    # Only recover the missing object for a short task continuation.
+    # An explicit new object ("钢琴练习" etc.) must not inherit an old one.
+    if re.fullmatch(
+        r"(?:请)?给(?:我)?(?:一个|个|一种)(?:免费|不花钱|简单|基础|入门)?的?练习(?:办法|方法|方案)?[。！？!?]?",
+        query.strip(),
+    ):
+        return bool(
+            re.search(r"我(?:正在|在|最近在)?(?:练习|学习|学做)", own_words(earlier))
+            and re.search(r"我(?:怕|担心|不想)|不要推荐|没有预算|不想花钱", own_words(latest))
+        )
+    if re.fullmatch(
+        r"(?:今天|明天|后天|到时|出发时|当天|下次)?(?:我)?(?:该|要|需要)?带什么(?:工具|器材|设备|装备)"
+        r"(?:[，,。！？!?；; ]+只(?:说|推荐|选)(?:一个|一件|一种))?[。！？!?]?",
+        query.strip(),
+    ):
+        return bool(
+            re.match(r"^(?:更正|纠正|改成|其实我)", own_words(latest).strip())
+            and re.search(r"我(?:只|改为|改做|负责)", own_words(latest))
+        )
+    if re.fullmatch(
+        r"(?:请)?(?:给我|教我|推荐)(?:一个|个|一种)(?:下次|以后|下回)(?:能|可以)?(?:用的|用上的)(?:小)?(?:技巧|办法|方法)[。！？!?]?",
+        query.strip(),
+    ):
+        return bool(re.search(r"最后|中途|那段|这次|有点累|太快|好累", own_words(latest)))
+    if re.search(r"(?:按|根据|结合|考虑)我的(?:偏好|喜好|口味|兴趣)", query):
+        return bool(re.search(r"我.{0,4}(?:喜欢|偏好|偏爱|爱吃|感兴趣)", earlier))
+    if not re.match(r"^(?:改到|改成|更正|纠正|说错了|其实是)", latest.strip()):
+        return False
+    if not re.search(r"何时|什么时候|哪天|几点|哪里|哪儿|哪个|什么时间|怎么安排", query):
+        return False
+    return any(term in query and term in earlier for term in ("课", "会议", "预约", "行程", "活动", "比赛", "聚会"))
+
+
+def _related_statement(query: str, previous: str) -> bool:
+    """Keep user-only context for contrasts and short corrections."""
+    if len(query) > 80 or re.search(r"换个?话题|不再讨论|忘掉|另外一件事", query):
+        return False
+    current = own_words(query).strip()
+    prior = own_words(previous)
+    if re.match(r"^(?:改到|改成|更正|纠正|其实我只)", current):
+        return True
+    if re.search(r"(?:其他人|别人|大家|同事|朋友|他们).{0,8}(?:喜欢|偏好|更爱)", current):
+        return bool(re.search(r"我.{0,5}(?:喜欢|偏好|更爱)", prior))
+    return bool(
+        re.match(r"^(?:这次|主要是|就是|其实|最后那|开头|不过|但我)", current)
+        and re.search(r"别安慰|先听|不想听建议|刚开始|我刚|我今天|没发挥好|今天|刚把", prior)
+    )
+
+
 @dataclass
 class DialogueMemory:
     prefs: Preferences = field(default_factory=Preferences)
@@ -672,6 +725,18 @@ class DialogueMemory:
                         and re.search(r"也想|试试看|那件事|这件事|这个|还是|同样", self.history[-1][0])
                     ):
                         context["前一轮用户描述"] = self.history[-2][0]
+                elif (
+                    len(history) >= 2
+                    and history[-2:] == self.history[-2:]
+                    and _references_earlier_turn(query, history[-2][0], history[-1][0])
+                ):
+                    # A correction or a preference can refer back across one turn.
+                    # Never promote previous model guesses to user-provided facts.
+                    context["近期用户描述（按时间先后）"] = [user for user, _ in history[-2:]]
+                    history = []
+                elif history[-1] == self.history[-1] and _related_statement(query, history[-1][0]):
+                    context["上一轮用户描述"] = history[-1][0]
+                    history = []
                 else:
                     history = history[-1:] if followup or len(current & previous) >= 2 else []
             if history:

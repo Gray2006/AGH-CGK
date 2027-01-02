@@ -406,3 +406,67 @@ def test_late_lookup_does_not_commit_or_break_reply():
 def test_emotion_intensity_and_recovery():
     assert infer_user_valence("特别焦虑") < infer_user_valence("有点焦虑") < 0
     assert infer_user_valence("之前很难过，现在不难过了") == 0
+
+
+def test_focused_recap_quotes_previous_user_without_generation():
+    r = chat()
+    r.focused_context = True
+    prior = "我说的是灯光太暗，不是忘词。"
+    r.converse(user_message=prior, reply_text="我猜是麦克风坏了。")
+    out = r.converse(user_message="先只复述我刚才提到的困难。", learn_unknown=False)
+    assert out["text"] == f"你刚才说的是：“{prior}”"
+    assert out["llm_calls"] == 0 and not r.ctx.llm.calls
+
+
+@pytest.mark.parametrize("mode", ["missing", "private", "long"])
+def test_focused_recap_never_guesses_or_quotes_partial_history(mode):
+    r = chat()
+    r.focused_context = True
+    if mode != "missing":
+        r.dialogue.history = [("往事" * (90 if mode == "long" else 1), "猜测")]
+    if mode == "private":
+        r.ctx.privacy = PrivacyPolicy(AuditMode.PRIVACY_ONLY)
+    out = r.converse(user_message="请重复我上一轮说的话。", learn_unknown=False)
+    assert "再说一遍" in out["text"] and "往事" not in out["text"]
+    assert not r.ctx.llm.calls
+
+
+def test_focused_conversation_brief_but_respects_explicit_detail():
+    r = chat("你练了这么久啊。", "分解练习。")
+    r.focused_context = True
+    r.converse(user_message="我今天练了半小时。", max_tokens=96, learn_unknown=False)
+    assert "只接话" in r.ctx.llm.calls[-1]["system"]
+    r.converse(user_message="请详细讲讲练习方法。", max_tokens=96, learn_unknown=False)
+    assert "只接话" not in r.ctx.llm.calls[-1]["system"]
+    assert "篇幅有限" not in r.ctx.llm.calls[-1]["system"]
+
+
+@pytest.mark.parametrize("finish", ["length", "stop"])
+def test_chat_signals_provider_truncation_without_retry(finish):
+    from agh_cgk.adapters.llm_real import RealLLM
+
+    r = chat()
+    r.focused_context = True
+    llm = RealLLM.from_env(
+        {"CGK_LLM_BACKEND": "deepseek", "DEEPSEEK_API_KEY": "fixture"},
+        transport=lambda *args: (
+            200,
+            {
+                "choices": [{"finish_reason": finish, "message": {"content": "可以先画轮廓"}}],
+                "usage": {"prompt_tokens": 20, "completion_tokens": 6},
+            },
+        ),
+    )
+    r.ctx.llm = llm
+    result = r.converse(user_message="给我一个绘画练习。", max_tokens=64, learn_unknown=False)
+    assert result.get("output_truncated", False) is (finish == "length")
+    assert result["llm_calls"] == 1 and result["llm_tokens"]["out"] == 6
+
+
+def test_focused_single_item_hint_obeys_negation():
+    r = chat("带一支笔。", "带纸和笔。")
+    r.focused_context = True
+    r.converse(user_message="要带什么？只推荐一件。", learn_unknown=False)
+    assert "只回答一项" in r.ctx.llm.calls[-1]["system"]
+    r.converse(user_message="不要只推荐一件。", learn_unknown=False)
+    assert "只回答一项" not in r.ctx.llm.calls[-1]["system"]
