@@ -55,3 +55,10 @@ def test_invalid_native_score_uses_reference(monkeypatch, value):
     check = rust_quality.RustQualityChecker()
     for reply in ("我来复查输入", "复查输入"):
         assert check.check(query="输入", reply=reply) == base.check(query="输入", reply=reply)
+
+
+def test_distinct_pairs_reset_between_replies():
+    native = pytest.importorskip("cgk_metrics")
+    assert native.history_score("abcd", ["ababab", "bcbc", "cdcd"]) == 1 / 3
+    assert native.history_score("甲乙丙", ["甲乙", "甲 乙丙", "丙"]) == 1
+    assert native.history_score("abcd", ["abcd", "ab", "bc", "cd"]) == 1 / 3

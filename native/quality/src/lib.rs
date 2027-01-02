@@ -85,29 +85,40 @@ fn echo(query: &str, lower_reply: &str) -> f64 {
     }
 }
 
-fn pairs(s: &str) -> HashSet<(char, char)> {
+fn pairs(s: &str) -> impl Iterator<Item = (char, char)> + '_ {
     let mut chars = s
         .chars()
         .filter(|&c| !space(c) && !punct(c) && !"\"'()（）".contains(c));
     let mut prev = chars.next();
-    chars
-        .filter_map(|c| prev.replace(c).map(|a| (a, c)))
-        .collect()
+    chars.filter_map(move |c| prev.replace(c).map(|a| (a, c)))
 }
 
 fn overlap(reply: &str, previous: &[&str]) -> f64 {
     if previous.is_empty() {
         return 0.0;
     }
-    let current = pairs(reply);
+    // One generation tag per distinct reply pair; never allocate a set per history.
+    let mut current: std::collections::HashMap<_, usize> =
+        pairs(reply).map(|pair| (pair, 0)).collect();
     if current.is_empty() {
-        return 0.0;
+        return 0.;
     }
-    let best = previous
-        .iter()
-        .map(|s| current.intersection(&pairs(s)).count())
-        .max()
-        .unwrap_or(0);
+    let mut best = 0;
+    for (idx, text) in previous.iter().enumerate() {
+        let mut count = 0;
+        for pair in pairs(text) {
+            if let Some(tag) = current.get_mut(&pair) {
+                if *tag != idx + 1 {
+                    *tag = idx + 1;
+                    count += 1;
+                    if count == current.len() {
+                        return 1.;
+                    }
+                }
+            }
+        }
+        best = best.max(count);
+    }
     best as f64 / current.len() as f64
 }
 
