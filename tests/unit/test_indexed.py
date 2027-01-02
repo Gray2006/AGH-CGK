@@ -176,3 +176,35 @@ def test_no_reentrant_transaction(tmp_path, monkeypatch):
     store.append(item)
     store.append(item)
     assert store.indexed and store.count(item.event_type) == 1
+
+
+def test_reasoning_replay_interleaved_and_digest_guard(tmp_path, monkeypatch):
+    native = pytest.importorskip("cgk_metrics")
+    ring = EventKeyRing({"k": b"test"})
+    path = tmp_path / "runs.log"
+    store = EventStore(path, ring, "k")
+    store.append(event(0))
+    for i, (run, deferred) in enumerate([("B", True), ("A", True), ("B", False), ("A", True), ("B", False)]):
+        payload = {"run_id": run, "hypothesis_id": "h", "step_index": i}
+        if deferred:
+            payload.update(reason=str(i), target_tier="remote")
+        else:
+            payload.update(
+                primitive="check", inputs=[], output={}, inputs_hash="i", output_hash="o", checkpoint_hash=str(i)
+            )
+        store.append(
+            make_event(
+                event_type="reasoning.deferred" if deferred else "reasoning.step",
+                session_id="s",
+                agent_id="a",
+                purpose="update",
+                idempotency_key=f"r{i}",
+                payload=payload,
+            )
+        )
+    indexed = IndexedEventStore(path, ring, "k")
+    assert indexed.native_replayed == 5
+    assert indexed.replay() == store.replay()
+    monkeypatch.setattr(native, "reasoning_replay", lambda *_: [(0, 3, 4, 0)])
+    recovered = IndexedEventStore(path, ring, "k")
+    assert not recovered.native_replayed and recovered.replay() == store.replay()

@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+pub mod reasoning;
 pub type ContractResult<T> = Result<T, &'static str>;
 
 #[derive(Default)]

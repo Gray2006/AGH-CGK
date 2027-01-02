@@ -161,6 +161,7 @@ fn history_score(reply: &str, history: &Bound<'_, PyList>) -> PyResult<f64> {
 fn cgk_metrics(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("API_VERSION", 1)?;
     m.add_class::<EventIndex>()?;
+    m.add_function(wrap_pyfunction!(reasoning_replay, m)?)?;
     m.add_function(wrap_pyfunction!(memory_replay, m)?)?;
     m.add_function(wrap_pyfunction!(echo_score, m)?)?;
     m.add_function(wrap_pyfunction!(history_score, m)?)
@@ -249,4 +250,23 @@ fn memory_replay(rows: Vec<(String, u8)>) -> PyResult<MemorySummary> {
         }
     }
     Ok((versions, counters))
+}
+
+#[pyfunction]
+fn reasoning_replay(
+    ids: &Bound<'_, PyList>,
+    flags: &[u8],
+) -> PyResult<Vec<event_index::reasoning::Run>> {
+    if ids.len() != flags.len() || ids.len() > 1_048_576 {
+        return Err(PyValueError::new_err("invalid reasoning batch"));
+    }
+    let held = ids
+        .iter()
+        .map(|id| id.cast_into_exact::<PyString>())
+        .collect::<Result<Vec<_>, _>>()?;
+    let keys = held
+        .iter()
+        .map(|id| id.to_str())
+        .collect::<PyResult<Vec<_>>>()?;
+    event_index::reasoning::replay(&keys, flags).map_err(PyValueError::new_err)
 }
