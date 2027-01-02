@@ -17,7 +17,7 @@ python -m venv .venv
 pip install -e ".[dev]"
 ```
 
-- 依赖的 AGH 固定为 `Gray2006/AGH` 的 v5.14.0 tag（`36ec0da...`）；不依赖 PyPI。
+- 依赖的 AGH 固定为 `Gray2006/AGH` 的 5.16 候选提交（`0af56e20`）；不依赖 PyPI。
 - 需要 Python 3.11+（CI 跑 3.12 / 3.13）。
 - 只读使用也可临时设 `PYTHONPATH=src`。
 
