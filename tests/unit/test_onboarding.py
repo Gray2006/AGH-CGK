@@ -128,3 +128,65 @@ def test_symlink_directory_rejected(tmp_path):
         pytest.skip("directory symlink unavailable on this host")
     with pytest.raises(ValueError):
         deliver_private_guide(d, lambda _: True, connected=True, private=True)
+
+
+def test_preview_install_receipt_and_only_formal_upgrade(tmp_path):
+    from agh_cgk.retrieval.real_sources.release_metadata import _canonical_installed, _installed_version
+
+    assert _installed_version("1.4.0") < _installed_version("2.0.0a1")
+    assert _installed_version("v2.0.0-alpha.1") == _installed_version("2.0.0a1")
+    assert (
+        _installed_version("2.0.0a1")
+        < _installed_version("2.0.0b1")
+        < _installed_version("2.0.0rc1")
+        < _installed_version("2.0.0")
+    )
+    assert _canonical_installed("v2.0.0-alpha.1") == "2.0.0a1"
+    with pytest.raises(ValueError):
+        _installed_version("2.0.0-alpha")
+    seen = []
+
+    def send(n):
+        seen.append(n)
+        return True
+
+    kwargs = {"connected": True, "private": True, "installed": "2.0.0a1", "check_updates": True}
+    result = deliver_private_guide(
+        tmp_path,
+        send,
+        **kwargs,
+        now=lambda: 100000,
+        fetch=lambda: {"version": "1.4.0", "url": f"{ROOT}/releases/tag/v1.4.0"},
+    )
+    assert result["delivered"] and seen[-1]["installed"] == "2.0.0a1"
+    assert seen[-1]["available_update"] is None
+    result = deliver_private_guide(
+        tmp_path,
+        send,
+        **kwargs,
+        now=lambda: 200000,
+        fetch=lambda: {"version": "2.0.0-alpha.2", "url": f"{ROOT}/releases/tag/v2.0.0-alpha.2"},
+    )
+    assert result["update_check_failed"] and not result["delivered"]
+    result = deliver_private_guide(
+        tmp_path,
+        send,
+        **kwargs,
+        now=lambda: 300000,
+        fetch=lambda: {"version": "2.0.0", "url": f"{ROOT}/releases/tag/v2.0.0"},
+    )
+    assert result["delivered"] and seen[-1]["available_update"]["version"] == "2.0.0"
+    assert seen[-1]["auto_install"] is False
+    assert (
+        deliver_private_guide(tmp_path, send, connected=True, private=True, installed="1.4.0")["status"]
+        == "older_runtime"
+    )
+    with pytest.raises(ValueError):
+        validate_release(
+            {
+                "tag_name": "v2.0.0-alpha.1",
+                "draft": False,
+                "prerelease": False,
+                "html_url": f"{ROOT}/releases/tag/v2.0.0-alpha.1",
+            }
+        )

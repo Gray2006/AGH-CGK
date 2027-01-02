@@ -23,7 +23,7 @@ def _package_version() -> str:
 
 def _changelog_versions() -> list[str]:
     text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    return re.findall(r"^## (\d+\.\d+\.\d+)", text, re.M)
+    return re.findall(r"^## (\d+\.\d+\.\d+(?:(?:a|b|rc)\d+)?)(?=\s|$)", text, re.M)
 
 
 def test_pyproject_and_package_versions_match():

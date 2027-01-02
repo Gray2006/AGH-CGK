@@ -57,3 +57,21 @@ def test_no_overwrite_and_failed_fetch_cleans_only_new_directory(repositories, t
     with pytest.raises(RuntimeError):
         _stage(source, missing, "9.9.9", str(remote))
     assert not missing.exists()
+
+
+def test_preview_can_stage_only_approved_formal_upgrade(repositories, tmp_path, monkeypatch):
+    from agh_cgk.retrieval.real_sources import source_checkout
+
+    source, remote = repositories
+    # Use local Git fixture for actual staging; official metadata/network
+    # boundary is frozen explicitly, not a real external request.
+    git(source, "config", "remote.origin.url", source_checkout.OFFICIAL_GIT)
+    monkeypatch.setattr(source_checkout, "official_latest", lambda: {"version": "1.4.0", "url": "fixture"})
+    monkeypatch.setattr(source_checkout, "_stage", lambda a, b, c, _r: _stage(a, b, c, str(remote)))
+    with pytest.raises(ValueError):
+        source_checkout.prepare_source_update(source, tmp_path / "bad", approved_version="1.4.0a2", installed="1.4.0a1")
+    result = source_checkout.prepare_source_update(
+        source, tmp_path / "formal", approved_version="1.4.0", installed="1.4.0a1"
+    )
+    assert result["status"] == "prepared" and not result["installed"]
+    assert (source / "private-not-committed.txt").read_text() == "do not copy"

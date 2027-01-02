@@ -73,3 +73,50 @@ unlink node_modules
 ```
 
 测试使用从 npm 官方发布包安装的真实 DSH `Context`、`SystemPrompt`、`SessionStore` 和 `ToolRuntime`（新版使用实际 SessionData、Projection 和 NativeToolRegistry），经真实工具分派执行 Python CGK，另用明确标记的合成事件验证完成与截断边界。它不是模型生成效果测试。独立本地模型联调证据见 [验证说明](../../docs/dsh-integration.md)。当前适配范围是风格审查与已获许可的完成轮次学习，不代表 CGK 的全部研究、任务工具或主动消息功能均已接入。
+
+## 实验：下一代私人词义工具（独立候选，默认关闭）
+
+原有 DSH 插件仍保留现有的接口和默认行为。额外的 `next-word.js`
+只供明确授权的单人私有宿主配置使用，不自动注册、学习、注入上下文或
+扩大 QQ/其他桥接白名单。当前不是正式稳定版。
+
+宿主先通过 Python 的 `CognitiveKernel` 在独立受保护的 SQLite 文件中，
+按真实用户身份和工作区记录经本人确认的词义，再将该绝对路径交给
+独立插件。宿主显式提供：
+
+- `enabled: true`、`privateProfile: true`、`ownerConsent: true`
+- 配置好的 Python 绝对解释器、独立数据库绝对路径；
+- 与数据库绑定的 `principal`、`scope`；
+- 本人批准的 `allowedTerms` 列表（不超过 64 项）。
+
+只有三项许可开关都成立时才注册 `cgk_next_word`。工具只接受词和场景，
+不能选择身份、工作区或历史时间，未批准的词拒绝查询。数据库以只读
+方式打开，无模型调用，不创建新状态，不允许通用聊天自动确认词义。
+不要在群聊或多人共享宿主启用此配置，也不要绕过插件白名单。
+
+独立验收：在官方宿主 SDK 的干净依赖目录中运行
+`CGK_DSH_PYTHON=/absolute/venv/bin/python npm run test:next-host`。
+实际工具执行测试包括确定词义、未知词、错误工作区、禁止词、默认
+关闭及数据库 SHA 不变。
+
+可另外显式设置 `bindCurrentContext: true` 与本人批准的词语、场景映射
+（例如 `contextTerms: [{term: "纸鹤", tags: ["学习"]}]`）。开启后，
+工具只接受真实宿主当前单一、纯文本、直接用户轮次中明确询问的
+带引号词语，场景来自当前文字和预先批准的标签交集，而不是模型
+猜出的参数。无当前直接轮次、转发/子智能体、未经批准词语、否定或
+不明确用法时拒绝；不查其他会话、不写词义、不增加模型调用。
+这一功能仍需模型选择调用工具，且仅覆盖明确询问式，不是开放自然
+语言识别。两种候选模式都默认关闭；绝不能用于混合或群聊宿主。
+
+### Optional next-generation host preflight (research only)
+
+`agh-cgk-dsh/host-context` exports `createContextPreflight(config)`. It is
+not a plugin and must not be registered as an agent tool or a global system
+prompt provider. It is an optional host-owned preview of contextual intent
+with a fixed authenticated private session and explicit owner consent.
+The host must independently supply a verified current context/episode and
+direct-user source kind, and decide whether hidden context is needed.
+It returns a short generic suffix or an empty string; no transcript or mood
+values, no learning, no model call or write. Keep disabled until independent
+conversation quality and token acceptance pass. The original DSH plugin and
+next-word integration remain unchanged.

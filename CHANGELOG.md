@@ -4,6 +4,14 @@ All notable changes are documented here. Version policy: X = major breakthrough,
 Y = feature addition, Z = optimization and fixes. Published releases use immutable
 git tags (vX.Y.Z); the source version and package metadata remain in sync.
 
+## 2.0.0a1 (2027-01-02, independent preview)
+
+- 独立实验性认知体系与资源调度中心：本地优先队列、预算和结算、模块按需加载、成本预测、异常恢复与共享证据索引。
+- 情境情感记忆、词义及别名、受治理的研究候选、世界证据、AGH 协同和独立任务经验迭代接口。
+- 保留原默认行为；未达实际自然表达、自主学习与长期负载要求的策略不自动启用。
+- 预览使用独立环境和数据。不改变正式 v1.4.0 标签或稳定更新通道。
+- 功能边界及实测说明见 [独立预览指南](docs/nextgen-preview.md)。
+
 ## 1.4.0 (2026-12-30)
 
 - 实测 DSH 0.4.0-rc.2 和 0.2.1-rc.2 原生接入与确切宿主版本隔离。

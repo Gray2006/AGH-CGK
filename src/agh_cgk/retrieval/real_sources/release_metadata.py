@@ -13,11 +13,39 @@ MAX_RELEASE_BYTES = 128 * 1024
 VERSION = re.compile(r"(?:v)?(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\Z")
 
 
+INSTALLED_PREVIEW = re.compile(
+    r"(?:v)?(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})"
+    r"(?:(a|b|rc)(0|[1-9][0-9]{0,5})|-(alpha|beta|rc)\.(0|[1-9][0-9]{0,5}))\Z"
+)
+
+
 def _version(value: str) -> tuple[int, int, int]:
     matches = VERSION.fullmatch(value) if isinstance(value, str) else None
     if not matches:
         raise ValueError("only formal x.y.z versions are supported")
     return tuple(map(int, matches.groups()))
+
+
+def _installed_version(value: str) -> tuple[int, int, int, int, int]:
+    """Order installed formal or explicitly labeled preview versions.
+
+    The official update metadata parser remains formal x.y.z only.
+    """
+    try:
+        return (*_version(value), 3, 0)
+    except ValueError:
+        matches = INSTALLED_PREVIEW.fullmatch(value) if isinstance(value, str) else None
+        if not matches:
+            raise ValueError("invalid installed formal or preview version") from None
+        x, y, z, short, n, full, m = matches.groups()
+        stage = {"a": 0, "alpha": 0, "b": 1, "beta": 1, "rc": 2}[short or full]
+        return (int(x), int(y), int(z), stage, int(n if n is not None else m))
+
+
+def _canonical_installed(value: str) -> str:
+    x, y, z, stage, n = _installed_version(value)
+    base = f"{x}.{y}.{z}"
+    return base if stage == 3 else base + ("a", "b", "rc")[stage] + str(n)
 
 
 class _NoRedirect(HTTPRedirectHandler):

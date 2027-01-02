@@ -33,6 +33,13 @@ jobs:
         env:
           DSH_EXPECTED_VERSION: ${{ matrix.dsh }}
         working-directory: integrations/dsh
+      - name: Optional private next-generation tool (default off)
+        run: CGK_DSH_PYTHON=$(command -v python) npm run test:next-host
+        working-directory: integrations/dsh
+      - run: npm run test:direct-recall
+        working-directory: integrations/dsh
+      - run: npm run test:host-context
+        working-directory: integrations/dsh
       - name: Live official source update smoke (no install or model calls)
         if: matrix.dsh == '0.4.0-rc.2'
         shell: bash

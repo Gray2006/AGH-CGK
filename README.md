@@ -9,7 +9,7 @@ A lightweight Python cognitive framework for adaptive dialogue, autonomous learn
 <sub>认知演化核 · Understand. Learn. Evolve.</sub>
 
 [![CGK Cognition](assets/brand/cgk-badge.svg)](docs/cognitive-architecture.md)
-[![Latest release](https://img.shields.io/github/v/release/Gray2006/AGH-CGK)](https://github.com/Gray2006/AGH-CGK/releases/latest)
+[![Latest stable release](https://img.shields.io/github/v/release/Gray2006/AGH-CGK)](https://github.com/Gray2006/AGH-CGK/releases/latest)
 [![CI](https://github.com/Gray2006/AGH-CGK/actions/workflows/ci.yml/badge.svg)](https://github.com/Gray2006/AGH-CGK/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB)](pyproject.toml)
 [![MIT License](https://img.shields.io/badge/License-MIT-16856A)](LICENSE)
@@ -17,6 +17,11 @@ A lightweight Python cognitive framework for adaptive dialogue, autonomous learn
 [零基础使用指南](docs/beginner-guide.md) · [核心能力](#核心能力) · [快速开始](#快速开始) · [对话与反馈](#对话与反馈) · [技能如何更新](#技能如何更新) · [自适应对话](docs/adaptive_dialogue.md) · [接入指南](docs/usage.md) · [更新记录](CHANGELOG.md) · [正式版本](https://github.com/Gray2006/AGH-CGK/releases)
 
 </div>
+
+> **v2.0.0-alpha.1 独立研发预览（非正式稳定版）**：新资源调度、
+> 情境记忆、证据决策、词义学习与经验迭代接口可供隔离测试。
+> 不代表正式 2.0 稳定版；未通过的语言策略保持禁用。
+> [预览能力、实测边界与隔离体验说明](docs/nextgen-preview.md)。
 
 **CGK（认知演化核）让已有 AI 从一次性的回答，转向可积累、可验证、可更新的经验。**  
 它是可嵌入的轻量 Python 认知内核，不替换模型，也不限于聊天。

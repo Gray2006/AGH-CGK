@@ -1,0 +1,104 @@
+name: CGK 2.0 alpha.1 independent preview
+
+on:
+  push:
+    branches: ['preview/v2.0.0-alpha.1']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cgk-v2-alpha1-publication
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -e ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: python -m pytest -q
+
+  dsh:
+    uses: ./.github/workflows/dsh-integration.yml
+
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install build
+      - name: Build and verify the isolated alpha distribution
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m build --wheel --outdir preview-artifacts
+          test -f preview-artifacts/agh_cgk-2.0.0a1-py3-none-any.whl
+          git archive --format=zip --prefix=AGH-CGK-v2.0.0-alpha.1/ -o preview-artifacts/AGH-CGK-v2.0.0-alpha.1-source.zip HEAD
+          python -m venv "$RUNNER_TEMP/cgk-alpha1"
+          PY="$RUNNER_TEMP/cgk-alpha1/bin/python"
+          "$PY" -m pip install preview-artifacts/*.whl
+          "$PY" -m pip check
+          cd "$RUNNER_TEMP"
+          "$PY" -c 'from importlib.metadata import version; import agh_cgk; from agh_cgk.cognitive.kernel import CognitiveKernel; from agh_cgk.runtime.queued import QueuedScheduler; assert agh_cgk.__version__ == version("agh-cgk") == "2.0.0a1"'
+          cd "$GITHUB_WORKSPACE/preview-artifacts"
+          sha256sum *.whl *.zip > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cgk-alpha1-verified
+          path: preview-artifacts/*
+          if-no-files-found: error
+
+  prerelease:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/preview/v2.0.0-alpha.1' && github.repository == 'Gray2006/AGH-CGK'
+    needs: [checks, dsh, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: cgk-alpha1-verified
+          path: preview-artifacts
+      - name: Publish only the verified prerelease; never change main or latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG=v2.0.0-alpha.1
+          test "$GITHUB_REF" = "refs/heads/preview/$TAG"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          LIVE_BRANCH="$(git ls-remote --heads origin "$GITHUB_REF" | cut -f1)"
+          test "$LIVE_BRANCH" = "$GITHUB_SHA"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo 'Existing alpha release is immutable; stopping without overwriting.'
+            exit 1
+          fi
+          test -z "$(git ls-remote --tags origin "refs/tags/$TAG")"
+          (cd preview-artifacts && sha256sum -c SHA256SUMS.txt)
+          test "$(find preview-artifacts -maxdepth 1 -type f | wc -l)" -eq 3
+          gh release create "$TAG" preview-artifacts/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --prerelease --latest=false --title "AGH-CGK $TAG | 独立研发预览" --notes-file docs/nextgen-preview.md
+          mkdir -p "$RUNNER_TEMP/alpha-redownload"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/alpha-redownload"
+          (cd "$RUNNER_TEMP/alpha-redownload" && sha256sum -c SHA256SUMS.txt)
+          cmp preview-artifacts/SHA256SUMS.txt "$RUNNER_TEMP/alpha-redownload/SHA256SUMS.txt"
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,tagName,url,assets
+          test "$(git ls-remote --tags origin "refs/tags/$TAG" | cut -f1)" = "$GITHUB_SHA"

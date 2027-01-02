@@ -11,7 +11,7 @@ import tomllib
 from pathlib import Path
 
 from agh_cgk import __version__
-from agh_cgk.retrieval.real_sources.release_metadata import ROOT, _version, official_latest
+from agh_cgk.retrieval.real_sources.release_metadata import ROOT, _installed_version, _version, official_latest
 
 OFFICIAL_GIT = ROOT + ".git"
 
@@ -134,7 +134,9 @@ def prepare_source_update(
 ) -> dict:
     """Explicit user action only; check official formal release before fetching the approved tag."""
     target = official_latest()
-    if _version(target["version"]) != _version(approved_version) or _version(target["version"]) <= _version(installed):
+    if _version(target["version"]) != _version(approved_version) or _installed_version(
+        target["version"]
+    ) <= _installed_version(installed):
         raise ValueError("approved version is not a newer current formal release")
     if _git(source.resolve(strict=True), "config", "--local", "--get", "remote.origin.url") not in {ROOT, OFFICIAL_GIT}:
         raise ValueError("source origin is not the official CGK repository")

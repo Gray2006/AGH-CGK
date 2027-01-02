@@ -19,7 +19,13 @@ from pathlib import Path
 from typing import Any
 
 from agh_cgk import __version__
-from agh_cgk.retrieval.real_sources.release_metadata import ROOT, _version, official_latest
+from agh_cgk.retrieval.real_sources.release_metadata import (
+    ROOT,
+    _canonical_installed,
+    _installed_version,
+    _version,
+    official_latest,
+)
 from agh_cgk.retrieval.real_sources.release_metadata import validate_release as validate_release
 
 CHECK_INTERVAL = 86400
@@ -99,8 +105,8 @@ def deliver_private_guide(
     """
     if connected is not True or private is not True:
         return {"status": "disabled", "delivered": False}
-    installed_key = _version(installed)
-    installed = ".".join(map(str, installed_key))
+    installed_key = _installed_version(installed)
+    installed = _canonical_installed(installed)
     if not 1 <= len(sections) <= 32 or any(
         not isinstance(k, str) or not 1 <= len(k) <= 100 or not isinstance(v, str) or not 1 <= len(v) <= 4000
         for k, v in sections.items()
@@ -112,7 +118,7 @@ def deliver_private_guide(
         row = db.execute("SELECT state FROM receipt WHERE id=1").fetchone()
         state = json.loads(row[0]) if row else {}
         old = state.get("installed")
-        if old is not None and _version(old) > installed_key:
+        if old is not None and _installed_version(old) > installed_key:
             db.rollback()
             return {"status": "older_runtime", "delivered": False}
         clock = int(now())
@@ -127,7 +133,9 @@ def deliver_private_guide(
                 if current["url"] != f"{ROOT}/releases/tag/v{ver}":
                     raise ValueError("unexpected release URL")
                 state["last_check"] = clock
-                if _version(ver) > installed_key and _version(ver) > _version(state.get("announced", "0.0.0")):
+                if _installed_version(ver) > installed_key and _version(ver) > _version(
+                    state.get("announced", "0.0.0")
+                ):
                     update = {"version": ver, "url": current["url"]}
             except (OSError, ValueError, TypeError, KeyError):
                 # Bounded retries; do not make integration depend on network availability.

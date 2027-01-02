@@ -4,9 +4,9 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agh-cgk"
-version = "1.4.0"
-description = "A governed cognitive kernel for AGI on top of the AGH audit layer: neuro-symbolic reasoning, curiosity-driven retrieval, auditable skill learning."
-readme = {text = "AGH-CGK provides governed task learning, evidence-aware memory, and adaptive dialogue. [Installation, examples and documentation](https://github.com/Gray2006/AGH-CGK/tree/v1.4.0)", content-type = "text/markdown"}
+version = "2.0.0a1"
+description = "Experimental preview of a governed cognitive kernel: resource scheduling, scoped memory and auditable experience learning."
+readme = {text = "AGH-CGK 2.0 alpha preview. Experimental opt-in runtime; keep the formal stable installation and private state separate. See docs/nextgen-preview.md in the source.", content-type = "text/markdown"}
 requires-python = ">=3.11"
 license = "MIT"
 authors = [{ name = "Gray2006" }]
