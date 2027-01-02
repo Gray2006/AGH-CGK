@@ -161,6 +161,7 @@ fn history_score(reply: &str, history: &Bound<'_, PyList>) -> PyResult<f64> {
 fn cgk_metrics(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("API_VERSION", 1)?;
     m.add_class::<EventIndex>()?;
+    m.add_function(wrap_pyfunction!(diversity_counts, m)?)?;
     m.add_function(wrap_pyfunction!(reasoning_replay, m)?)?;
     m.add_function(wrap_pyfunction!(memory_replay, m)?)?;
     m.add_function(wrap_pyfunction!(echo_score, m)?)?;
@@ -269,4 +270,23 @@ fn reasoning_replay(
         .map(|id| id.to_str())
         .collect::<PyResult<Vec<_>>>()?;
     event_index::reasoning::replay(&keys, flags).map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
+fn diversity_counts(
+    tokens: &Bound<'_, PyList>,
+    order: usize,
+) -> PyResult<event_index::diversity::Metrics> {
+    if tokens.len() > 1_048_576 {
+        return Err(PyValueError::new_err("token limit"));
+    }
+    let held = tokens
+        .iter()
+        .map(|t| t.cast_into_exact::<PyString>())
+        .collect::<Result<Vec<_>, _>>()?;
+    let keys = held
+        .iter()
+        .map(|t| t.to_str())
+        .collect::<PyResult<Vec<_>>>()?;
+    event_index::diversity::measure(&keys, order).map_err(PyValueError::new_err)
 }

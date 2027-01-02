@@ -46,6 +46,7 @@ class DiversityGate:
     min_discourse_move_diversity: float = 0.0
     min_distinct_n: float = 0.0
     distinct_n_order: int = 3
+    rust_preview: bool = field(default=False, kw_only=True, repr=False, compare=False)
     _cache: dict[str, DiversityReport] = field(default_factory=dict, init=False, repr=False)
     _cache_hits: int = field(default=0, init=False, repr=False)
     _cache_misses: int = field(default=0, init=False, repr=False)
@@ -79,33 +80,16 @@ class DiversityGate:
         reasons: list[str] = []
         if len(tokens) < 3:
             return DiversityReport(0.0, 0.0, 0.0, 1.0, 0.0, False, ("too_short",), 0.0)
-        counts = Counter(tokens)
         total = len(tokens)
-        entropy = -sum((c / total) * math.log2(c / total) for c in counts.values())
-        entropy_rate = entropy / math.log2(len(counts)) if len(counts) > 1 else 0.0
-        trigrams = list(zip(tokens, tokens[1:], tokens[2:], strict=False))
-        unique_trigrams = len(set(trigrams)) / len(trigrams) if trigrams else 0.0
-        vocabulary = len(counts) / total
-        repetition = max(counts.values()) / total
-        # discourse moves approximated by structural markers (question, addition, contrast, concession, closing)
-        markers = {"question": 0, "add": 0, "contrast": 0, "concede": 0, "punct": 0}
-        for tok in tokens:
-            if tok in ("what", "why", "how", "which", "when", "where") or tok in ("吗", "呢", "什么", "怎么"):
-                markers["question"] += 1
-            if tok in ("and", "also", "而且", "也", "另外"):
-                markers["add"] += 1
-            if tok in ("but", "however", "不过", "但是"):
-                markers["contrast"] += 1
-            if tok in ("though", "although", "虽然", "尽管"):
-                markers["concede"] += 1
-        if any(ch in candidate for ch in ".!?。！？"):
-            markers["punct"] += 1
-        move_diversity = sum(1 for v in markers.values() if v > 0) / len(markers)
         n_order = max(1, int(self.distinct_n_order))
-        ngrams = (
-            list(zip(*(tokens[shift:] for shift in range(n_order)), strict=False)) if len(tokens) >= n_order else []
-        )
-        distinct_n = len(set(ngrams)) / len(ngrams) if ngrams else 0.0
+        counts, tri, distinct, moves = self._statistics(tokens, n_order)
+        entropy = -sum((c / total) * math.log2(c / total) for c in counts)
+        entropy_rate = entropy / math.log2(len(counts)) if len(counts) > 1 else 0.0
+        unique_trigrams = tri / (total - 2)
+        vocabulary = len(counts) / total
+        repetition = max(counts) / total
+        move_diversity = (moves + any(ch in candidate for ch in ".!?。！？")) / 5
+        distinct_n = distinct / (total - n_order + 1) if total >= n_order else 0.0
         if entropy_rate < self.min_entropy_rate:
             reasons.append("low_entropy_rate")
         if unique_trigrams < self.min_unique_trigrams:
@@ -128,3 +112,44 @@ class DiversityGate:
             reasons=tuple(reasons),
             distinct_n=distinct_n,
         )
+
+    def _statistics(self, tokens: list[str], order: int) -> tuple[list[int], int, int, int]:
+        if self.rust_preview and len(tokens) <= 1048576 and order <= 32:
+            try:
+                import cgk_metrics
+
+                if cgk_metrics.API_VERSION != 1:
+                    raise ValueError("diversity API")
+                counts, tri, distinct, moves = cgk_metrics.diversity_counts(tokens, order)
+                if (
+                    not counts
+                    or any(type(c) is not int or c < 1 for c in counts)
+                    or sum(counts) != len(tokens)
+                    or not 1 <= tri <= len(tokens) - 2
+                    or not 0 <= distinct <= max(0, len(tokens) - order + 1)
+                    or not 0 <= moves <= 4
+                    or (order == 3 and distinct != tri)
+                ):
+                    raise ValueError("diversity counts")
+                return counts, tri, distinct, moves
+            except (ImportError, OSError, TypeError, AttributeError, RuntimeError, ValueError, OverflowError):
+                pass
+        counts = list(Counter(tokens).values())
+        tri = len(set(zip(tokens, tokens[1:], tokens[2:], strict=False)))
+        distinct = (
+            tri
+            if order == 3
+            else (len(set(zip(*(tokens[i:] for i in range(order)), strict=False))) if len(tokens) >= order else 0)
+        )
+        # discourse moves approximated by structural markers (question, addition, contrast, concession, closing)
+        markers = {"question": 0, "add": 0, "contrast": 0, "concede": 0, "punct": 0}
+        for tok in tokens:
+            if tok in ("what", "why", "how", "which", "when", "where") or tok in ("吗", "呢", "什么", "怎么"):
+                markers["question"] += 1
+            if tok in ("and", "also", "而且", "也", "另外"):
+                markers["add"] += 1
+            if tok in ("but", "however", "不过", "但是"):
+                markers["contrast"] += 1
+            if tok in ("though", "although", "虽然", "尽管"):
+                markers["concede"] += 1
+        return counts, tri, distinct, sum(1 for v in markers.values() if v > 0)

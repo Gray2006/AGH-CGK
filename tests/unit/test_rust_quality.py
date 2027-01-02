@@ -62,3 +62,20 @@ def test_distinct_pairs_reset_between_replies():
     assert native.history_score("abcd", ["ababab", "bcbc", "cdcd"]) == 1 / 3
     assert native.history_score("甲乙丙", ["甲乙", "甲 乙丙", "丙"]) == 1
     assert native.history_score("abcd", ["abcd", "ab", "bc", "cd"]) == 1 / 3
+
+
+def test_diversity_promotion_metrics_and_fallback(monkeypatch):
+    from agh_cgk.skills import DiversityGate
+
+    native = pytest.importorskip("cgk_metrics")
+    measure = Mock(wraps=native.diversity_counts)
+    monkeypatch.setattr(native, "diversity_counts", measure)
+    text = "why 也 and why? 语言 多样性 although but 中文"
+    for order in (1, 2, 3, 5, 32):
+        gate = DiversityGate(rust_preview=True, distinct_n_order=order)
+        expected = DiversityGate(distinct_n_order=order).check(text)
+        assert gate.check(text) == expected
+        assert gate.check(text) == expected
+    assert measure.call_count == 5
+    monkeypatch.setattr(native, "diversity_counts", lambda *_: ([], 0, 0, 0))
+    assert DiversityGate(rust_preview=True).check(text) == DiversityGate().check(text)

@@ -16,3 +16,7 @@ cargo clippy --locked --manifest-path native/Cargo.toml -p event_index --all-tar
 ## 集成验证
 
 同一仓库的原生模块共用 `native/Cargo.lock`。在已安装项目依赖的隔离 Python 3.12 环境中运行 `python -m pip install ./native/quality`。双平台工作流位于 `.github/workflows/rust-core.yml`。模块内部版本独立于应用版本。调用方按 API 版本 1 检查兼容性，旧宿主可继续使用 Python 路径。
+
+## 技能晋级检查
+
+将 `DiversityGate(rust_preview=True)` 传给 `SkillGraph(diversity=...)`。Rust 在内存中按首次出现顺序统计词频、三元组、不同长度词组和话语标记。分词、熵、缓存与晋级阈值保留原逻辑。扩展缺失、返回非法计数或超出批量范围时回退。取消参数即可恢复原路径，无需修改已存技能或事件。
