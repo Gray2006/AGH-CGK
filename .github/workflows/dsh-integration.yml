@@ -38,7 +38,7 @@ jobs:
         working-directory: integrations/dsh
       - run: npm run test:direct-recall
         working-directory: integrations/dsh
-      - run: npm run test:host-context
+      - run: CGK_DSH_PYTHON=$(command -v python) npm run test:host-context
         working-directory: integrations/dsh
       - name: Live official source update smoke (no install or model calls)
         if: matrix.dsh == '0.4.0-rc.2'
